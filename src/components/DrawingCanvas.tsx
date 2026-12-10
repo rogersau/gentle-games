@@ -100,9 +100,9 @@ const SHAPE_TRANSLATION_KEYS: Record<ShapeType, TranslationKey> = {
 
 const SHAPES = ['circle', 'square', 'triangle'] as const;
 const SHAPE_SIZES = [
-  { size: 30, label: 'games.drawing.sizeSmall', name: 'small' },
-  { size: 60, label: 'games.drawing.sizeMedium', name: 'medium' },
-  { size: 100, label: 'games.drawing.sizeLarge', name: 'large' },
+  { size: 30, iconSize: 16, label: 'games.drawing.sizeSmall', name: 'small' },
+  { size: 60, iconSize: 26, label: 'games.drawing.sizeMedium', name: 'medium' },
+  { size: 100, iconSize: 36, label: 'games.drawing.sizeLarge', name: 'large' },
 ] as const;
 
 const SYMMETRY_MODE_TRANSLATION_KEYS: Record<SymmetryMode, TranslationKey> = {
@@ -279,7 +279,6 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
     const [showClearConfirm, setShowClearConfirm] = useState(false);
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [customColors, setCustomColors] = useState<string[]>([]);
-    const [pickerColor, setPickerColor] = useState('#FF6B6B');
     const [accessibilityAnnouncement, setAccessibilityAnnouncement] = useState('');
 
     const settingsRef = useRef({ width, height, selectedColor, tool, shape, symmetryMode });
@@ -439,25 +438,24 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
     };
 
     const handleOpenColorPicker = () => {
-      setPickerColor(selectedColor);
       setShowColorPicker(true);
     };
 
     const handleCloseColorPicker = () => setShowColorPicker(false);
 
-    const handleCustomColorSelect = () => {
-      const normalizedPickerColor = pickerColor.toUpperCase();
+    const selectPresetColor = (color: string) => {
+      const normalized = color.toUpperCase();
 
       setCustomColors((prev) => {
-        const normalizedExisting = [...COLORS, ...prev].map((color) => color.toUpperCase());
-        if (normalizedExisting.includes(normalizedPickerColor)) {
+        const normalizedExisting = [...COLORS, ...prev].map((item) => item.toUpperCase());
+        if (normalizedExisting.includes(normalized)) {
           return prev;
         }
 
-        return [...prev.slice(-3), normalizedPickerColor];
+        return [...prev.slice(-3), normalized];
       });
 
-      handleColorSelect(normalizedPickerColor);
+      handleColorSelect(normalized);
       handleCloseColorPicker();
     };
 
@@ -865,37 +863,13 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           visible={showColorPicker}
           onClose={handleCloseColorPicker}
           title={t('games.drawing.pickColour')}
-          showClose={false}
-          dismissOnBackdropPress={false}
-          headerContent={
-            <View style={styles.previewContainer}>
-              <View style={[styles.colorPreview, { backgroundColor: pickerColor }]} />
-              <Text style={[styles.colorHex, themedStyles.modalText]}>
-                {pickerColor.toUpperCase()}
-              </Text>
-            </View>
-          }
-          footer={
-            <View style={[styles.modalButtons, styles.pickerFooter]}>
-              <AppButton
-                label={t('common.cancel')}
-                variant='secondary'
-                size='sm'
-                onPress={handleCloseColorPicker}
-              />
-              <AppButton
-                label={t('games.drawing.useColour')}
-                variant='primary'
-                size='sm'
-                onPress={handleCustomColorSelect}
-                testID='confirm-custom-color'
-              />
-            </View>
-          }
+          showClose={true}
+          dismissOnBackdropPress={true}
         >
           <View style={styles.colorGrid}>
             {PRESET_COLORS.map((color) => {
-              const isSelected = pickerColor === color;
+              const isSelected =
+                selectedColor.toUpperCase() === color.toUpperCase() && tool !== 'eraser';
               return (
                 <TouchableOpacity
                   key={color}
@@ -905,7 +879,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                     { backgroundColor: color },
                     isSelected ? styles.gridColorSelected : undefined,
                   ]}
-                  onPress={() => setPickerColor(color)}
+                  onPress={() => selectPresetColor(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
                   accessibilityRole='button'
                   accessibilityLabel={getColorLabel(color, false)}
@@ -924,7 +898,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           onClose={handleCloseShapePicker}
           title={t('games.drawing.chooseShape')}
           showClose={false}
-          dismissOnBackdropPress={false}
+          dismissOnBackdropPress={true}
           contentStyle={{ maxHeight: '80%' }}
         >
           <View style={styles.shapeGrid}>
@@ -965,7 +939,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
           <Text style={[styles.sizeLabel, themedStyles.modalText]}>{t('games.drawing.size')}</Text>
           <View style={styles.sizeOptions}>
-            {SHAPE_SIZES.map(({ size, label, name }) => {
+            {SHAPE_SIZES.map(({ size, iconSize, label, name }) => {
               const selected = shapeChoice.size === size;
               return (
                 <TouchableOpacity
@@ -981,6 +955,11 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                   accessibilityLabel={t(label)}
                   accessibilityState={{ selected }}
                 >
+                  <ControlIcon
+                    name={shapeChoice.type}
+                    color={selected ? ON_ACCENT_TEXT : colors.text}
+                    size={iconSize}
+                  />
                   <Text
                     style={[
                       styles.sizeControlText,
@@ -996,11 +975,18 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
           <View style={styles.modalButtons}>
             <AppButton
+              icon='back'
               label={t('common.cancel')}
-              variant='secondary'
+              variant='ghost'
               onPress={handleCloseShapePicker}
             />
-            <AppButton label={t('common.done')} variant='primary' onPress={handleConfirmShape} />
+            <AppButton
+              icon='check'
+              label={t('common.done')}
+              variant='primary'
+              size='md'
+              onPress={handleConfirmShape}
+            />
           </View>
         </AppModal>
       </View>
@@ -1285,6 +1271,7 @@ const styles = StyleSheet.create({
     borderColor: '#E8E4E1',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
   selectedLabel: { color: ON_ACCENT_TEXT },
   accessibilityAnnouncement: {

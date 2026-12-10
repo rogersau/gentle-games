@@ -91,7 +91,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const { tiles, selectedTileIds, isPreview, startTime, endTime, moves } = round;
   const isGameComplete = endTime !== null;
   const isMismatch = selectedTileIds.length === 2;
-  const canDismissMismatch = isMismatch && pressureFreeMode;
   const hintCandidate =
     hintEnabled && !isPreview && !isGameComplete && !selectedTileIds.length && !round.hintedTileId
       ? tiles.find(
@@ -182,48 +181,63 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   }, [commitRound]);
 
   useEffect(() => {
-    if (selectedTileIds.length !== 2 || pressureFreeMode) return;
+    if (selectedTileIds.length !== 2) return;
     const timeout = setTimeout(() => {
       if (roundRef.current.selectedTileIds === selectedTileIds) dismissMismatch();
     }, mismatchDuration);
     return () => clearTimeout(timeout);
-  }, [dismissMismatch, mismatchDuration, pressureFreeMode, selectedTileIds]);
+  }, [dismissMismatch, mismatchDuration, selectedTileIds]);
 
   const handleTilePress = (tileId: string) => {
     const current = roundRef.current;
     if (current.isPreview || current.endTime !== null) return;
+    const tile = current.tiles.find((item) => item.id === tileId);
+    if (!tile) return;
+
+    let activeRound = current;
     if (current.selectedTileIds.length === 2) {
-      if (pressureFreeMode && current.selectedTileIds.includes(tileId)) dismissMismatch();
+      if (current.selectedTileIds.includes(tileId)) {
+        dismissMismatch();
+        return;
+      }
+      if (tile.isFlipped || tile.isMatched) return;
+      activeRound = {
+        ...current,
+        selectedTileIds: [],
+        tiles: current.tiles.map((item) =>
+          current.selectedTileIds.includes(item.id) ? { ...item, isFlipped: false } : item,
+        ),
+      };
+    } else if (tile.isFlipped || tile.isMatched) {
       return;
     }
-    const tile = current.tiles.find((item) => item.id === tileId);
-    if (!tile || tile.isFlipped || tile.isMatched) return;
-    if (current.hintedTileId !== null) clearAllTimeouts();
+
+    if (activeRound.hintedTileId !== null) clearAllTimeouts();
 
     const now = Date.now();
-    const startTime = current.startTime ?? now;
-    if (current.startTime === null) setCurrentTime(now);
-    const selection = [...current.selectedTileIds, tileId];
+    const startTime = activeRound.startTime ?? now;
+    if (activeRound.startTime === null) setCurrentTime(now);
+    const selection = [...activeRound.selectedTileIds, tileId];
     const isTurn = selection.length === 2;
-    const matched = isTurn && checkMatch(current.tiles, selection);
-    const nextTiles = current.tiles.map((item) => {
+    const matched = isTurn && checkMatch(activeRound.tiles, selection);
+    const nextTiles = activeRound.tiles.map((item) => {
       if (matched && selection.includes(item.id))
         return { ...item, isFlipped: true, isMatched: true };
-      if (item.id === current.hintedTileId) return { ...item, isFlipped: false };
+      if (item.id === activeRound.hintedTileId) return { ...item, isFlipped: false };
       return item.id === tileId ? { ...item, isFlipped: true } : item;
     });
     const complete = matched && checkGameComplete(nextTiles);
     commitRound({
-      ...current,
+      ...activeRound,
       tiles: nextTiles,
       hintedTileId: null,
       startTime,
       endTime: complete ? now : null,
       selectedTileIds: matched ? [] : selection,
-      seenTileIds: current.seenTileIds.includes(tileId)
-        ? current.seenTileIds
-        : [...current.seenTileIds, tileId],
-      moves: current.moves + Number(isTurn),
+      seenTileIds: activeRound.seenTileIds.includes(tileId)
+        ? activeRound.seenTileIds
+        : [...activeRound.seenTileIds, tileId],
+      moves: activeRound.moves + Number(isTurn),
     });
 
     if (complete) {
@@ -247,9 +261,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         : 'games.memorySnap.previewShowing',
     );
   } else if (isMismatch) {
-    instruction = t(
-      canDismissMismatch ? 'games.memorySnap.mismatchTap' : 'games.memorySnap.mismatchWaiting',
-    );
+    instruction = t('games.memorySnap.mismatchWaiting');
   } else if (selectedTileIds.length === 1) {
     instruction = t('games.memorySnap.chooseSecond');
   } else if (isGameComplete) {
@@ -274,6 +286,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     </View>
   );
 
+  const completionCard = isGameComplete ? (
+    <GameCompletion
+      testID='memory-complete'
+      message={t(pressureFreeMode ? 'games.memorySnap.completed' : 'games.memorySnap.completedIn', {
+        time: formatTime(elapsed),
+      })}
+      onHome={() => onBackPress?.()}
+      onReplay={startNewGame}
+    />
+  ) : null;
+
   const action = (
     <>
       {isPreview ? (
@@ -285,17 +308,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           testID='memory-snap-ready'
         />
       ) : null}
-      {!isPreview && !isGameComplete && hintEnabled ? (
+      {!isPreview && !isGameComplete && hintEnabled && hintCandidate ? (
         <AppButton
+          icon='eye'
           label={t('games.memorySnap.hint')}
           variant='secondary'
           onPress={handleHint}
-          disabled={!hintCandidate}
-          disabledLabel={renderShell ? t('games.memorySnap.hintUnavailable') : undefined}
           accessibilityHint={t('games.memorySnap.hintHint')}
           testID='memory-snap-hint'
         />
       ) : null}
+      {renderShell ? completionCard : null}
     </>
   );
   const board = (
@@ -323,24 +346,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             onPress={() => handleTilePress(tile.id)}
             size={tileSize}
             position={index + 1}
-            locked={isPreview || isMismatch}
-            canDismissMismatch={canDismissMismatch && selectedTileIds.includes(tile.id)}
+            locked={isPreview}
+            isMismatch={isMismatch && selectedTileIds.includes(tile.id)}
           />
         ))}
       </View>
       {!renderShell && <View style={styles.controls}>{action}</View>}
 
-      {isGameComplete ? (
-        <GameCompletion
-          testID='memory-complete'
-          message={t(
-            pressureFreeMode ? 'games.memorySnap.completed' : 'games.memorySnap.completedIn',
-            { time: formatTime(elapsed) },
-          )}
-          onHome={() => onBackPress?.()}
-          onReplay={startNewGame}
-        />
-      ) : null}
+      {!renderShell ? completionCard : null}
     </View>
   );
   return renderShell ? renderShell(instruction, action, board) : board;

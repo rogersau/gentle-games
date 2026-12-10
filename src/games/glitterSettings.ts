@@ -30,7 +30,7 @@ export const GLITTER_PRESETS: Record<GlitterPreset, GlitterFallSettings> = {
     particleDensity: 'sparse',
     fallSpeed: 'slow',
     colorCount: 3,
-    ripples: false,
+    ripples: true,
     shakeResponse: false,
     backgroundMotion: false,
     sound: false,
@@ -57,7 +57,7 @@ export const GLITTER_PRESETS: Record<GlitterPreset, GlitterFallSettings> = {
   },
 };
 
-export const DEFAULT_GLITTER_SETTINGS = GLITTER_PRESETS.settle;
+export const DEFAULT_GLITTER_SETTINGS = GLITTER_PRESETS.watch;
 
 export const GLITTER_PARTICLE_COUNTS: Record<GlitterParticleDensity, number> = {
   'very-sparse': 10,

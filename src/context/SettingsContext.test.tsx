@@ -124,7 +124,7 @@ const TestConsumer = () => {
       </TouchableOpacity>
       <TouchableOpacity
         testID='set-glitter-ripples'
-        onPress={() => updateGameSettings('glitter-fall', { ripples: true })}
+        onPress={() => updateGameSettings('glitter-fall', { ripples: false })}
       >
         <Text>set-glitter-ripples</Text>
       </TouchableOpacity>
@@ -179,7 +179,8 @@ describe('SettingsContext', () => {
     expect(screen.getByTestId('number-picnic-mode').props.children).toBe('make-amount');
     expect(screen.getByTestId('number-picnic-spoken').props.children).toBe('false');
     expect(screen.getByTestId('pattern-level').props.children).toBe('starter');
-    expect(screen.getByTestId('glitter-preset').props.children).toBe('settle');
+    expect(screen.getByTestId('glitter-preset').props.children).toBe('watch');
+    expect(screen.getByTestId('glitter-ripples').props.children).toBe('true');
     expect(screen.getByTestId('breathing-session').props.children).toBe('5');
   });
 
@@ -588,9 +589,9 @@ describe('SettingsContext', () => {
     );
     await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
-    expect(screen.getByTestId('glitter-preset').props.children).toBe('settle');
+    expect(screen.getByTestId('glitter-preset').props.children).toBe('watch');
     const saved = JSON.parse(storage.setItem.mock.calls[0][1]);
-    expect(saved.gameSettings['bubble-pop']).toEqual({ motion: 'still', density: 'sparse' });
+    expect(saved.gameSettings['bubble-pop']).toEqual({ motion: 'moving', density: 'sparse' });
   });
 
   it('updates and resets one game without changing another game', async () => {
@@ -621,14 +622,14 @@ describe('SettingsContext', () => {
     await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     fireEvent.press(screen.getByTestId('set-glitter-ripples'));
-    await waitFor(() => expect(screen.getByTestId('glitter-ripples').props.children).toBe('true'));
+    await waitFor(() => expect(screen.getByTestId('glitter-ripples').props.children).toBe('false'));
     const saved = JSON.parse(storage.setItem.mock.calls.at(-1)[1]);
-    expect(saved.gameSettings['glitter-fall'].ripples).toBe(true);
+    expect(saved.gameSettings['glitter-fall'].ripples).toBe(false);
     expect(saved.gameSettings['breathing-garden'].sessionLength).toBe(5);
 
     fireEvent.press(screen.getByTestId('reset-glitter'));
-    await waitFor(() => expect(screen.getByTestId('glitter-ripples').props.children).toBe('false'));
-    expect(screen.getByTestId('glitter-preset').props.children).toBe('settle');
+    await waitFor(() => expect(screen.getByTestId('glitter-ripples').props.children).toBe('true'));
+    expect(screen.getByTestId('glitter-preset').props.children).toBe('watch');
   });
 
   it('persists Number Picnic quantity without changing global difficulty', async () => {

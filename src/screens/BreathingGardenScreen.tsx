@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { BreathingBall, BreathingBallRef, defaultColorSchemes } from '../components/BreathingBall';
@@ -7,28 +7,24 @@ import { Mochi } from '../components/Mochi';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { useBackgroundMusic } from '../utils/music';
 import { useSettings } from '../context/SettingsContext';
-import { AppModal, AppButton, SegmentedControl } from '../ui/components';
-import { Space, TypeStyle } from '../ui/tokens';
+import { AppButton } from '../ui/components';
+import { ControlIcon } from '../ui/components/ControlIcon';
+import { Space } from '../ui/tokens';
 import { GameShell, GameCompletion } from '../ui/components/GameShell';
-import { GameArtwork } from '../ui/components/GameArtwork';
-import { BreathingSessionLength, getGameSettings } from '../games/settings';
+import { getGameSettings } from '../games/settings';
 
-type Activity =
-  | { mode: 'opening' | 'normal' | 'complete' }
-  | { mode: 'watching' | 'active'; paused: boolean };
+type Activity = { mode: 'opening' | 'complete' } | { mode: 'active'; paused: boolean };
 
 const MAX_BALL_SIZE = 250;
-const SESSION_OPTIONS: BreathingSessionLength[] = [3, 5, 10, 'open-ended'];
 
 export const BreathingGardenScreen: React.FC = () => {
   const navigation = useNavigation();
   const { width: windowWidth } = useWindowDimensions();
   const { colors } = useThemeColors();
-  const { settings, updateGameSettings } = useSettings();
+  const { settings } = useSettings();
   const breathingSettings = getGameSettings(settings, 'breathing-garden');
   const motionEnabled = !useReducedMotion();
   const { t } = useTranslation();
-  const [choosingLength, setChoosingLength] = useState(false);
   const [colorIndex, setColorIndex] = useState(0);
   const [activity, setActivity] = useState<Activity>({ mode: 'opening' });
   const activityRef = useRef(activity);
@@ -39,7 +35,7 @@ export const BreathingGardenScreen: React.FC = () => {
   const { isPlaying, toggleMusic, stopMusic } = useBackgroundMusic();
   const { sessionLength, visualCue } = breathingSettings;
   const { mode } = activity;
-  const isPaced = 'paused' in activity;
+  const isPaced = mode === 'active';
   const paused = isPaced && activity.paused;
   const ballSize = Math.max(1, Math.min(MAX_BALL_SIZE, windowWidth - Space.lg * 4));
   const colorScheme = defaultColorSchemes[colorIndex];
@@ -51,9 +47,9 @@ export const BreathingGardenScreen: React.FC = () => {
 
   const pause = useCallback(() => {
     const current = activityRef.current;
-    if ('paused' in current && !current.paused) {
+    if (current.mode === 'active' && !current.paused) {
       ballRef.current?.pause();
-      changeActivity({ ...current, paused: true });
+      changeActivity({ mode: 'active', paused: true });
     }
     stopMusic();
   }, [changeActivity, stopMusic]);
@@ -67,11 +63,11 @@ export const BreathingGardenScreen: React.FC = () => {
     return () => subscription.remove();
   }, [pause]);
 
-  const begin = (nextMode: 'active' | 'watching') => {
+  const begin = () => {
     setCompletedBreaths(0);
     setPhase('inhale');
     setProgress(0);
-    changeActivity({ mode: nextMode, paused: false });
+    changeActivity({ mode: 'active', paused: false });
   };
 
   const finishActivity = useCallback(
@@ -85,10 +81,7 @@ export const BreathingGardenScreen: React.FC = () => {
 
   const handleCycleComplete = useCallback(
     (count: number) => {
-      const currentMode = activityRef.current.mode;
-      if (currentMode === 'watching') {
-        finishActivity('opening');
-      } else if (currentMode === 'active' && sessionLength !== 'open-ended') {
+      if (activityRef.current.mode === 'active' && sessionLength !== 'open-ended') {
         if (count >= sessionLength) {
           finishActivity('complete');
         } else {
@@ -104,27 +97,15 @@ export const BreathingGardenScreen: React.FC = () => {
     navigation.goBack();
   };
 
-  const sessionOptions = SESSION_OPTIONS.map((value) => ({
-    value,
-    label:
-      value === 'open-ended'
-        ? t('games.breathingGarden.session.openEnded')
-        : t('games.breathingGarden.session.breaths', { count: value }),
-  }));
-
-  const visualControl = (
-    <AppButton
-      label={t(visualCue ? 'games.breathingGarden.visualOff' : 'games.breathingGarden.visualOn')}
-      accessibilityLabel={t('games.breathingGarden.visualLabel')}
-      accessibilityRole='switch'
-      accessibilityState={{ checked: visualCue }}
-      aria-checked={visualCue}
-      onPress={() => updateGameSettings('breathing-garden', { visualCue: !visualCue })}
-      variant='ghost'
-      size='sm'
-      testID='breathing-visual-cue'
-    />
-  );
+  const togglePause = () => {
+    if (activity.mode !== 'active') return;
+    if (activity.paused) {
+      ballRef.current?.resume();
+      changeActivity({ mode: 'active', paused: false });
+    } else {
+      pause();
+    }
+  };
 
   const renderProgressDots = () => {
     if (sessionLength === 'open-ended' || mode !== 'active') return null;
@@ -160,53 +141,57 @@ export const BreathingGardenScreen: React.FC = () => {
   );
   const renderActivity = () => (
     <View style={styles.breathCard}>
-      {mode === 'watching' && (
-        <Text style={[TypeStyle.body, { color: colors.textLight }]}>
-          {t('games.breathingGarden.watching')}
-        </Text>
-      )}
-      <View
-        style={[
-          styles.ballContainer,
-          { width: ballSize, height: ballSize },
-          !visualCue && styles.hiddenCue,
-        ]}
-        pointerEvents='none'
-        aria-hidden
-        accessibilityElementsHidden
-        importantForAccessibility='no-hide-descendants'
-        testID={visualCue ? 'breathing-ball' : undefined}
+      <Pressable
+        onPress={togglePause}
+        accessibilityRole='button'
+        accessibilityLabel={t(
+          paused ? 'games.breathingGarden.resume' : 'games.breathingGarden.pause',
+        )}
+        testID='breathing-ball-toggle'
       >
-        <BreathingBall
-          ref={ballRef}
-          size={ballSize}
-          baseSize={Math.min(120, ballSize * 0.5)}
-          expandSize={Math.min(210, ballSize * 0.84)}
-          colorScheme={colorScheme}
-          autoStart
-          reducedMotion={!motionEnabled}
-          showVisual={visualCue}
-          onPhaseChange={setPhase}
-          onCycleComplete={handleCycleComplete}
-          onProgress={
-            visualCue && (!motionEnabled || settings.showMochiInGames) ? setProgress : undefined
-          }
-          showCycleCount={false}
-        />
-        {visualCue && settings.showMochiInGames ? (
-          <View style={styles.breathingMochi} pointerEvents='none'>
-            <Mochi
-              size='md'
-              breathingPhase={motionEnabled ? phase : null}
-              breathingProgress={progress}
-              animate={motionEnabled}
-              color={colorScheme.primary}
-              highlightColor={colorScheme.accent}
-              shadowColor={colorScheme.accent}
-            />
-          </View>
-        ) : null}
-      </View>
+        <View
+          style={[
+            styles.ballContainer,
+            { width: ballSize, height: ballSize },
+            !visualCue && styles.hiddenCue,
+          ]}
+          pointerEvents='none'
+          aria-hidden
+          accessibilityElementsHidden
+          importantForAccessibility='no-hide-descendants'
+          testID={visualCue ? 'breathing-ball' : undefined}
+        >
+          <BreathingBall
+            ref={ballRef}
+            size={ballSize}
+            baseSize={Math.min(120, ballSize * 0.5)}
+            expandSize={Math.min(210, ballSize * 0.84)}
+            colorScheme={colorScheme}
+            autoStart
+            reducedMotion={!motionEnabled}
+            showVisual={visualCue}
+            onPhaseChange={setPhase}
+            onCycleComplete={handleCycleComplete}
+            onProgress={
+              visualCue && (!motionEnabled || settings.showMochiInGames) ? setProgress : undefined
+            }
+            showCycleCount={false}
+          />
+          {visualCue && settings.showMochiInGames ? (
+            <View style={styles.breathingMochi} pointerEvents='none'>
+              <Mochi
+                size='md'
+                breathingPhase={motionEnabled ? phase : null}
+                breathingProgress={progress}
+                animate={motionEnabled}
+                color={colorScheme.primary}
+                highlightColor={colorScheme.accent}
+                shadowColor={colorScheme.accent}
+              />
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
       {!motionEnabled && visualCue ? (
         <View style={styles.phaseDots} testID='breathing-static-progress'>
           {[0.25, 0.5, 0.75, 1].map((threshold) => (
@@ -227,44 +212,23 @@ export const BreathingGardenScreen: React.FC = () => {
 
   const opening = mode === 'opening';
   const complete = mode === 'complete';
-  const prompt =
-    mode === 'normal'
-      ? t('games.breathingGarden.normalMessage')
-      : isPaced
-        ? phasePrompt
-        : t(complete ? 'common.againPrompt' : 'games.breathingGarden.comfortMessage');
+  const prompt = isPaced
+    ? phasePrompt
+    : t(complete ? 'common.againPrompt' : 'games.breathingGarden.comfortMessage');
 
-  const stop = (
-    <AppButton
-      icon='stop'
-      label={t(
-        mode === 'watching' ? 'games.breathingGarden.stopWatching' : 'games.breathingGarden.stop',
-      )}
-      onPress={() =>
-        finishActivity(mode === 'watching' || mode === 'normal' ? 'opening' : 'complete')
-      }
-      variant='ghost'
-      size='sm'
-      testID='breathing-stop'
-    />
-  );
   const pauseOrResume = isPaced ? (
     <AppButton
       icon={paused ? 'play' : 'pause'}
       label={t(paused ? 'games.breathingGarden.resume' : 'games.breathingGarden.pause')}
-      onPress={() => {
-        if (paused) {
-          ballRef.current?.resume();
-          changeActivity({ ...activity, paused: false });
-        } else {
-          pause();
-        }
-      }}
+      onPress={togglePause}
       variant='secondary'
       size='sm'
       testID={paused ? 'breathing-resume' : 'breathing-pause'}
     />
   ) : null;
+  const playInk = colors.skyInk ?? colors.text;
+  const playBg = colors.surface ?? colors.background;
+
   return (
     <GameShell
       testID='breathing-garden-screen'
@@ -275,12 +239,11 @@ export const BreathingGardenScreen: React.FC = () => {
         opening ? (
           <AppButton
             icon='play'
+            size='lg'
             label={t('games.breathingGarden.start')}
-            onPress={() => begin('active')}
+            onPress={begin}
             testID='breathing-start'
           />
-        ) : mode === 'normal' ? (
-          stop
         ) : (
           pauseOrResume
         )
@@ -290,47 +253,29 @@ export const BreathingGardenScreen: React.FC = () => {
           ? undefined
           : (close) => (
               <>
-                {opening && (
-                  <>
-                    <AppButton
-                      icon='eye'
-                      label={t('games.breathingGarden.watchFirst')}
-                      variant='secondary'
-                      onPress={() => {
-                        close();
-                        begin('watching');
-                      }}
-                      testID='breathing-watch-first'
-                    />
-                    <AppButton
-                      label={t('games.breathingGarden.breatheNormally')}
-                      variant='ghost'
-                      onPress={() => {
-                        close();
-                        changeActivity({ mode: 'normal' });
-                      }}
-                      testID='breathing-normal'
-                    />
-                  </>
-                )}
                 {isPaced && (
                   <AppButton
                     icon='stop'
                     variant='ghost'
-                    label={t(
-                      mode === 'watching'
-                        ? 'games.breathingGarden.stopWatching'
-                        : 'games.breathingGarden.stop',
-                    )}
+                    label={t('games.breathingGarden.stop')}
                     onPress={() => {
                       close();
-                      finishActivity(mode === 'watching' ? 'opening' : 'complete');
+                      finishActivity('complete');
                     }}
                     testID='breathing-stop'
                   />
                 )}
-                {visualControl}
                 <AppButton
+                  icon='circle'
+                  label={t('games.breathingGarden.changeColor')}
+                  disabled={!visualCue}
+                  onPress={() =>
+                    setColorIndex((current) => (current + 1) % defaultColorSchemes.length)
+                  }
+                  variant='ghost'
+                />
+                <AppButton
+                  icon='sound'
                   label={
                     isPlaying
                       ? t('games.breathingGarden.musicOff')
@@ -341,69 +286,67 @@ export const BreathingGardenScreen: React.FC = () => {
                   disabled={!settings.soundEnabled}
                   testID='breathing-music'
                 />
-                <AppButton
-                  label={t('games.breathingGarden.changeColor')}
-                  disabled={!visualCue}
-                  onPress={() =>
-                    setColorIndex((current) => (current + 1) % defaultColorSchemes.length)
-                  }
-                  variant='ghost'
-                />
               </>
             )
       }
     >
       {opening && (
-        <View style={styles.opening}>
-          <GameArtwork gameId='breathing-garden' size={140} />
-          <AppButton
-            size='sm'
-            variant='ghost'
-            testID='breathing-session-length'
-            label={t('games.breathingGarden.session.chip', {
-              length: sessionOptions.find(({ value }) => value === sessionLength)?.label,
-            })}
-            accessibilityHint={t('games.breathingGarden.session.title')}
-            onPress={() => setChoosingLength(true)}
-          />
-        </View>
-      )}
-      {mode === 'normal' && (
-        <View testID='breathing-normal-state' style={styles.opening}>
-          <GameArtwork gameId='breathing-garden' size={128} />
-        </View>
+        <Pressable
+          onPress={begin}
+          accessibilityRole='button'
+          accessibilityLabel={t('games.breathingGarden.start')}
+          testID='breathing-start-ball'
+          style={styles.opening}
+        >
+          {visualCue ? (
+            <View
+              style={[styles.ballContainer, { width: ballSize, height: ballSize }]}
+              pointerEvents='none'
+              aria-hidden
+              accessibilityElementsHidden
+              importantForAccessibility='no-hide-descendants'
+            >
+              <BreathingBall
+                size={ballSize}
+                baseSize={Math.min(120, ballSize * 0.5)}
+                expandSize={Math.min(210, ballSize * 0.84)}
+                colorScheme={colorScheme}
+                autoStart={false}
+                reducedMotion={!motionEnabled}
+                showVisual
+                showCycleCount={false}
+              />
+              <View style={[styles.playOverlay, { backgroundColor: playBg, borderColor: playInk }]}>
+                <ControlIcon name='play' size={34} strokeWidth={2.2} color={playInk} />
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.playFallback, { backgroundColor: playBg, borderColor: playInk }]}>
+              <ControlIcon name='play' size={34} strokeWidth={2.2} color={playInk} />
+            </View>
+          )}
+        </Pressable>
       )}
       {complete && (
         <GameCompletion
           testID='breathing-complete'
           message={t('games.breathingGarden.finished')}
-          onReplay={() => begin('active')}
+          onReplay={begin}
           onHome={handleBack}
         />
       )}
       {isPaced && renderActivity()}
-      <AppModal
-        visible={choosingLength}
-        placement='bottom'
-        title={t('games.breathingGarden.session.title')}
-        onClose={() => setChoosingLength(false)}
-      >
-        <SegmentedControl
-          options={sessionOptions}
-          value={sessionLength}
-          wrap
-          onValueChange={(value) => {
-            void updateGameSettings('breathing-garden', { sessionLength: value });
-            setChoosingLength(false);
-          }}
-        />
-      </AppModal>
     </GameShell>
   );
 };
 
 const styles = StyleSheet.create({
-  opening: { width: '100%', alignItems: 'center', gap: Space.md, paddingVertical: Space.lg },
+  opening: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Space.lg,
+  },
   breathCard: {
     width: '100%',
     maxWidth: 620,
@@ -416,6 +359,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  playOverlay: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playFallback: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   breathingMochi: { position: 'absolute', right: 0, bottom: 0 },
   hiddenCue: { display: 'none' },

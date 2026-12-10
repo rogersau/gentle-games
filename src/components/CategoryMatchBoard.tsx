@@ -19,11 +19,14 @@ import type {
   CategoryMatchItem,
   ThemeColors,
 } from '../types';
-import { createCategoryMatchRound, isCategoryMatchCorrect } from '../utils/categoryMatchLogic';
-import { useThemeColors } from '../utils/theme';
+import {
+  createCategoryMatchRound,
+  getCategoryMatchExamples,
+  isCategoryMatchCorrect,
+} from '../utils/categoryMatchLogic';
+import { useReducedMotion, useThemeColors } from '../utils/theme';
 import type { ResolvedThemeMode } from '../utils/theme';
 import { useSettings } from '../context/SettingsContext';
-import { useAnimationEnabled } from '../ui/animations';
 import { playMatchSound } from '../utils/sounds';
 import { Radius, Space, TypeStyle } from '../ui/tokens';
 import { createGuidedRoundController } from '../guided-practice/controller';
@@ -70,7 +73,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   onIncorrectMatch,
 }) => {
   const { settings } = useSettings();
-  const animationsEnabled = useAnimationEnabled();
+  const animationsEnabled = !useReducedMotion();
   const { t } = useTranslation();
   const { colors, resolvedMode } = useThemeColors();
   const styles = useMemo(() => createStyles(colors, resolvedMode), [colors, resolvedMode]);
@@ -79,6 +82,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const [round, setRound] = useState(() =>
     createCategoryMatchRound(undefined, 0, Math.random, categoryCount, pack),
   );
+  const [triedWrongCategories, setTriedWrongCategories] = useState<CategoryMatchCategory[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isTokenSelected, setIsTokenSelected] = useState(false);
   const [hoveredCategory, setHoveredCategory] = useState<CategoryMatchCategory | null>(null);
@@ -138,6 +142,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
         void playMatchSound(settings);
         onCorrectMatch?.(round.item, category);
       } else {
+        setTriedWrongCategories((prev) => (prev.includes(category) ? prev : [...prev, category]));
         showFeedback(t('games.categoryMatch.incorrectFeedback'));
         onIncorrectMatch?.();
       }
@@ -171,6 +176,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
         pack,
       ),
     );
+    setTriedWrongCategories([]);
     setFeedback(null);
   }, [categoryCount, controller, guidedRound, pack, round.item, roundFinished]);
 
@@ -207,6 +213,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
           pack,
         ),
       );
+      setTriedWrongCategories([]);
       setFeedback(null);
     } else {
       setGuidedRound(skippedState);
@@ -292,6 +299,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const next = (
     <AppButton
       icon='next'
+      size={autoAdvance ? 'md' : 'lg'}
       label={t('games.categoryMatch.next')}
       onPress={handleNextRound}
       testID='category-match-next'
@@ -311,24 +319,15 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const more = roundFinished
     ? undefined
     : (close: () => void) => (
-        <>
-          <AppButton
-            label={t('games.categoryMatch.replay')}
-            variant='ghost'
-            onPress={() => {
-              handleReplay();
-              close();
-            }}
-          />
-          <AppButton
-            label={t('games.categoryMatch.skip')}
-            variant='ghost'
-            onPress={() => {
-              handleSkip();
-              close();
-            }}
-          />
-        </>
+        <AppButton
+          icon='next'
+          label={t('games.categoryMatch.skip')}
+          variant='ghost'
+          onPress={() => {
+            handleSkip();
+            close();
+          }}
+        />
       );
   const prompt = t('games.categoryMatch.interactionInstruction');
   const board = (
@@ -377,11 +376,14 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
             rowLayout.current = nativeEvent.layout;
           }}
         >
-          {round.categories.map(({ id, example }) => {
+          {round.categories.map(({ id }) => {
             const label = t(`games.categoryMatch.categories.${id}`);
+            const examples = getCategoryMatchExamples(id, round.item.id, 3);
             const isMatch = id === round.item.category;
             const isMatched = isMatch && guidedRound.phase === 'corrected';
+            const isHinted = isMatch && guidedRound.phase === 'hinted';
             const isModelled = isMatch && guidedRound.phase === 'modelled';
+            const isTriedWrong = !roundFinished && triedWrongCategories.includes(id);
             return (
               <Pressable
                 key={id}
@@ -402,6 +404,8 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                 style={[
                   styles.zoneCard,
                   { minHeight: zoneMinHeight },
+                  isTriedWrong && styles.zoneCardTried,
+                  isHinted && styles.zoneCardHinted,
                   isModelled && styles.zoneCardModelled,
                   hoveredCategory === id && styles.zoneCardActive,
                   isMatched && styles.zoneCardMatched,
@@ -411,8 +415,22 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                   <Text aria-hidden style={styles.matchMark}>
                     ✓
                   </Text>
+                ) : isModelled ? (
+                  <View style={styles.modelCue} aria-hidden testID={`category-model-cue-${id}`}>
+                    <ControlIcon
+                      name='tap'
+                      color={
+                        colors.skyInk ?? (resolvedMode === 'dark' ? colors.background : colors.text)
+                      }
+                      size={18}
+                    />
+                  </View>
                 ) : null}
-                <GamePicture name={example.name} size={34} />
+                <View style={styles.exampleRow} aria-hidden>
+                  {examples.map((ex) => (
+                    <GamePicture key={ex.id} name={ex.name} size={categoryCount === 3 ? 24 : 30} />
+                  ))}
+                </View>
                 <Text style={styles.zoneLabel}>{label}</Text>
               </Pressable>
             );
@@ -470,6 +488,9 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
 
 const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) => {
   const cardText = resolvedMode === 'dark' ? colors.background : colors.text;
+  const skyFill = colors.sky ?? colors.primary;
+  const skyBorder = colors.skyInk ?? cardText;
+  const lineBorder = colors.line ?? colors.border;
 
   return StyleSheet.create({
     container: {
@@ -529,8 +550,25 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) => {
       gap: Space.xxs,
     },
     zoneCardActive: { borderColor: cardText },
-    zoneCardModelled: { borderColor: cardText, borderStyle: 'dashed' },
+    zoneCardTried: { opacity: 0.48, borderColor: lineBorder },
+    zoneCardHinted: { backgroundColor: skyFill, borderColor: skyBorder },
+    zoneCardModelled: {
+      backgroundColor: skyFill,
+      borderColor: skyBorder,
+      borderStyle: 'dashed',
+    },
     zoneCardMatched: { borderColor: cardText, backgroundColor: colors.success },
+    exampleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Space.xs,
+    },
+    modelCue: {
+      position: 'absolute',
+      top: Space.xs,
+      end: Space.sm,
+    },
     zoneLabel: {
       ...TypeStyle.buttonSm,
       color: cardText,

@@ -13,7 +13,7 @@ import { GameShell } from '../ui/components/GameShell';
 import { Space, TypeStyle } from '../ui/tokens';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { getGameSettings } from '../games/settings';
-import { getCategoryMatchCategories } from '../utils/categoryMatchLogic';
+import { getCategoryMatchCategories, getCategoryMatchExamples } from '../utils/categoryMatchLogic';
 
 export const CategoryMatchScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -77,6 +77,7 @@ export const CategoryMatchScreen: React.FC = () => {
       t('games.categoryMatch.previewInstruction'),
       <AppButton
         icon='play'
+        size='lg'
         label={t('games.categoryMatch.startSorting')}
         onPress={() => setShowPreview(false)}
         accessibilityHint={t('games.categoryMatch.startSortingHint')}
@@ -85,18 +86,23 @@ export const CategoryMatchScreen: React.FC = () => {
         <Text style={styles.previewTitle} accessibilityRole='header'>
           {t('games.categoryMatch.quickPreview')}
         </Text>
-        {categories.map(({ id: category, example }) => (
+        {categories.map(({ id: category }) => (
           <View key={category} style={styles.previewRow}>
             <Text style={styles.previewCategoryLabel}>
               {t(`games.categoryMatch.categories.${category}`)}
             </Text>
-            <GamePicture
-              name={example.name}
-              size={32}
-              label={t(`games.categoryMatch.items.${example.name}`, {
-                defaultValue: example.name,
-              })}
-            />
+            <View style={styles.previewExamples}>
+              {getCategoryMatchExamples(category, undefined, 3).map((ex) => (
+                <GamePicture
+                  key={ex.id}
+                  name={ex.name}
+                  size={30}
+                  label={t(`games.categoryMatch.items.${ex.name}`, {
+                    defaultValue: ex.name,
+                  })}
+                />
+              ))}
+            </View>
           </View>
         ))}
       </View>,
@@ -124,4 +130,5 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: Space.xs,
     },
     previewCategoryLabel: { ...TypeStyle.bodyMedium, color: colors.text },
+    previewExamples: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
   });

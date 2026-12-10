@@ -1,12 +1,10 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, Animated, Platform, View } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, Animated, Platform } from 'react-native';
 import { GamePicture } from '../ui/components/GamePicture';
 import { ThemeColors, Tile as TileType } from '../types';
-import { useAnimationEnabled } from '../ui/animations';
-import { useThemeColors } from '../utils/theme';
+import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { ON_ACCENT_TEXT, Radius } from '../ui/tokens';
 import { useTranslation } from 'react-i18next';
-import { ControlIcon } from '../ui/components/ControlIcon';
 
 interface TileProps {
   tile: TileType;
@@ -14,7 +12,7 @@ interface TileProps {
   size: number;
   position: number;
   locked?: boolean;
-  canDismissMismatch?: boolean;
+  isMismatch?: boolean;
 }
 
 const TileComponent: React.FC<TileProps> = ({
@@ -23,9 +21,9 @@ const TileComponent: React.FC<TileProps> = ({
   size,
   position,
   locked,
-  canDismissMismatch,
+  isMismatch,
 }) => {
-  const animationsEnabled = useAnimationEnabled();
+  const animationsEnabled = !useReducedMotion();
   const { colors } = useThemeColors();
   const { t } = useTranslation();
   const translate = t as unknown as (key: string, options?: Record<string, unknown>) => string;
@@ -33,7 +31,7 @@ const TileComponent: React.FC<TileProps> = ({
   const [scaleAnim] = React.useState(() => new Animated.Value(1));
   const isFaceUp = tile.isFlipped || tile.isMatched;
   const wasFaceUp = React.useRef(isFaceUp);
-  const disabled = !canDismissMismatch && (locked || isFaceUp);
+  const disabled = Boolean(locked || (isFaceUp && !isMismatch));
 
   React.useEffect(() => {
     const changed = wasFaceUp.current !== isFaceUp;
@@ -66,7 +64,7 @@ const TileComponent: React.FC<TileProps> = ({
     : isFaceUp
       ? t('games.memorySnap.tileFaceUp', { position, value })
       : t('games.memorySnap.tileFaceDown', { position });
-  const accessibilityHint = canDismissMismatch
+  const accessibilityHint = isMismatch
     ? t('games.memorySnap.tileDismissHint')
     : disabled
       ? undefined
@@ -88,7 +86,7 @@ const TileComponent: React.FC<TileProps> = ({
         style={[
           styles.tile,
           tileStyle,
-          canDismissMismatch && styles.tileRetry,
+          isMismatch && styles.tileMismatch,
           { transform: [{ scale: scaleAnim }] },
         ]}
         accessibilityElementsHidden
@@ -112,11 +110,6 @@ const TileComponent: React.FC<TileProps> = ({
           <Text allowFontScaling={false} style={styles.matchMark}>
             ✓
           </Text>
-        ) : null}
-        {canDismissMismatch ? (
-          <View style={styles.tapCue} testID='memory-mismatch-tap-cue'>
-            <ControlIcon name='tap' color={colors.text} size={Math.min(22, size / 3)} />
-          </View>
         ) : null}
       </Animated.View>
     </TouchableOpacity>
@@ -153,14 +146,9 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 2,
       borderColor: colors.cardBack,
     },
-    tileRetry: { borderColor: colors.primary },
-    tapCue: {
-      position: 'absolute',
-      top: 2,
-      right: 2,
-      borderRadius: Radius.full,
-      backgroundColor: colors.surface,
-      padding: 2,
+    tileMismatch: {
+      backgroundColor: colors.peach ?? colors.cardFront,
+      borderColor: colors.peachInk ?? colors.danger,
     },
     questionMark: {
       color: colors.text,

@@ -38,6 +38,7 @@ interface KeepyUppyBoardProps {
   onScoreChange?: (score: number) => void;
   onBalloonCountChange?: (count: number) => void;
   onPoppedChange?: (popped: number) => void;
+  onBalloonTap?: () => void;
   easyMode?: boolean;
   motionEnabled?: boolean;
   allowPopping?: boolean;
@@ -65,6 +66,7 @@ export const KeepyUppyBoard = forwardRef<KeepyUppyBoardRef, KeepyUppyBoardProps>
       onScoreChange,
       onBalloonCountChange,
       onPoppedChange,
+      onBalloonTap,
       easyMode = false,
       motionEnabled = true,
       allowPopping = true,
@@ -89,10 +91,12 @@ export const KeepyUppyBoard = forwardRef<KeepyUppyBoardRef, KeepyUppyBoardProps>
     const onBalloonCountChangeRef = useRef(onBalloonCountChange);
     const onScoreChangeRef = useRef(onScoreChange);
     const onPoppedChangeRef = useRef(onPoppedChange);
+    const onBalloonTapRef = useRef(onBalloonTap);
 
     onBalloonCountChangeRef.current = onBalloonCountChange;
     onScoreChangeRef.current = onScoreChange;
     onPoppedChangeRef.current = onPoppedChange;
+    onBalloonTapRef.current = onBalloonTap;
 
     useEffect(() => {
       if (balloons.length === 0) {
@@ -238,6 +242,7 @@ export const KeepyUppyBoard = forwardRef<KeepyUppyBoardRef, KeepyUppyBoardProps>
           score: previous.score + 1,
         };
       });
+      onBalloonTapRef.current?.();
     };
 
     return (
@@ -261,6 +266,7 @@ export const KeepyUppyBoard = forwardRef<KeepyUppyBoardRef, KeepyUppyBoardProps>
                 motionEnabled ? 'games.keepyUppy.liftHint' : 'games.keepyUppy.moveHint',
               )}
               android_disableSound
+              hitSlop={12}
               testID={`balloon-${balloon.id}`}
               onPressIn={(event) => {
                 const { pageX, pageY, locationX, locationY } = event.nativeEvent;

@@ -16,7 +16,6 @@ import { GameShell } from '../ui/components/GameShell';
 import { Space } from '../ui/tokens';
 import { useSettings } from '../context/SettingsContext';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
-import { useAnimationEnabled } from '../ui/animations';
 import { playBubblePopSound } from '../utils/sounds';
 
 const PRESETS: GlitterPreset[] = ['settle', 'watch', 'explore', 'full'];
@@ -27,13 +26,12 @@ export const GlitterScreen: React.FC = () => {
   const globeRef = useRef<GlitterGlobeRef>(null);
   const { viewport, onLayout } = useMeasuredGameViewport();
   const { settings, updateGameSettings } = useSettings();
-  const lively = useAnimationEnabled();
   const motionEnabled = !useReducedMotion();
   const translate = t as unknown as (key: string) => string;
   const config = resolveGlitterSettings(getGameSettings(settings, 'glitter-fall'));
   const motionConfig = useMemo(
-    () => (lively ? config : { ...config, backgroundMotion: false, shakeResponse: false }),
-    [config, lively],
+    () => (motionEnabled ? config : { ...config, backgroundMotion: false, shakeResponse: false }),
+    [config, motionEnabled],
   );
 
   const globeSize = useMemo(() => {

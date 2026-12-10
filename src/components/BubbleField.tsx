@@ -30,6 +30,8 @@ interface PopIndicator {
   id: string;
   x: number;
   y: number;
+  radius: number;
+  color: string;
   life: number;
 }
 
@@ -120,6 +122,34 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
   const appStateRef = useRef(AppState.currentState);
   const [appState, setAppState] = useState(AppState.currentState);
   const [accessibilityAnnouncement, setAccessibilityAnnouncement] = useState('');
+  const [stillPop, setStillPop] = useState<{
+    id: string;
+    x: number;
+    y: number;
+    radius: number;
+    color: string;
+  } | null>(null);
+  const stillPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!isAccessibleMode) {
+      if (stillPopTimerRef.current !== null) {
+        clearTimeout(stillPopTimerRef.current);
+        stillPopTimerRef.current = null;
+      }
+      setStillPop(null);
+    }
+  }, [isAccessibleMode]);
+
+  useEffect(
+    () => () => {
+      if (stillPopTimerRef.current !== null) {
+        clearTimeout(stillPopTimerRef.current);
+        stillPopTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
     visibleBubblesRef.current = snapshot.bubbles;
@@ -303,6 +333,8 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
                 id: 'pop-' + nextPopIndicatorIdRef.current++,
                 x: poppedBubble.x,
                 y: poppedBubble.y,
+                radius: poppedBubble.radius,
+                color: poppedBubble.color,
                 life: 1,
               },
             ]
@@ -310,6 +342,18 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
 
       publishSnapshot(nextBubbles, nextPopIndicators, true);
       if (isAccessibleMode) {
+        if (stillPopTimerRef.current !== null) clearTimeout(stillPopTimerRef.current);
+        setStillPop({
+          id: poppedBubble.id,
+          x: poppedBubble.x,
+          y: poppedBubble.y,
+          radius: poppedBubble.radius,
+          color: poppedBubble.color,
+        });
+        stillPopTimerRef.current = setTimeout(() => {
+          stillPopTimerRef.current = null;
+          setStillPop(null);
+        }, 260);
         setAccessibilityAnnouncement(t('games.bubblePop.newBubbleAnnouncement'));
       }
       onBubblePop?.();
@@ -387,16 +431,30 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
             <Circle
               cx={indicator.x}
               cy={indicator.y}
-              r={10 + (1 - indicator.life) * 14}
+              r={Math.max(10, indicator.radius * 0.65) + (1 - indicator.life) * 16}
               fill='none'
-              stroke={colors.cardFront}
+              stroke={indicator.color}
               strokeWidth={2}
-              opacity={indicator.life * 0.8}
+              opacity={indicator.life * 0.9}
             />
+            {[0, 1, 2, 3, 4, 5].map((step) => {
+              const angle = (step * Math.PI) / 3;
+              const dist = indicator.radius * 0.65 + (1 - indicator.life) * 20;
+              return (
+                <Circle
+                  key={`${indicator.id}-drop-${step}`}
+                  cx={indicator.x + Math.cos(angle) * dist}
+                  cy={indicator.y + Math.sin(angle) * dist}
+                  r={Math.max(2, 3.8 * indicator.life)}
+                  fill={indicator.color}
+                  opacity={indicator.life * 0.85}
+                />
+              );
+            })}
             <SvgText
               x={indicator.x}
               y={indicator.y - 2}
-              fill={colors.secondary}
+              fill={colors.text}
               fontSize={16}
               fontFamily={FontFamily.bold}
               fontWeight='700'
@@ -407,6 +465,17 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
             </SvgText>
           </React.Fragment>
         ))}
+        {isAccessibleMode && stillPop ? (
+          <Circle
+            cx={stillPop.x}
+            cy={stillPop.y}
+            r={stillPop.radius + 8}
+            fill='none'
+            stroke={stillPop.color}
+            strokeWidth={1.5}
+            opacity={0.85}
+          />
+        ) : null}
       </Svg>
       {isAccessibleMode ? (
         <View

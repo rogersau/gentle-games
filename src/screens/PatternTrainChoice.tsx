@@ -19,6 +19,8 @@ interface PatternTrainChoiceProps {
   hint: string;
   size: number;
   disabled: boolean;
+  dimmed?: boolean;
+  highlighted?: boolean;
   animationsEnabled: boolean;
   onChoose: (emoji: string) => void;
   onDrop: (emoji: string, x: number, y: number) => void;
@@ -30,6 +32,8 @@ export function PatternTrainChoice({
   hint,
   size,
   disabled,
+  dimmed = false,
+  highlighted = false,
   animationsEnabled,
   onChoose,
   onDrop,
@@ -102,8 +106,8 @@ export function PatternTrainChoice({
         accessibilityRole='button'
         accessibilityLabel={label}
         accessibilityHint={hint}
-        accessibilityState={{ disabled }}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+        accessibilityState={{ disabled, selected: highlighted }}
+        style={({ pressed }) => [styles.button, dimmed && styles.dimmed, pressed && styles.pressed]}
       >
         <Animated.View
           pointerEvents='none'
@@ -115,8 +119,11 @@ export function PatternTrainChoice({
               {
                 width: size,
                 height: size,
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.border,
+                backgroundColor: highlighted
+                  ? (colors.sky ?? colors.primary)
+                  : colors.surfaceElevated,
+                borderColor: highlighted ? (colors.skyInk ?? colors.text) : colors.border,
+                borderWidth: highlighted ? 3 : 2,
               },
             ]}
           >
@@ -133,5 +140,6 @@ const webDragStyle = { touchAction: 'none' } as ViewStyle;
 const styles = StyleSheet.create({
   button: { minHeight: HitTarget.min, justifyContent: 'center' },
   picture: { alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2 },
+  dimmed: { opacity: 0.45 },
   pressed: { opacity: 0.85 },
 });

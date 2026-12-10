@@ -288,4 +288,15 @@ describe('KeepyUppyBoard', () => {
     );
     expect(new Set(resizedPositions).size).toBe(MAX_BALLOONS);
   });
+
+  it('exposes generous hitSlop and triggers onBalloonTap on press', () => {
+    const onBalloonTap = jest.fn();
+    const { getByTestId } = render(
+      <KeepyUppyBoard bounds={defaultBounds} onBalloonTap={onBalloonTap} />,
+    );
+    const balloon = getByTestId(/balloon-/);
+    expect(balloon.props.hitSlop).toBe(12);
+    fireEvent.press(balloon);
+    expect(onBalloonTap).toHaveBeenCalledTimes(1);
+  });
 });

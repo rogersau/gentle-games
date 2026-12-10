@@ -164,5 +164,7 @@ describe('KeepyUppyScreen', () => {
     expect(screen.queryByRole('button', { name: 'Pause movement' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Balloon 1' }));
     expect(screen.getByText('Taps: 1')).toBeTruthy();
+    const { playFlipSound } = require('../utils/sounds');
+    expect(playFlipSound).toHaveBeenCalledWith(mockKeepySettings);
   });
 });

@@ -93,11 +93,12 @@ describe('BubbleScreen', () => {
     mockSettings.gameSettings = DEFAULT_GAME_SETTINGS;
   });
 
-  it('starts with a single still bubble when using new profile defaults', () => {
+  it('starts with gently moving bubbles when using new profile defaults', () => {
     render(<BubbleScreen />);
 
-    expect(mockBubbleProps.motionEnabled).toBe(false);
-    expect(mockBubbleProps.minActiveBubbles).toBe(1);
+    expect(mockBubbleProps.motionEnabled).toBe(true);
+    expect(mockBubbleProps.minActiveBubbles).toBe(3);
+    expect(mockBubbleProps.maxActiveBubbles).toBe(5);
   });
 
   it('keeps gameplay motion enabled when only decorative animations are disabled', () => {
@@ -126,9 +127,9 @@ describe('BubbleScreen', () => {
   it('switches to still bubbles and back without leaving the game', () => {
     const screen = render(<BubbleScreen />);
     fireEvent.press(screen.getByTestId('bubble-motion-toggle'));
-    expect(mockBubbleProps.motionEnabled).toBe(true);
-    fireEvent.press(screen.getByTestId('bubble-motion-toggle'));
     expect(mockBubbleProps.motionEnabled).toBe(false);
+    fireEvent.press(screen.getByTestId('bubble-motion-toggle'));
+    expect(mockBubbleProps.motionEnabled).toBe(true);
     expect(mockGoBack).not.toHaveBeenCalled();
   });
 
