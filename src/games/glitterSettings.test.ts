@@ -30,7 +30,7 @@ describe('glitter settings', () => {
     });
   });
 
-  it('falls back to settle for missing or invalid persisted values', () => {
+  it('falls back to watch for missing or invalid persisted values', () => {
     expect(resolveGlitterSettings(undefined)).toEqual(DEFAULT_GLITTER_SETTINGS);
     expect(resolveGlitterSettings({ preset: 'unknown', ripples: 'yes' })).toEqual(
       DEFAULT_GLITTER_SETTINGS,

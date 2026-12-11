@@ -14,6 +14,7 @@ import { Space, TypeStyle } from '../ui/tokens';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { getGameSettings } from '../games/settings';
+import { playFlipSound } from '../utils/sounds';
 
 const MILESTONES = [10, 25, 50];
 
@@ -138,6 +139,7 @@ export const KeepyUppyScreen: React.FC = () => {
         onScoreChange={handleScoreChange}
         onBalloonCountChange={setBalloonCount}
         onPoppedChange={setPopped}
+        onBalloonTap={() => void playFlipSound(settings)}
         easyMode={getGameSettings(settings, 'keepy-uppy').liftMode === 'gentle'}
         motionEnabled={motionEnabled}
         allowPopping={showPressureMetrics}

@@ -99,17 +99,33 @@ describe('BreathingGardenScreen', () => {
     jest.useRealTimers();
   });
 
-  it('opens without starting a paced cycle and offers every autonomy choice', () => {
+  it('opens with a resting ball and big Play triggers, without Watch first or Hide ball traps', () => {
     const screen = render(<BreathingGardenScreen />);
 
     expect(screen.queryByTestId('breathing-ball')).toBeNull();
+    expect(screen.getByTestId('breathing-start-ball')).toBeTruthy();
     expect(screen.getByTestId('breathing-start')).toBeTruthy();
-    expect(screen.queryByTestId('breathing-watch-first')).toBeNull();
+    expect(screen.queryByTestId('breathing-session-length')).toBeNull();
     fireEvent.press(screen.getByTestId('game-more'));
-    expect(screen.getByTestId('breathing-watch-first')).toBeTruthy();
-    expect(screen.getByTestId('breathing-normal')).toBeTruthy();
-    expect(screen.queryByTestId('breathing-exit')).toBeNull();
-    expect(screen.getByRole('switch', { name: 'games.breathingGarden.visualLabel' })).toBeChecked();
+    expect(screen.queryByTestId('breathing-watch-first')).toBeNull();
+    expect(screen.queryByTestId('breathing-normal')).toBeNull();
+    expect(screen.queryByTestId('breathing-visual-cue')).toBeNull();
+    expect(screen.getByTestId('breathing-music')).toBeTruthy();
+  });
+
+  it('starts when tapping the resting ball and pauses or resumes when tapping the active ball', () => {
+    const screen = render(<BreathingGardenScreen />);
+    fireEvent.press(screen.getByTestId('breathing-start-ball'));
+    expect(screen.getByTestId('breathing-ball', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('Breathe in')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('breathing-ball-toggle'));
+    expect(screen.getByTestId('breathing-resume')).toBeTruthy();
+    expect(screen.getByText('games.breathingGarden.paused')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('breathing-ball-toggle'));
+    expect(screen.getByTestId('breathing-pause')).toBeTruthy();
+    expect(screen.getByText('Breathe in')).toBeTruthy();
   });
 
   it('keeps pause and stop outside scrolling content and pauses music with the session', () => {
@@ -131,44 +147,6 @@ describe('BreathingGardenScreen', () => {
     fireEvent.press(screen.getByTestId('game-more'));
     fireEvent.press(screen.getByTestId('breathing-stop'));
     expect(screen.getByTestId('breathing-complete')).toBeTruthy();
-  });
-
-  it('resumes Watch first in the same breath and returns to the choices after one cycle', () => {
-    mockSettings.gameSettings['breathing-garden'].sessionLength = 3;
-    const screen = render(<BreathingGardenScreen />);
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByTestId('breathing-watch-first'));
-    advance(BREATHING_PHASE_DURATION_MS);
-    expect(screen.getByText('Breathe out')).toBeTruthy();
-
-    fireEvent.press(screen.getByTestId('breathing-pause'));
-    expect(screen.queryByRole('progressbar')).toBeNull();
-    expect(screen.getByText('games.breathingGarden.watching')).toBeTruthy();
-    advance(BREATHING_CYCLE_DURATION_MS);
-    expect(screen.queryByTestId('breathing-start')).toBeNull();
-
-    fireEvent.press(screen.getByTestId('breathing-resume'));
-    expect(screen.getByText('Breathe out')).toBeTruthy();
-    advance(BREATHING_PHASE_DURATION_MS - 250);
-    expect(screen.queryByTestId('breathing-start')).toBeNull();
-    advance(250);
-    expect(screen.getByTestId('breathing-start')).toBeTruthy();
-    expect(mockStopMusic).toHaveBeenCalledTimes(2);
-
-    fireEvent.press(screen.getByTestId('breathing-start'));
-    expect(screen.getByRole('progressbar')).toHaveAccessibilityValue({ min: 0, max: 3, now: 0 });
-  });
-
-  it('lets the child leave a paused preview and return to their choices', () => {
-    const screen = render(<BreathingGardenScreen />);
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByTestId('breathing-watch-first'));
-    fireEvent.press(screen.getByTestId('breathing-pause'));
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByTestId('breathing-stop'));
-
-    expect(screen.getByTestId('breathing-start')).toBeTruthy();
-    expect(screen.queryByTestId('breathing-complete')).toBeNull();
   });
 
   it.each([3, 5, 10] as const)('finishes a %i-breath session on the exact cycle', (length) => {
@@ -197,22 +175,6 @@ describe('BreathingGardenScreen', () => {
     expect(screen.getByTestId('breathing-stop')).toBeTruthy();
   });
 
-  it('offers an unpaced breathe-normally state with persistent controls', () => {
-    const screen = render(<BreathingGardenScreen />);
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByTestId('breathing-normal'));
-
-    expect(screen.getByTestId('breathing-normal-state')).toBeTruthy();
-    expect(screen.queryByTestId('breathing-ball')).toBeNull();
-    expect(screen.getByTestId('breathing-stop')).toBeTruthy();
-    expect(screen.getByTestId('game-sound')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('game-more'));
-    expect(screen.getByTestId('breathing-music')).toBeTruthy();
-    expect(screen.queryByTestId('breathing-pause')).toBeNull();
-    advance(12 * BREATHING_CYCLE_DURATION_MS);
-    expect(screen.queryByTestId('breathing-complete')).toBeNull();
-  });
-
   it('uses a static visual with progress dots when reduced motion is active', () => {
     const screen = render(<BreathingGardenScreen />);
     fireEvent.press(screen.getByTestId('breathing-start'));
@@ -222,15 +184,10 @@ describe('BreathingGardenScreen', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  it('can hide the ball before starting and still follow the phase words', () => {
-    const screen = render(<BreathingGardenScreen />);
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByTestId('breathing-visual-cue'));
-    expect(mockUpdateGameSettings).toHaveBeenCalledWith('breathing-garden', { visualCue: false });
+  it('respects a grown-up visualCue setting of false and still guides breath phases', () => {
     mockSettings.gameSettings['breathing-garden'].visualCue = false;
-    screen.rerender(<BreathingGardenScreen />);
-    expect(screen.getByTestId('breathing-visual-cue')).not.toBeChecked();
-    fireEvent.press(screen.getByText('Close'));
+    const screen = render(<BreathingGardenScreen />);
+    expect(screen.getByTestId('breathing-start-ball')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('breathing-start'));
     expect(screen.queryByTestId('breathing-ball', { includeHiddenElements: true })).toBeNull();
@@ -240,18 +197,8 @@ describe('BreathingGardenScreen', () => {
     expect(screen.getByText('Breathe out')).toBeTruthy();
   });
 
-  it('persists sound, visual cue, and session choices while respecting global sound', () => {
+  it('toggles music and respects global sound', () => {
     const screen = render(<BreathingGardenScreen />);
-    fireEvent.press(screen.getByTestId('breathing-session-length'));
-    fireEvent.press(
-      screen.getAllByRole('radio', { name: /games.breathingGarden.session.breaths/ })[0],
-    );
-    expect(mockUpdateGameSettings).toHaveBeenCalledWith('breathing-garden', {
-      sessionLength: 3,
-    });
-
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByTestId('breathing-normal'));
     fireEvent.press(screen.getByTestId('game-sound'));
     expect(mockUpdateSettings).toHaveBeenCalledWith({ soundEnabled: false });
     fireEvent.press(screen.getByTestId('game-more'));

@@ -35,6 +35,9 @@ export const BubbleScreen: React.FC = () => {
   const motionEnabled = !useReducedMotion();
   const bubbleSettings = getGameSettings(settings, 'bubble-pop');
   const [stillBubbles, setStillBubbles] = useState(bubbleSettings.motion === 'still');
+  useEffect(() => {
+    setStillBubbles(bubbleSettings.motion === 'still');
+  }, [bubbleSettings.motion]);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [poppedCount, setPoppedCount] = useState(0);
   const popCountRef = useRef(0);
@@ -114,8 +117,8 @@ export const BubbleScreen: React.FC = () => {
         <BubbleField
           width={boardSize.width}
           height={boardSize.height}
-          minActiveBubbles={bubbleSettings.density === 'sparse' ? 1 : 2}
-          maxActiveBubbles={bubbleSettings.density === 'sparse' ? 4 : 12}
+          minActiveBubbles={bubbleSettings.density === 'sparse' ? 3 : 4}
+          maxActiveBubbles={bubbleSettings.density === 'sparse' ? 5 : 12}
           onBubblePop={handleBubblePop}
           motionEnabled={motionEnabled && !stillBubbles}
           showModeToggle={false}

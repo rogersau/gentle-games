@@ -65,7 +65,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
   },
   drawing: {},
   'glitter-fall': DEFAULT_GLITTER_SETTINGS,
-  'bubble-pop': { motion: 'still', density: 'sparse' },
+  'bubble-pop': { motion: 'moving', density: 'sparse' },
   'category-match': { pack: 'everyday', categoryCount: 2, showPreview: false },
   'keepy-uppy': { liftMode: 'gentle' },
   'breathing-garden': { sessionLength: 5, visualCue: true },
@@ -198,12 +198,7 @@ export function sanitizeGameSettings(
       ? resolveGlitterSettings({ ...GLITTER_PRESETS.explore, shakeResponse: true })
       : resolveGlitterSettings(glitter),
     'bubble-pop': {
-      motion:
-        bubble.motion === 'moving' || bubble.motion === 'still'
-          ? bubble.motion
-          : isLegacyProfile
-            ? 'moving'
-            : 'still',
+      motion: bubble.motion === 'moving' || bubble.motion === 'still' ? bubble.motion : 'moving',
       density:
         bubble.density === 'full' || bubble.density === 'sparse'
           ? bubble.density

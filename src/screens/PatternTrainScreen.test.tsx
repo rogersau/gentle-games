@@ -5,6 +5,7 @@ import {
   GestureResponderEvent,
   PanResponder,
   PanResponderGestureState,
+  StyleSheet,
   View,
 } from 'react-native';
 import { PatternTrainScreen } from '../screens/PatternTrainScreen';
@@ -107,7 +108,8 @@ jest.mock('../utils/patternTrainLogic', () => ({
 }));
 
 jest.mock('../utils/theme', () => ({
-  useReducedMotion: () => false,
+  useReducedMotion: () =>
+    mockPatternSettings.movement === 'still' || mockPatternSettings.osReducedMotion,
   useThemeColors: () => ({
     colors: {
       background: '#FFFEF7',
@@ -128,7 +130,7 @@ jest.mock('../utils/theme', () => ({
   }),
 }));
 
-const patternSettings = {
+const mockPatternSettings = {
   pressureFreeMode: false,
   osReducedMotion: false,
   movement: 'gentle',
@@ -143,7 +145,7 @@ const touchEvent = (pageX: number, pageY: number) =>
   ({ nativeEvent: { pageX, pageY } }) as GestureResponderEvent;
 jest.mock('../context/SettingsContext', () => ({
   useSettings: () => ({
-    settings: patternSettings,
+    settings: mockPatternSettings,
     updateGameSettings: jest.fn(),
   }),
 }));
@@ -156,7 +158,7 @@ jest.mock('../utils/sounds', () => ({
 
 jest.mock('../ui/animations', () => ({
   useAnimationEnabled: () =>
-    patternSettings.movement === 'lively' && !patternSettings.osReducedMotion,
+    mockPatternSettings.movement === 'lively' && !mockPatternSettings.osReducedMotion,
   useGentleBounce: () => ({
     scale: { __getValue: () => 1 },
     bounce: jest.fn(),
@@ -180,10 +182,10 @@ jest.mock('../context/MochiContext', () => ({
 describe('PatternTrainScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    patternSettings.pressureFreeMode = false;
-    patternSettings.osReducedMotion = false;
-    patternSettings.movement = 'gentle';
-    patternSettings.autoAdvance = true;
+    mockPatternSettings.pressureFreeMode = false;
+    mockPatternSettings.osReducedMotion = false;
+    mockPatternSettings.movement = 'gentle';
+    mockPatternSettings.autoAdvance = true;
     // Mock Animated.timing to execute immediately
     jest.spyOn(Animated, 'timing').mockImplementation(
       () =>
@@ -331,9 +333,18 @@ describe('PatternTrainScreen', () => {
     act(() => drag.onPanResponderMove?.(event, movement));
     expect(setPosition).toHaveBeenLastCalledWith({ x: 15, y: -35 });
     act(() => drag.onPanResponderTerminate?.(event, movement));
-    expect(setPosition).toHaveBeenLastCalledWith({ x: 0, y: 0 });
+    expect(Animated.timing).toHaveBeenCalledWith(
+      expect.any(Animated.ValueXY),
+      expect.objectContaining({ toValue: { x: 0, y: 0 }, duration: 160 }),
+    );
     expect(screen.queryByText('Correct.')).toBeNull();
     expect(playMatchSound).not.toHaveBeenCalled();
+
+    mockPatternSettings.movement = 'still';
+    screen.rerender(<PatternTrainScreen />);
+    const [stillDrag] = responders.mock.calls.at(-1)!;
+    act(() => stillDrag.onPanResponderTerminate?.(event, movement));
+    expect(setPosition).toHaveBeenLastCalledWith({ x: 0, y: 0 });
   });
 
   it('keeps the missing carriage label from overflowing across the train', async () => {
@@ -372,7 +383,7 @@ describe('PatternTrainScreen', () => {
 
   it('fills the gap and waits for Play again when automatic next round is off', () => {
     jest.useFakeTimers();
-    patternSettings.autoAdvance = false;
+    mockPatternSettings.autoAdvance = false;
     const screen = render(<PatternTrainScreen />);
 
     fireEvent.press(screen.getByRole('button', { name: 'Carriage with rainbow' }));
@@ -414,25 +425,30 @@ describe('PatternTrainScreen', () => {
     expect(screen.getByLabelText('Carriage with rainbow')).toBeEnabled();
   });
 
-  it('lets the child show and hide the play instructions', () => {
+  it('dims wrong choices, highlights the matching choice when modelled, and keeps More minimal', async () => {
     const screen = render(<PatternTrainScreen />);
-    const instructions = 'Tap a carriage or drag it onto the train to fill the gap.';
+    fireEvent.press(screen.getByTestId('game-more'));
+    expect(screen.queryByRole('button', { name: 'Show instructions' })).toBeNull();
+    fireEvent.press(screen.getByText('common.close'));
 
-    expect(screen.queryByText(instructions)).toBeNull();
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByRole('button', { name: 'Show instructions' }));
-    expect(screen.getByText(instructions)).toBeTruthy();
-    fireEvent.press(screen.getByTestId('game-more'));
-    fireEvent.press(screen.getByRole('button', { name: 'Hide instructions' }));
-    expect(screen.queryByText(instructions)).toBeNull();
+    const wrongChoice = await screen.findByLabelText('Carriage with flower');
+    fireEvent.press(wrongChoice);
+    expect(
+      StyleSheet.flatten(screen.getByLabelText('Carriage with flower').props.style),
+    ).toMatchObject({ opacity: 0.45 });
+
+    fireEvent.press(wrongChoice);
+    expect(
+      screen.getByRole('button', { name: 'Carriage with rainbow' }).props.accessibilityState,
+    ).toMatchObject({ selected: true });
   });
 
   it.each([false, true])(
     'advances at milestones with pressure-free mode set to %s',
     (pressureFreeMode) => {
       jest.useFakeTimers();
-      patternSettings.pressureFreeMode = pressureFreeMode;
-      patternSettings.autoAdvance = false;
+      mockPatternSettings.pressureFreeMode = pressureFreeMode;
+      mockPatternSettings.autoAdvance = false;
       const screen = render(<PatternTrainScreen />);
 
       for (let round = 0; round < 5; round += 1) {
@@ -456,26 +472,34 @@ describe('PatternTrainScreen', () => {
     expect(playFlipSound).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])('respects reduced motion set to %s during departure', (reducedMotion) => {
-    jest.useFakeTimers();
-    patternSettings.movement = 'lively';
-    patternSettings.osReducedMotion = reducedMotion;
-    patternSettings.autoAdvance = false;
-    const screen = render(<PatternTrainScreen />);
-    fireEvent.press(screen.getByRole('button', { name: 'Carriage with rainbow' }));
-    expect(Animated.timing).not.toHaveBeenCalled();
-
-    act(() => jest.advanceTimersByTime(1200));
-    if (reducedMotion) {
+  it.each([
+    ['gentle', false, true],
+    ['lively', false, true],
+    ['still', false, false],
+    ['gentle', true, false],
+  ] as const)(
+    'departs in %s mode (reducedMotion=%s) -> animated=%s',
+    (movement, reducedMotion, shouldAnimate) => {
+      jest.useFakeTimers();
+      mockPatternSettings.movement = movement;
+      mockPatternSettings.osReducedMotion = reducedMotion;
+      mockPatternSettings.autoAdvance = false;
+      const screen = render(<PatternTrainScreen />);
+      fireEvent.press(screen.getByRole('button', { name: 'Carriage with rainbow' }));
       expect(Animated.timing).not.toHaveBeenCalled();
-    } else {
-      expect(Animated.timing).toHaveBeenCalledWith(
-        expect.any(Animated.Value),
-        expect.objectContaining({ toValue: 1, duration: 750 }),
-      );
-    }
-    expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled();
-  });
+
+      act(() => jest.advanceTimersByTime(1200));
+      if (!shouldAnimate) {
+        expect(Animated.timing).not.toHaveBeenCalled();
+      } else {
+        expect(Animated.timing).toHaveBeenCalledWith(
+          expect.any(Animated.Value),
+          expect.objectContaining({ toValue: 1, duration: 750 }),
+        );
+      }
+      expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled();
+    },
+  );
 
   it('holds departure while the level picker is open', () => {
     jest.useFakeTimers();
@@ -493,7 +517,7 @@ describe('PatternTrainScreen', () => {
   });
 
   it('hides completed-round stats in pressure-free mode', async () => {
-    patternSettings.pressureFreeMode = true;
+    mockPatternSettings.pressureFreeMode = true;
     const screen = render(<PatternTrainScreen />);
     await waitFor(() => expect(screen.queryByText(/Completed:/)).toBeNull());
   });

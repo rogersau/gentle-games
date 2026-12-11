@@ -19,6 +19,17 @@ export const getCategoryMatchCategories = (
   pack: CategoryMatchPack = 'everyday',
 ): CategoryMatchCategoryConfig[] => CATEGORY_MATCH_PACKS[pack].slice(0, categoryCount);
 
+export const getCategoryMatchExamples = (
+  category: CategoryMatchCategory,
+  excludeItemId?: string,
+  count = 3,
+): CategoryMatchItem[] => {
+  const items = CATEGORY_MATCH_ITEMS.filter((item) => item.category === category);
+  if (!excludeItemId) return items.slice(0, count);
+  const filtered = items.filter((item) => item.id !== excludeItemId);
+  return [...filtered, ...items.filter((item) => item.id === excludeItemId)].slice(0, count);
+};
+
 export const getCategoryMatchItems = (
   categoryCount: CategoryMatchCategoryCount = 2,
   pack: CategoryMatchPack = 'everyday',

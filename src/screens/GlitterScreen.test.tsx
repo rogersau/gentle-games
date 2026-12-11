@@ -10,6 +10,7 @@ const mockSettle = jest.fn();
 const mockPlayBubblePopSound = jest.fn();
 const mockUpdateGameSettings = jest.fn().mockResolvedValue(undefined);
 let mockSettings: any;
+let mockGlobeProps: Record<string, unknown> = {};
 
 jest.mock('../utils/sounds', () => ({
   playBubblePopSound: (...args: unknown[]) => mockPlayBubblePopSound(...args),
@@ -52,7 +53,8 @@ jest.mock('../components/GlitterGlobe', () => {
   const React = require('react');
   const { Text, View } = require('react-native');
 
-  const GlitterGlobe = React.forwardRef((_props: unknown, ref: any) => {
+  const GlitterGlobe = React.forwardRef((props: Record<string, unknown>, ref: any) => {
+    mockGlobeProps = props;
     React.useImperativeHandle(ref, () => ({
       addGlitter: (count?: number) => mockAddGlitter(count),
       clearGlitter: jest.fn(),
@@ -74,6 +76,7 @@ describe('GlitterScreen', () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     mockAddGlitter.mockReturnValue(true);
+    mockGlobeProps = {};
     mockSettings = {
       settingsVersion: 2,
       movement: 'lively',
@@ -81,7 +84,7 @@ describe('GlitterScreen', () => {
       showMochiInGames: true,
       soundEnabled: true,
       soundVolume: 0.5,
-      gameSettings: { 'glitter-fall': GLITTER_PRESETS.settle },
+      gameSettings: { 'glitter-fall': GLITTER_PRESETS.watch },
     };
   });
 
@@ -173,19 +176,31 @@ describe('GlitterScreen', () => {
     const screen = render(<GlitterScreen />);
 
     fireEvent.press(screen.getByTestId('game-more'));
-    const settle = screen.getByRole('radio', { name: 'games.glitterFall.preset.settle' });
-    expect(settle.props.accessibilityState.checked).toBe(true);
+    const watch = screen.getByRole('radio', { name: 'games.glitterFall.preset.watch' });
+    expect(watch.props.accessibilityState.checked).toBe(true);
   });
 
   it('keeps the checked style in sync with the globe’s saved settings', () => {
     const screen = render(<GlitterScreen />);
 
-    mockSettings.gameSettings['glitter-fall'] = GLITTER_PRESETS.watch;
+    mockSettings.gameSettings['glitter-fall'] = GLITTER_PRESETS.explore;
     screen.rerender(<GlitterScreen />);
 
     fireEvent.press(screen.getByTestId('game-more'));
-    expect(screen.getByTestId('glitter-preset-settle')).not.toBeChecked();
-    expect(screen.getByTestId('glitter-preset-watch')).toBeChecked();
+    expect(screen.getByTestId('glitter-preset-watch')).not.toBeChecked();
+    expect(screen.getByTestId('glitter-preset-explore')).toBeChecked();
+  });
+
+  it('keeps preset motion features enabled in gentle mode', () => {
+    mockSettings.movement = 'gentle';
+    mockSettings.gameSettings['glitter-fall'] = GLITTER_PRESETS.full;
+    render(<GlitterScreen />);
+
+    expect(mockGlobeProps.motionEnabled).toBe(true);
+    expect(mockGlobeProps.config).toMatchObject({
+      backgroundMotion: true,
+      shakeResponse: true,
+    });
   });
 
   it('does not prompt after a long period without interaction', () => {

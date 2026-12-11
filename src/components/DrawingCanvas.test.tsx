@@ -1,7 +1,7 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Modal, PanResponder, Platform, StyleSheet, View } from 'react-native';
-import { Circle } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 import { DrawingCanvas, DrawingCanvasRef, HistoryEntry } from './DrawingCanvas';
 
 const findTouchLayer = (screen: ReturnType<typeof render>) =>
@@ -43,7 +43,7 @@ describe('DrawingCanvas', () => {
     jest.restoreAllMocks();
   });
 
-  it('does not add duplicate palette colors when confirming the current color', () => {
+  it('does not add duplicate palette colors when tapping the same preset twice', () => {
     const initialHistory: HistoryEntry[] = [];
 
     const { getByTestId, getAllByTestId } = render(
@@ -53,9 +53,12 @@ describe('DrawingCanvas', () => {
     const initialPaletteCount = getAllByTestId('palette-color-button').length;
 
     fireEvent.press(getByTestId('open-color-picker'));
-    fireEvent.press(getByTestId('confirm-custom-color'));
+    fireEvent.press(getAllByTestId('color-picker-preset-button')[0]);
+    expect(getAllByTestId('palette-color-button')).toHaveLength(initialPaletteCount + 1);
 
-    expect(getAllByTestId('palette-color-button')).toHaveLength(initialPaletteCount);
+    fireEvent.press(getByTestId('open-color-picker'));
+    fireEvent.press(getAllByTestId('color-picker-preset-button')[0]);
+    expect(getAllByTestId('palette-color-button')).toHaveLength(initialPaletteCount + 1);
   });
   it('exposes built-in palette colours as labeled buttons with selected state', () => {
     const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
@@ -73,13 +76,13 @@ describe('DrawingCanvas', () => {
     expect(addColourButton.props.accessibilityHint).toBe('Open colour choices');
   });
 
-  it('keeps custom colours identifiable with their hex value', () => {
+  it('keeps custom colours identifiable with their hex value after one tap', () => {
     const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
 
     fireEvent.press(screen.getByTestId('open-color-picker'));
     fireEvent.press(screen.getAllByTestId('color-picker-preset-button')[1]);
-    fireEvent.press(screen.getByTestId('confirm-custom-color'));
 
+    expect(screen.queryByTestId('color-picker-preset-button')).toBeNull();
     const customButton = screen.getAllByTestId('palette-color-button').at(-1);
     expect(customButton?.props.accessibilityRole).toBe('button');
     expect(customButton?.props.accessibilityLabel).toBe('Custom colour #FF4500');
@@ -103,7 +106,7 @@ describe('DrawingCanvas', () => {
     expect(paletteButton.props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByText('Pen tool is now active')).toBeTruthy();
   });
-  it('exposes color-picker presets as labeled, selectable buttons', () => {
+  it('exposes color-picker presets as labeled buttons and closes immediately on tap', () => {
     const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
 
     fireEvent.press(screen.getByTestId('open-color-picker'));
@@ -114,24 +117,32 @@ describe('DrawingCanvas', () => {
     expect(presetButtons[0].props.accessibilityLabel).toBe('Red');
     expect(presetButtons[0].props.accessibilityHint).toBe('Choose this colour');
     expect(presetButtons[0].props.accessibilityState.selected).toBe(false);
-    fireEvent.press(presetButtons[0]);
-    expect(presetButtons[0].props.accessibilityState.selected).toBe(true);
     expect(presetButtons[0].props.hitSlop).toBe(4);
+    fireEvent.press(presetButtons[0]);
+    expect(screen.queryByTestId('color-picker-preset-button')).toBeNull();
+    expect(
+      screen.getAllByTestId('palette-color-button').at(-1)?.props.accessibilityState.selected,
+    ).toBe(true);
   });
-  it('exposes shape and size choices as labeled buttons with a clear selection', () => {
+  it('exposes shape and visual size choices as labeled buttons with a clear selection', () => {
     const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
 
     fireEvent.press(screen.getByLabelText('games.drawing.shapeTool, games.drawing.shape.circle'));
 
     const circle = screen.getByTestId('shape-option-circle');
     const triangle = screen.getByTestId('shape-option-triangle');
+    const small = screen.getByTestId('shape-size-small');
     const medium = screen.getByTestId('shape-size-medium');
+    const large = screen.getByTestId('shape-size-large');
 
     expect(circle.props.accessibilityRole).toBe('button');
     expect(circle.props.accessibilityState).toEqual({ selected: true });
     expect(triangle.props.accessibilityLabel).toBe('games.drawing.shape.triangle');
     expect(medium.props.accessibilityRole).toBe('button');
     expect(medium.props.accessibilityState).toEqual({ selected: true });
+    expect(within(small).UNSAFE_getByType(Svg).props.width).toBe(16);
+    expect(within(medium).UNSAFE_getByType(Svg).props.width).toBe(26);
+    expect(within(large).UNSAFE_getByType(Svg).props.width).toBe(36);
   });
   it('applies a custom canvas background color', () => {
     const initialHistory: HistoryEntry[] = [];
@@ -246,15 +257,14 @@ describe('DrawingCanvas', () => {
     }
   });
 
-  it('discards a colour preview when the system dismisses the picker', () => {
+  it('closes the colour picker cleanly without changing tool or palette when dismissed', () => {
     const screen = render(<DrawingCanvas width={320} height={280} />);
     fireEvent.press(screen.getByLabelText('games.drawing.eraserTool'));
     fireEvent.press(screen.getByTestId('open-color-picker'));
-    fireEvent.press(screen.getAllByTestId('color-picker-preset-button')[0]);
 
     fireEvent(screen.UNSAFE_getByType(Modal), 'requestClose');
 
-    expect(screen.queryByTestId('confirm-custom-color')).toBeNull();
+    expect(screen.queryByTestId('color-picker-preset-button')).toBeNull();
     expect(screen.getAllByTestId('palette-color-button')).toHaveLength(9);
     expect(screen.getByLabelText('games.drawing.eraserTool').props.accessibilityState).toEqual({
       selected: true,

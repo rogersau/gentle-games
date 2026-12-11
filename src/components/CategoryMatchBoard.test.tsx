@@ -1,6 +1,6 @@
 import React from 'react';
-import { PanResponder, StyleSheet } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { Image, PanResponder, StyleSheet } from 'react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { CategoryMatchBoard } from './CategoryMatchBoard';
 
 const mockPlayMatchSound = jest.fn();
@@ -129,6 +129,12 @@ describe('CategoryMatchBoard', () => {
     );
     expect(screen.getByTestId('category-zone-food').props.accessibilityLabel).toBe('Food category');
     expect(screen.getByTestId('category-zone-toys').props.accessibilityRole).toBe('button');
+    expect(
+      within(screen.getByTestId('category-zone-food')).UNSAFE_getAllByType(Image),
+    ).toHaveLength(3);
+    expect(
+      within(screen.getByTestId('category-zone-toys')).UNSAFE_getAllByType(Image),
+    ).toHaveLength(3);
   });
 
   it('accepts a group tap and keeps the match visible until the player chooses Next', () => {
@@ -223,16 +229,34 @@ describe('CategoryMatchBoard', () => {
     choose('category-zone-toys');
     expect(screen.getByTestId('category-match-feedback')).toHaveTextContent('Try another group.');
     expect(screen.getByTestId('category-match-retry-cue')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId('category-zone-toys').props.style)).toMatchObject({
+      opacity: 0.48,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId('category-zone-food').props.style)).toMatchObject({
+      backgroundColor: '#A8D8EA',
+    });
     choose('category-zone-toys');
     expect(screen.getByText('Model: apple belongs in Food. Now place it there.')).toBeTruthy();
+    expect(
+      screen.getByTestId('category-model-cue-food', { includeHiddenElements: true }),
+    ).toBeTruthy();
     expect(StyleSheet.flatten(screen.getByTestId('category-zone-food').props.style)).toMatchObject({
       borderStyle: 'dashed',
+      backgroundColor: '#A8D8EA',
     });
     choose('category-zone-food');
     expect(screen.getByTestId('category-match-feedback').props.children).toBe(
       'apple belongs in Food.',
     );
     expect(screen.getByTestId('category-match-next')).toBeTruthy();
+  });
+
+  it('visually highlights the matching group when Show a hint is pressed', () => {
+    const screen = render(<CategoryMatchBoard width={360} height={480} />);
+    fireEvent.press(screen.getByText('Show a hint'));
+    expect(StyleSheet.flatten(screen.getByTestId('category-zone-food').props.style)).toMatchObject({
+      backgroundColor: '#A8D8EA',
+    });
   });
 
   it('supports the explicit three-category setting without adding a starter category', () => {

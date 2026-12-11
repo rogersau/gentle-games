@@ -171,25 +171,44 @@ export const GamePrompt: React.FC<{ prompt: string }> = ({ prompt }) => {
 export const GameCompletion: React.FC<{
   message: string;
   onReplay: () => void;
-  onHome: () => void;
+  onHome?: () => void;
   testID?: string;
 }> = ({ message, onReplay, onHome, testID }) => {
   const { t } = useTranslation();
   const { colors } = useThemeColors();
+  const sageInk = colors.sageInk ?? colors.text;
+  const sageFill = colors.sage ?? colors.success;
   return (
     <View
-      style={[styles.completion, { backgroundColor: colors.sage, borderColor: colors.sageInk }]}
+      style={[styles.completion, Shadow.sm, { backgroundColor: sageFill, borderColor: sageInk }]}
       testID={testID}
     >
+      <View
+        style={[styles.completionBadge, { backgroundColor: colors.surface, borderColor: sageInk }]}
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility='no-hide-descendants'
+      >
+        <ControlIcon name='check' color={sageInk} size={24} strokeWidth={2.5} />
+      </View>
       <Text
-        style={[TypeStyle.prompt, styles.completionText, { color: colors.sageInk }]}
+        style={[TypeStyle.prompt, styles.completionText, { color: sageInk }]}
         accessibilityLiveRegion='polite'
       >
         {message}
       </Text>
       <View style={styles.completionActions}>
-        <AppButton label={t('common.playAgain')} icon='repeat' onPress={onReplay} size='sm' />
-        <AppButton label={t('common.home')} variant='ghost' onPress={onHome} size='sm' />
+        <AppButton
+          label={t('common.playAgain')}
+          icon='repeat'
+          onPress={onReplay}
+          size='lg'
+          fullWidth
+          testID='game-play-again'
+        />
+        {onHome ? (
+          <AppButton label={t('common.home')} variant='ghost' onPress={onHome} size='sm' />
+        ) : null}
       </View>
     </View>
   );
@@ -253,17 +272,25 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 460,
     borderRadius: Radius.xl,
-    borderWidth: 1.5,
+    borderWidth: 2,
     padding: Space.base,
     gap: Space.sm,
     alignItems: 'center',
-    marginVertical: Space.sm,
+    marginVertical: Space.xs,
+  },
+  completionBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   completionText: { textAlign: 'center' },
   completionActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
+    width: '100%',
+    flexDirection: 'column',
+    alignItems: 'center',
     gap: Space.sm,
   },
 });

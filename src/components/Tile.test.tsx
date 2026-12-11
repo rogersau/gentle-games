@@ -38,7 +38,7 @@ describe('Tile', () => {
     expect(screen.getByRole('button', { name: 'Card 2, bunny, matched' })).toBeDisabled();
   });
 
-  it('names cards by position and changes the tap action when a mismatch can be dismissed', () => {
+  it('names cards by position and keeps a mismatched card softly marked and tappable', () => {
     const onPress = jest.fn();
     const screen = render(<Tile tile={tile} onPress={onPress} size={48} position={3} locked />);
     const hidden = screen.getByRole('button', { name: 'Card 3, face down' });
@@ -55,15 +55,14 @@ describe('Tile', () => {
         onPress={onPress}
         size={48}
         position={3}
-        locked
-        canDismissMismatch
+        isMismatch
       />,
     );
     const revealed = screen.getByRole('button', { name: 'Card 3, bunny, face up' });
     expect(revealed).toBeEnabled();
     expect(
-      screen.getByTestId('memory-mismatch-tap-cue', { includeHiddenElements: true }),
-    ).toBeTruthy();
+      screen.queryByTestId('memory-mismatch-tap-cue', { includeHiddenElements: true }),
+    ).toBeNull();
     expect(revealed).toHaveProp('accessibilityHint', 'Turn both cards back over');
     fireEvent.press(revealed);
     expect(onPress).toHaveBeenCalledTimes(1);

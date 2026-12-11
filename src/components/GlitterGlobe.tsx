@@ -438,7 +438,7 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
                 cy={wake.y}
                 r={wake.radius}
                 fill='none'
-                stroke={colors.cardFront}
+                stroke={colors.skyInk ?? colors.primary}
                 strokeWidth={1.5}
                 opacity={wake.opacity}
               />

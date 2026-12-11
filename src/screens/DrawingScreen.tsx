@@ -195,6 +195,7 @@ export const DrawingScreen: React.FC = () => {
               {t('games.drawing.clearConfirmMessage')}
             </Text>
             <AppButton
+              icon='back'
               label={t('common.cancel')}
               variant='ghost'
               onPress={() => setConfirmClear(false)}

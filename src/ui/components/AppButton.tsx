@@ -66,6 +66,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
   );
 
   const displayedLabel = disabled ? (disabledLabel ?? label) : label;
+  const iconMetrics = iconSizeMap[size];
 
   return (
     <Animated.View style={{ transform: [{ scale }], alignSelf: fullWidth ? 'stretch' : 'auto' }}>
@@ -89,7 +90,12 @@ export const AppButton: React.FC<AppButtonProps> = ({
         testID={testID}
       >
         {icon ? (
-          <ControlIcon name={icon} color={disabled ? colors.textLight : styles.label.color} />
+          <ControlIcon
+            name={icon}
+            color={disabled ? colors.textLight : styles.label.color}
+            size={iconMetrics.size}
+            strokeWidth={iconMetrics.strokeWidth}
+          />
         ) : null}
         <Text style={[styles.label, textStyle, disabled && { color: colors.textLight }]}>
           {displayedLabel}
@@ -99,13 +105,19 @@ export const AppButton: React.FC<AppButtonProps> = ({
   );
 };
 
+const iconSizeMap: Record<ButtonSize, { size: number; strokeWidth: number }> = {
+  sm: { size: 20, strokeWidth: 1.8 },
+  md: { size: 22, strokeWidth: 2 },
+  lg: { size: 26, strokeWidth: 2.3 },
+};
+
 const sizeMap = {
   sm: { paddingVertical: Space.sm, paddingHorizontal: Space.lg, minHeight: HitTarget.min },
   md: { paddingVertical: Space.md, paddingHorizontal: Space.xl, minHeight: HitTarget.min },
   lg: {
     paddingVertical: Space.base,
     paddingHorizontal: Space['2xl'],
-    minHeight: HitTarget.min + 8,
+    minHeight: HitTarget.min + 12,
   },
 };
 
@@ -116,6 +128,7 @@ const createStyles = (
   size: ButtonSize,
 ) => {
   const sizeValues = sizeMap[size];
+  const lineBorder = colors.line ?? colors.border;
 
   const variantStyles: Record<
     ButtonVariant,
@@ -124,30 +137,39 @@ const createStyles = (
     primary: {
       bg: colors.primary,
       text: resolvedMode === 'dark' ? ON_ACCENT_TEXT : colors.text,
-      border: 'transparent',
-      borderWidth: 0,
+      border:
+        resolvedMode === 'dark'
+          ? (colors.cardFront ?? colors.text)
+          : (colors.skyInk ?? colors.text),
+      borderWidth: 2,
     },
     secondary: {
-      bg: colors.lavender,
-      text: colors.lavenderInk,
-      border: resolvedMode === 'dark' ? colors.line : '#D6C6E8',
+      bg: colors.lavender ?? colors.surface,
+      text: colors.lavenderInk ?? colors.text,
+      border: resolvedMode === 'dark' ? lineBorder : '#D6C6E8',
       borderWidth: 1.5,
     },
     ghost: {
       bg: colors.surface,
       text: colors.text,
-      border: colors.line,
+      border: lineBorder,
       borderWidth: 1.5,
     },
     danger: {
-      bg: colors.peach,
-      text: colors.peachInk,
-      border: resolvedMode === 'dark' ? colors.line : '#E9C9B6',
+      bg: colors.peach ?? colors.danger,
+      text: colors.peachInk ?? colors.text,
+      border: resolvedMode === 'dark' ? lineBorder : '#E9C9B6',
       borderWidth: 1.5,
     },
   };
 
   const v = variantStyles[variant];
+  const labelType =
+    size === 'sm'
+      ? TypeStyle.buttonSm
+      : size === 'lg'
+        ? { ...TypeStyle.button, fontSize: 19, lineHeight: 24 }
+        : TypeStyle.button;
 
   return StyleSheet.create({
     button: {
@@ -159,18 +181,18 @@ const createStyles = (
       gap: Space.sm,
       alignItems: 'center',
       justifyContent: 'center',
-      ...(variant === 'ghost' ? Shadow.sm : undefined),
+      ...(variant === 'primary' ? Shadow.md : variant === 'ghost' ? Shadow.sm : undefined),
       ...sizeValues,
     },
     label: {
-      ...(size === 'sm' ? TypeStyle.buttonSm : TypeStyle.button),
+      ...labelType,
       color: v.text,
       textAlign: 'center',
       flexShrink: 1,
     },
     disabled: {
-      backgroundColor: colors.sunken,
-      borderColor: colors.line,
+      backgroundColor: colors.sunken ?? colors.surface,
+      borderColor: lineBorder,
       borderWidth: 1.5,
     },
     fullWidth: {

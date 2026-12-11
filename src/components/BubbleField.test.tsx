@@ -434,7 +434,22 @@ describe('BubbleField', () => {
     expect(getBubbleCircles(screen)).toHaveLength(1);
     expect(getBubbleCircles(screen)[0].props.cx).toBe(150);
     expect(getPopIndicators(screen)).toHaveLength(1);
+    expect(getPopIndicators(screen)[0].props.stroke).toBe('#A8D8EA');
     expect(getPopIndicatorLabels(screen)).toHaveLength(1);
+  });
+
+  it('shows a calm static pop ring without animation frames when popping a still bubble', () => {
+    const screen = render(
+      <BubbleField width={240} height={220} minActiveBubbles={2} motionEnabled={false} />,
+    );
+    const buttons = screen.getAllByRole('button');
+    fireEvent.press(buttons[0]);
+    const stillRings = screen.UNSAFE_root.findAllByType(Circle).filter(
+      (node: any) => node.props.strokeWidth === 1.5 && node.props.fill === 'none',
+    );
+    expect(stillRings).toHaveLength(1);
+    expect(globalThis.requestAnimationFrame).not.toHaveBeenCalled();
+    screen.unmount();
   });
 
   it('ignores swipes, cancelled touches, and touches that start on empty space', () => {

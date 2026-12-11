@@ -214,7 +214,8 @@ describe('GlitterGlobe', () => {
     advanceFrame(34);
 
     expect(onInteraction).toHaveBeenCalledTimes(1);
-    expect(getWakeRipples(screen)).toHaveLength(0);
+    expect(getWakeRipples(screen)).toHaveLength(1);
+    expect(getWakeRipples(screen)[0].props.stroke).not.toBe('#FFFFFF');
     expect(getParticleNodes(screen)[0].props.cy).toBeLessThan(initialY);
   });
 
