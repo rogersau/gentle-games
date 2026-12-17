@@ -46,6 +46,7 @@ const ensureExists = (filePath, label) => {
 };
 
 const getCacheName = () => `gentle-games-${buildVersion}`;
+const ASSET_CACHE_NAME = 'gentle-games-assets-v1';
 const getManifestTag = () => './manifest.webmanifest';
 const getServiceWorkerTag = () => './sw.js';
 
@@ -60,15 +61,43 @@ const PRECACHE_EXTENSIONS = new Set([
   '.webmanifest',
 ]);
 
+// Exclude large OpenGraph/social preview images and build metadata not needed at runtime.
+const EXCLUDED_PRECACHE_PATHS = new Set([
+  './assets/pwa/image.png',
+  './icons/image.png',
+  './metadata.json',
+]);
+
+const isCoreShellEntry = (entry) =>
+  entry === './index.html' ||
+  entry === './manifest.webmanifest' ||
+  entry === './favicon.ico' ||
+  entry === './icons/icon-192x192.png' ||
+  entry.endsWith('.js');
+
 const getPrecacheEntries = () => {
   const generatedFiles = fs.readdirSync(distDir, { recursive: true });
   const generatedEntries = generatedFiles
     .filter((fileName) => typeof fileName === 'string')
     .map((fileName) => fileName.replaceAll(path.sep, '/'))
     .filter((fileName) => fileName !== 'sw.js' && PRECACHE_EXTENSIONS.has(path.extname(fileName)))
-    .map((fileName) => `./${fileName}`);
+    .map((fileName) => `./${fileName}`)
+    .filter((entry) => !EXCLUDED_PRECACHE_PATHS.has(entry));
 
   return [...new Set(['./index.html', './manifest.webmanifest', ...generatedEntries])].sort();
+};
+
+const partitionPrecacheEntries = (entries) => {
+  const coreEntries = [];
+  const assetEntries = [];
+  for (const entry of entries) {
+    if (isCoreShellEntry(entry)) {
+      coreEntries.push(entry);
+    } else {
+      assetEntries.push(entry);
+    }
+  }
+  return { coreEntries, assetEntries };
 };
 
 const writeManifest = () => {
@@ -93,26 +122,70 @@ const writeManifest = () => {
 };
 
 const writeServiceWorker = () => {
-  const cacheEntries = getPrecacheEntries();
+  const allEntries = getPrecacheEntries();
+  const { coreEntries, assetEntries } = partitionPrecacheEntries(allEntries);
 
   const serviceWorker = `const CACHE_NAME = '${getCacheName()}';
+const ASSET_CACHE_NAME = '${ASSET_CACHE_NAME}';
 const NAVIGATION_FALLBACK = './index.html';
-const APP_SHELL = ${JSON.stringify(cacheEntries, null, 2)};
+const CORE_SHELL = ${JSON.stringify(coreEntries, null, 2)};
+const ASSET_SHELL = ${JSON.stringify(assetEntries, null, 2)};
+const ASSET_SET = new Set(ASSET_SHELL.map((url) => new URL(url, self.location.href).href));
+
+const warmAssetCache = async () => {
+  const cache = await caches.open(ASSET_CACHE_NAME);
+  const BATCH_SIZE = 6;
+  for (let i = 0; i < ASSET_SHELL.length; i += BATCH_SIZE) {
+    const batch = ASSET_SHELL.slice(i, i + BATCH_SIZE);
+    await Promise.allSettled(
+      batch.map(async (url) => {
+        const existing = await cache.match(url);
+        if (existing) return;
+        const response = await fetch(new Request(url, {
+          cache: /[a-f0-9]{32}/.test(url) ? 'default' : 'reload',
+        }));
+        if (response && response.ok) {
+          await cache.put(url, response);
+        }
+      })
+    );
+  }
+};
+
+const pruneAssetCache = async () => {
+  const cache = await caches.open(ASSET_CACHE_NAME);
+  const keys = await cache.keys();
+  await Promise.all(
+    keys
+      .filter((request) => !ASSET_SET.has(request.url))
+      .map((request) => cache.delete(request))
+  );
+};
 
 self.addEventListener('install', (event) => {
-  const requests = APP_SHELL.map((url) => new Request(url, {
+  // Precache only the small core shell during install so mobile PWA updates finish in seconds.
+  const requests = CORE_SHELL.map((url) => new Request(url, {
     cache: /[a-f0-9]{32}/.test(url) ? 'default' : 'reload',
   }));
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(requests)));
-  // The browser activates this release once all windows using the old one close.
+  // The browser activates this release once all windows using the old one close,
+  // or immediately when the user taps "Update now" in Settings.
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith('gentle-games-') && key !== CACHE_NAME)
-        .map((key) => caches.delete(key))
-    )).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys
+          .filter((key) => key.startsWith('gentle-games-') && key !== CACHE_NAME && key !== ASSET_CACHE_NAME)
+          .map((key) => caches.delete(key))
+      ))
+      .then(() => pruneAssetCache())
+      .then(() => self.clients.claim())
+      .then(() => {
+        // Warm remaining hashed assets in small batches without blocking activation.
+        void warmAssetCache();
+      })
   );
 });
 
@@ -126,10 +199,26 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
 
-  // Serve the HTML and its assets from the same, fully installed release.
-  const key = event.request.mode === 'navigate' ? NAVIGATION_FALLBACK : request;
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      caches.match(NAVIGATION_FALLBACK, { cacheName: CACHE_NAME }).then((cached) => cached || fetch(request))
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(key, { cacheName: CACHE_NAME }).then((cached) => cached || fetch(request))
+    caches.match(request, { cacheName: CACHE_NAME })
+      .then((cached) => cached || caches.match(request, { cacheName: ASSET_CACHE_NAME }))
+      .then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.ok && ASSET_SET.has(request.url)) {
+            const copy = response.clone();
+            void caches.open(ASSET_CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        });
+      })
   );
 });
 `;
@@ -195,11 +284,25 @@ const patchIndexHtml = () => {
   const registration = `<script id="pwa-updates">
     if ('serviceWorker' in navigator) {
       let checking = false;
-      async function checkForUpdate() {
+      let reloading = false;
+      function activateWaiting(registration) {
+        if (!registration || !registration.waiting || !navigator.serviceWorker.controller || reloading) return false;
+        try {
+          const last = Number(sessionStorage.getItem('gg_pwa_reloaded_at') || '0');
+          if (Date.now() - last < 10000) return false;
+          sessionStorage.setItem('gg_pwa_reloaded_at', String(Date.now()));
+        } catch {}
+        reloading = true;
+        navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+        registration.waiting.postMessage({ type: 'ACTIVATE_UPDATE' });
+        return true;
+      }
+      async function checkForUpdate(allowActivateOnLoad) {
         if (checking || document.visibilityState === 'hidden') return;
         checking = true;
         try {
           const registration = await navigator.serviceWorker.register('${getServiceWorkerTag()}', { updateViaCache: 'none' });
+          if (allowActivateOnLoad && activateWaiting(registration)) return;
           if (registration.active && !registration.installing) await registration.update();
         } catch {
           // Keep the installed release available offline. Retry on return or reconnection.
@@ -207,9 +310,9 @@ const patchIndexHtml = () => {
           checking = false;
         }
       }
-      window.addEventListener('load', checkForUpdate);
-      window.addEventListener('online', checkForUpdate);
-      document.addEventListener('visibilitychange', checkForUpdate);
+      window.addEventListener('load', () => checkForUpdate(true));
+      window.addEventListener('online', () => checkForUpdate(false));
+      document.addEventListener('visibilitychange', () => checkForUpdate(false));
     }
   </script>`;
   html = html.replace('</body>', registration + '\n</body>');
@@ -250,10 +353,12 @@ if (require.main === module) {
 }
 
 module.exports = {
+  ASSET_CACHE_NAME,
   getCacheName,
   getManifestTag,
   getPrecacheEntries,
   getServiceWorkerTag,
+  partitionPrecacheEntries,
   VIEWPORT_CONTENT,
   writeManifest,
   writeServiceWorker,

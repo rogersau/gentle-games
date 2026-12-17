@@ -128,20 +128,28 @@ describe('prepare-pwa', () => {
   });
 
   describe('writeServiceWorker', () => {
-    it('precaches generated application code and required local assets', () => {
+    it('separates core shell from hashed assets and excludes large social share images', () => {
       mockReaddirSync.mockReturnValue([
         '_expo/static/js/web/index-abc.js',
         'assets/fonts/nunito.ttf',
         'assets/sounds/pop.mp3',
+        'assets/pwa/image.png',
+        'icons/image.png',
+        'metadata.json',
         'index.html',
       ]);
 
       pwa.writeServiceWorker();
 
       const swContent = mockWriteFileSync.mock.calls[0][1];
+      expect(swContent).toContain('const CORE_SHELL = [');
       expect(swContent).toContain('./_expo/static/js/web/index-abc.js');
+      expect(swContent).toContain('const ASSET_SHELL = [');
       expect(swContent).toContain('./assets/fonts/nunito.ttf');
       expect(swContent).toContain('./assets/sounds/pop.mp3');
+      expect(swContent).not.toContain('./assets/pwa/image.png');
+      expect(swContent).not.toContain('./icons/image.png');
+      expect(swContent).not.toContain('./metadata.json');
     });
 
     it('generates service worker with cache name', () => {
@@ -181,7 +189,7 @@ describe('prepare-pwa', () => {
 
       const swContent = mockWriteFileSync.mock.calls[0][1];
       expect(swContent).toContain("self.addEventListener('fetch'");
-      expect(swContent).toContain("event.request.mode === 'navigate'");
+      expect(swContent).toContain("request.mode === 'navigate'");
       expect(swContent).toContain('caches.match');
     });
 
