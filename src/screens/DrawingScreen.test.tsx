@@ -6,9 +6,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const mockGoBack = jest.fn();
 const mockDispatch = jest.fn();
 const mockClearCanvas = jest.fn();
+const mockClearColoringCanvas = jest.fn();
 const mockDrawingCanvas = jest.fn();
+const mockColoringCanvas = jest.fn();
 const mockInsets = { top: 500, bottom: 500, left: 0, right: 0 };
 let mockCanvasHistory: unknown[] = [];
+let mockColoringHistory: unknown[] = [];
 let beforeRemoveListener:
   | ((event: { preventDefault: () => void; data: { action: unknown } }) => void | Promise<void>)
   | undefined;
@@ -43,6 +46,25 @@ jest.mock('../components/DrawingCanvas', () => {
 
         mockDrawingCanvas(props);
         return React.createElement(View, { testID: 'drawing-canvas' });
+      },
+    ),
+  };
+});
+
+jest.mock('../components/ColoringCanvas', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+
+  return {
+    ColoringCanvas: React.forwardRef(
+      (props: Record<string, unknown>, ref: React.ForwardedRef<unknown>) => {
+        React.useImperativeHandle(ref, () => ({
+          clear: mockClearColoringCanvas,
+          getHistory: () => mockColoringHistory,
+        }));
+
+        mockColoringCanvas(props);
+        return React.createElement(View, { testID: 'coloring-canvas' });
       },
     ),
   };
@@ -129,6 +151,7 @@ describe('DrawingScreen', () => {
     jest.clearAllMocks();
     beforeRemoveListener = undefined;
     mockCanvasHistory = [];
+    mockColoringHistory = [];
     jest.spyOn(Dimensions, 'get').mockReturnValue({
       width: 390,
       height: 844,
@@ -448,5 +471,56 @@ describe('DrawingScreen', () => {
       await Promise.resolve();
     });
     expect(screen.queryByTestId('drawing-save-notice')).toBeNull();
+  });
+
+  it('opens the colouring page picker, loads a page, saves per-page progress, and returns to free draw', async () => {
+    jest.useFakeTimers();
+    const savedButterfly = [{ kind: 'fill', id: 'fill-1', regionId: 'r1', color: '#FF6B6B' }];
+    const updatedButterfly = [
+      ...savedButterfly,
+      { kind: 'fill', id: 'fill-2', regionId: 'r2', color: '#4ECDC4' },
+    ];
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) => {
+      if (key === '@gentle_games_coloring_page_butterfly') {
+        return JSON.stringify(savedButterfly);
+      }
+      return null;
+    });
+
+    const screen = render(React.createElement(DrawingScreen));
+    await waitFor(() => expect(mockDrawingCanvas).toHaveBeenCalled());
+
+    fireEvent.press(screen.getByTestId('open-coloring-pages-button'));
+    expect(screen.getByTestId('coloring-page-option-butterfly')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('coloring-page-option-butterfly'));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(mockColoringCanvas).toHaveBeenCalled());
+    const latestColoringProps = mockColoringCanvas.mock.calls.at(-1)?.[0] as {
+      page: { id: string };
+      initialHistory: typeof savedButterfly;
+      onHistoryChange: (history: typeof updatedButterfly) => void;
+    };
+    expect(latestColoringProps.page.id).toBe('butterfly');
+    expect(latestColoringProps.initialHistory).toEqual(savedButterfly);
+
+    mockColoringHistory = updatedButterfly;
+    act(() => {
+      latestColoringProps.onHistoryChange(updatedButterfly);
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('switch-to-free-draw-button'));
+      await Promise.resolve();
+    });
+
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@gentle_games_coloring_page_butterfly',
+      JSON.stringify(updatedButterfly),
+    );
+    expect(screen.getByTestId('drawing-canvas')).toBeTruthy();
   });
 });

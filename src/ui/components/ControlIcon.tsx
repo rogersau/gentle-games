@@ -27,6 +27,10 @@ const paths = {
   check: 'M5 12l4 4 10-9',
   close: 'M6 6l12 12 M18 6 6 18',
   tap: 'M8 13V7a2 2 0 0 1 4 0v5h5a2 2 0 0 1 2 2v3l-2 4h-6l-5-6a2 2 0 0 1 2-2Z M4 6l-2-1 M10 2V1 M16 6l2-1',
+  fill: 'M12 3c-3 4.5-6 7.5-6 11a6 6 0 0 0 12 0c0-3.5-3-6.5-6-11Z M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5',
+  stayInLines:
+    'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z M7.5 14.5c1.5-2.5 3-5 4.5-2.5s3 0 4.5-2.5',
+  pages: 'M4 5h12v14H4Z M8 3h12v14 M7 9h6 M7 13h4',
 } as const;
 
 export type ControlIconName = keyof typeof paths;

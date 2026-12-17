@@ -233,7 +233,7 @@
     },
     "drawing": {
       "name": "Drawing Pad",
-      "description": "Draw and make shapes",
+      "description": "Draw, colour in, and make shapes",
       "title": "Drawing Pad",
       "welcomeBack": "Welcome Back!",
       "newDrawing": "New Drawing",
@@ -334,7 +334,46 @@
         "quarter": "Mirror ×4"
       },
       "undoUnavailable": "Undo · nothing yet",
-      "clearUnavailable": "Clear · nothing yet"
+      "clearUnavailable": "Clear · nothing yet",
+      "coloring": {
+        "title": "Colouring In",
+        "openColoring": "Colour in",
+        "choosePage": "Pages",
+        "choosePageTitle": "Choose a colouring page",
+        "choosePageHint": "Open this picture to colour in",
+        "freeDraw": "Free draw",
+        "clearTitle": "Clear colouring?",
+        "clearConfirmMessage": "This will remove your colours from this picture. The outlines will stay.",
+        "crayonTool": "Crayon tool",
+        "fillTool": "Fill tool",
+        "stayInLinesLabel": "Stay in the lines",
+        "stayInLinesHint": "Keep your colour inside the shape you start in",
+        "stayInLinesOn": "In lines",
+        "stayInLinesOff": "Free lines",
+        "stayInLinesOnAnnouncement": "Stay in the lines is on",
+        "stayInLinesOffAnnouncement": "Stay in the lines is off",
+        "crayonActivatedAnnouncement": "Crayon tool is now active",
+        "fillActivatedAnnouncement": "Fill tool is now active",
+        "colourButtonEraserHint": "Choose this colour and start colouring again",
+        "crayonInLinesInstruction": "Drag inside a shape to colour it in. Your colour stays in the lines.",
+        "crayonFreeInstruction": "Drag anywhere on the picture to colour freely.",
+        "fillInstruction": "Tap any shape to fill it with colour.",
+        "eraseInstruction": "Tap or drag to erase colour. The picture lines stay safe.",
+        "tools": {
+          "crayon": "Crayon",
+          "fill": "Fill"
+        },
+        "pages": {
+          "butterfly": "Butterfly",
+          "dinosaur": "Dinosaur",
+          "cottage": "Cosy Cottage",
+          "rocket": "Space Rocket",
+          "submarine": "Submarine",
+          "train": "Steam Train",
+          "cat": "Cosy Cat",
+          "gardenSnail": "Garden Snail"
+        }
+      }
     },
     "glitterFall": {
       "name": "Glitter Fall",
