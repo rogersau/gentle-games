@@ -39,8 +39,11 @@ import {
   DRAWING_PALETTE_COLORS,
   DRAWING_PRESET_COLORS,
 } from '../utils/drawingColors';
-import { DRAWING_SPARKLE_STROKE_WIDTH } from '../utils/sparkleStroke';
-import { SparkleStrokeSvg } from './SparkleStrokeSvg';
+import {
+  DRAWING_GLITTER_STROKE_WIDTH,
+  DRAWING_GLITTER_TILE_SIZE,
+  useGlitterPaint,
+} from './GlitterPaint';
 
 export interface Point {
   x: number;
@@ -232,6 +235,11 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
     const initialHistoryRef = useRef(initialHistory);
     const nextActionIdRef = useRef(0);
     const [activeGesture, setActiveGesture] = useState<DrawingGesture | null>(null);
+    const { defs: glitterDefs, paint } = useGlitterPaint(
+      history,
+      activeGesture?.entry,
+      DRAWING_GLITTER_TILE_SIZE,
+    );
     const activeGestureRef = useRef<DrawingGesture | null>(null);
 
     const [selectedColor, setSelectedColor] = useState('#FF6B6B');
@@ -339,7 +347,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                       ...base,
                       kind: 'stroke',
                       points: [point],
-                      width: DRAWING_SPARKLE_STROKE_WIDTH,
+                      width: DRAWING_GLITTER_STROKE_WIDTH,
                       color: selectedColor,
                       sparkle: true,
                     }
@@ -481,20 +489,13 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
       (entry: HistoryEntry) => {
         if (entry.kind === 'stroke' || entry.kind === 'erase') {
           const { id, points, width } = entry;
-          const color = entry.kind === 'erase' ? canvasBackgroundColor : entry.color;
+          const color =
+            entry.kind === 'erase'
+              ? canvasBackgroundColor
+              : entry.sparkle
+                ? paint(entry.color)
+                : entry.color;
           if (points.length === 0) return null;
-          if (entry.kind === 'stroke' && entry.sparkle) {
-            return (
-              <SparkleStrokeSvg
-                key={id}
-                id={id}
-                points={points}
-                color={entry.color}
-                width={width}
-                pathD={points.length > 1 ? pointsToSmoothPath(points) : ''}
-              />
-            );
-          }
           if (points.length === 1) {
             const [point] = points;
             return <Circle key={id} cx={point.x} cy={point.y} r={width / 2} fill={color} />;
@@ -538,7 +539,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           }
         }
       },
-      [canvasBackgroundColor],
+      [canvasBackgroundColor, paint],
     );
 
     const canClear = history.length > 0;
@@ -614,6 +615,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
             height={height}
             style={[styles.canvas, { backgroundColor: canvasBackgroundColor }]}
           >
+            {glitterDefs}
             {/* Canvas background */}
             <Path d={`M 0 0 H ${width} V ${height} H 0 Z`} fill={canvasBackgroundColor} />
 
