@@ -85,7 +85,6 @@ export const BubbleScreen: React.FC = () => {
       onLayout={onLayout}
       testID='bubble-screen'
       title={t('games.bubblePop.title')}
-      prompt={t('games.bubblePop.subtitle')}
       onHome={() => navigation.goBack()}
       actions={
         motionEnabled ? (

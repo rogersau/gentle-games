@@ -78,13 +78,6 @@ export const KeepyUppyScreen: React.FC = () => {
       testID='keepy-uppy-screen'
       title={t('games.keepyUppy.title')}
       onHome={() => navigation.goBack()}
-      prompt={t(
-        !motionEnabled
-          ? 'games.keepyUppy.stillSubtitle'
-          : showPressureMetrics
-            ? 'games.keepyUppy.subtitle'
-            : 'games.keepyUppy.restSubtitle',
-      )}
       actions={
         <>
           <AppButton

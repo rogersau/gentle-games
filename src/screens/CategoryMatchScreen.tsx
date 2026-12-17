@@ -50,14 +50,13 @@ export const CategoryMatchScreen: React.FC = () => {
   const title = t('games.categoryMatch.title');
   const onHome = () => navigation.goBack();
   const shell = (
-    prompt: string,
+    _prompt: string,
     actions: React.ReactNode,
     body: React.ReactNode,
     roundMore?: (close: () => void) => React.ReactNode,
   ) => (
     <GameShell
       title={title}
-      prompt={prompt}
       actions={actions}
       onHome={onHome}
       onLayout={onLayout}

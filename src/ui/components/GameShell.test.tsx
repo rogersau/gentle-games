@@ -39,6 +39,16 @@ it('uses a separate action bar and an explicitly opened More sheet', () => {
   expect(screen.queryByRole('button', { name: 'Another action' })).toBeNull();
 });
 
+it('omits the prompt banner when prompt is not provided', () => {
+  const screen = render(
+    <GameShell title='Example game' onHome={() => {}}>
+      <Text>Board</Text>
+    </GameShell>,
+  );
+  expect(screen.getByTestId('game-play-surface')).toHaveTextContent('Board');
+  expect(screen.queryByTestId('game-hear-prompt')).toBeNull();
+});
+
 it('offers replay and Home inline', () => {
   const onReplay = jest.fn();
   const onHome = jest.fn();

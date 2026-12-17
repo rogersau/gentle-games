@@ -138,29 +138,26 @@ describe('KeepyUppyScreen', () => {
   it('hides score, balloon, and popped counters in pressure-free mode', () => {
     mockKeepySettings.pressureFreeMode = true;
     const screen = render(<KeepyUppyScreen />);
-    expect(screen.getByText('Tap a balloon to lift it. It can rest on the grass.')).toBeTruthy();
     expect(screen.queryByText('Taps: 0')).toBeNull();
     expect(screen.queryByText('Balloons: 1')).toBeNull();
     expect(screen.queryByText('Popped: 0')).toBeNull();
   });
 
-  it('updates the instruction and keeps play controls available when movement is paused', () => {
+  it('keeps play controls available when movement is paused', () => {
     const screen = render(<KeepyUppyScreen />);
 
     fireEvent.press(screen.getByRole('button', { name: 'Pause movement' }));
-    expect(screen.getByText('Tap a balloon to move it.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Add Balloon' }));
     fireEvent.press(screen.getByRole('button', { name: 'Balloon 2' }));
     expect(screen.getByText('Taps: 1')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'Resume movement' }));
-    expect(screen.getByText('Tap a balloon to help it float. Take your time.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pause movement' })).toBeTruthy();
   });
 
   it('offers still play from the start when Movement is Still', () => {
     mockKeepySettings.movement = 'still';
     const screen = render(<KeepyUppyScreen />);
-    expect(screen.getByText('Tap a balloon to move it.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pause movement' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Balloon 1' }));
     expect(screen.getByText('Taps: 1')).toBeTruthy();

@@ -25,7 +25,7 @@ import { GameHeader } from './GameHeader';
 
 interface GameShellProps {
   title: string;
-  prompt: string;
+  prompt?: string;
   onHome: () => void;
   children: React.ReactNode;
   actions?: React.ReactNode;
@@ -65,9 +65,11 @@ export const GameShell: React.FC<GameShellProps> = ({
       header={
         <>
           <GameHeader title={title} onBack={onHome} />
-          <View style={styles.promptWrap}>
-            <GamePrompt prompt={prompt} />
-          </View>
+          {prompt ? (
+            <View style={styles.promptWrap}>
+              <GamePrompt prompt={prompt} />
+            </View>
+          ) : null}
         </>
       }
       footer={

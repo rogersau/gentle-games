@@ -224,13 +224,6 @@ export const PatternTrainScreen: React.FC = () => {
     <GameShell
       title={t('games.patternTrain.title')}
       onHome={() => navigation.goBack()}
-      prompt={t(
-        isComplete
-          ? autoAdvance
-            ? 'games.patternTrain.feedback.correct'
-            : 'common.againPrompt'
-          : 'games.patternTrain.guidance.instruction',
-      )}
       actions={
         !isComplete && guidedRound.phase === 'independent' ? (
           <AppButton

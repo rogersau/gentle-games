@@ -119,6 +119,7 @@ describe('coloringLogic', () => {
         ],
         color: '#4ECDC4',
         width: 28,
+        sparkle: true,
       },
       {
         kind: 'erase',

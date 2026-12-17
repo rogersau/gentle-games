@@ -45,7 +45,8 @@ const isHistoryEntry = (value: unknown): value is HistoryEntry => {
       value.points.every(isPoint) &&
       typeof value.color === 'string' &&
       isFiniteNumber(value.width) &&
-      value.width > 0
+      value.width > 0 &&
+      (value.sparkle === undefined || typeof value.sparkle === 'boolean')
     );
   if (value.kind === 'erase')
     return (

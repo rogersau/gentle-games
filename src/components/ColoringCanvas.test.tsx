@@ -191,4 +191,47 @@ describe('ColoringCanvas', () => {
       backgroundColor: '#FFFFFF',
     });
   });
+
+  it('draws sparkling colour texter strokes respecting Stay in the lines and eraser restoration', () => {
+    const ref = React.createRef<ColoringCanvasRef>();
+    const onInstructionChange = jest.fn();
+    const screen = render(
+      <ColoringCanvas
+        ref={ref}
+        page={COLORING_PAGE_BY_ID.butterfly}
+        width={300}
+        height={300}
+        onInstructionChange={onInstructionChange}
+      />,
+    );
+
+    const sparkleButton = screen.getByTestId('coloring-tool-sparkle');
+    fireEvent.press(sparkleButton);
+    expect(sparkleButton.props.accessibilityState).toEqual({ selected: true });
+    expect(onInstructionChange).toHaveBeenLastCalledWith(
+      'games.coloringIn.sparkleInLinesInstruction',
+    );
+
+    performGesture(screen, { x: 150, y: 100 }, [{ x: 180, y: 130 }]);
+
+    const history = ref.current?.getHistory() ?? [];
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      kind: 'stroke',
+      color: '#FF6B6B',
+      sparkle: true,
+    });
+    expect(history[0].kind === 'stroke' && typeof history[0].regionId === 'string').toBe(true);
+
+    // Toggling Stay in the lines updates the instruction for sparkle texter
+    fireEvent.press(screen.getByTestId('coloring-stay-in-lines-toggle'));
+    expect(onInstructionChange).toHaveBeenLastCalledWith('games.coloringIn.sparkleFreeInstruction');
+
+    // Switching to eraser then picking a colour restores the sparkle texter tool
+    fireEvent.press(screen.getByTestId('coloring-tool-eraser'));
+    fireEvent.press(screen.getAllByTestId('palette-color-button')[2]);
+    expect(screen.getByTestId('coloring-tool-sparkle').props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
 });

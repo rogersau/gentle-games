@@ -23,6 +23,7 @@ export interface ColoringStroke {
   color: string;
   width: number;
   regionId?: string;
+  sparkle?: boolean;
 }
 
 export interface ColoringFill {
@@ -266,7 +267,8 @@ const isColoringHistoryEntry = (
       typeof value.color === 'string' &&
       value.color.length > 0 &&
       isFiniteNumber(value.width) &&
-      value.width > 0
+      value.width > 0 &&
+      (value.sparkle === undefined || typeof value.sparkle === 'boolean')
     );
   }
 

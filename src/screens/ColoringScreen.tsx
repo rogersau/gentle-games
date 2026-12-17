@@ -67,7 +67,6 @@ export const ColoringScreen: React.FC = () => {
   const [savedHistory, setSavedHistory] = useState<ColoringHistoryEntry[]>([]);
   const [loadVersion, setLoadVersion] = useState(0);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
-  const [promptKey, setPromptKey] = useState<TranslationKey>('games.coloringIn.choosePagePrompt');
   const [canClear, setCanClear] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [showSaveNotice, setShowSaveNotice] = useState(false);
@@ -224,7 +223,6 @@ export const ColoringScreen: React.FC = () => {
     await flushLatestHistory();
     setConfirmClear(false);
     setSelectedPageId(null);
-    setPromptKey('games.coloringIn.choosePagePrompt');
   }, [flushLatestHistory]);
 
   const handleHomePress = async () => {
@@ -235,7 +233,6 @@ export const ColoringScreen: React.FC = () => {
   return (
     <GameShell
       title={t('games.coloringIn.title')}
-      prompt={t(activePage ? promptKey : 'games.coloringIn.choosePagePrompt')}
       onHome={handleHomePress}
       stageStyle={activePage ? { padding: 2 } : undefined}
       onMoreClose={() => setConfirmClear(false)}
@@ -372,7 +369,6 @@ export const ColoringScreen: React.FC = () => {
             bottomInset={insets.bottom}
             initialHistory={savedHistory}
             onHistoryChange={handleHistoryChange}
-            onInstructionChange={setPromptKey}
           />
         )}
       </View>
