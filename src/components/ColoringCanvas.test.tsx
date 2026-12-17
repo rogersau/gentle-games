@@ -1,0 +1,198 @@
+import React from 'react';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { PanResponder, StyleSheet } from 'react-native';
+import { G } from 'react-native-svg';
+import { COLORING_PAGE_BY_ID } from '../assets/coloring-pages';
+import { ColoringCanvas, ColoringCanvasRef } from './ColoringCanvas';
+
+const findTouchLayer = (screen: ReturnType<typeof render>) =>
+  screen.getByTestId('coloring-touch-overlay');
+
+const performGesture = (
+  screen: ReturnType<typeof render>,
+  start: { x: number; y: number },
+  moves: Array<{ x: number; y: number }> = [],
+) => {
+  const touchLayer = findTouchLayer(screen);
+  act(() => {
+    touchLayer.props.onPanResponderGrant?.({
+      nativeEvent: { identifier: '1', locationX: start.x, locationY: start.y },
+    });
+    moves.forEach((move) => {
+      touchLayer.props.onPanResponderMove?.({
+        nativeEvent: { identifier: '1', locationX: move.x, locationY: move.y },
+      });
+    });
+    touchLayer.props.onPanResponderRelease?.({
+      nativeEvent: {
+        identifier: '1',
+        locationX: moves.length > 0 ? moves[moves.length - 1].x : start.x,
+        locationY: moves.length > 0 ? moves[moves.length - 1].y : start.y,
+      },
+    });
+  });
+};
+
+describe('ColoringCanvas', () => {
+  beforeEach(() => {
+    jest
+      .spyOn(PanResponder, 'create')
+      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('locks crayon strokes to the starting region when Stay in the lines is on by default', () => {
+    const ref = React.createRef<ColoringCanvasRef>();
+    const onInstructionChange = jest.fn();
+    const screen = render(
+      <ColoringCanvas
+        ref={ref}
+        page={COLORING_PAGE_BY_ID.butterfly}
+        width={300}
+        height={300}
+        onInstructionChange={onInstructionChange}
+      />,
+    );
+
+    expect(onInstructionChange).toHaveBeenCalledWith(
+      'games.drawing.coloring.crayonInLinesInstruction',
+    );
+    expect(screen.getByTestId('coloring-stay-in-lines-toggle').props.accessibilityState).toEqual({
+      checked: true,
+    });
+    expect(screen.getByTestId('coloring-ink-overlay')).toBeTruthy();
+
+    // Start inside the butterfly (center-ish) and drag all the way across the canvas
+    performGesture(screen, { x: 150, y: 100 }, [{ x: 20, y: 20 }]);
+
+    const history = ref.current?.getHistory() ?? [];
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      kind: 'stroke',
+      color: '#FF6B6B',
+    });
+    const stroke = history[0];
+    expect(stroke.kind === 'stroke' && typeof stroke.regionId === 'string').toBe(true);
+
+    // Verify rendered SVG <G> applies the matching clipPath
+    const groups = screen.UNSAFE_getAllByType(G);
+    expect(
+      groups.some(
+        (node) =>
+          typeof node.props.clipPath === 'string' &&
+          node.props.clipPath.startsWith('url(#clip-butterfly-r'),
+      ),
+    ).toBe(true);
+  });
+
+  it('allows unclipped strokes when Stay in the lines is toggled off', () => {
+    const ref = React.createRef<ColoringCanvasRef>();
+    const onInstructionChange = jest.fn();
+    const screen = render(
+      <ColoringCanvas
+        ref={ref}
+        page={COLORING_PAGE_BY_ID.rocket}
+        width={300}
+        height={300}
+        onInstructionChange={onInstructionChange}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId('coloring-stay-in-lines-toggle'));
+    expect(screen.getByTestId('coloring-stay-in-lines-toggle').props.accessibilityState).toEqual({
+      checked: false,
+    });
+    expect(onInstructionChange).toHaveBeenLastCalledWith(
+      'games.drawing.coloring.crayonFreeInstruction',
+    );
+
+    performGesture(screen, { x: 150, y: 150 }, [{ x: 220, y: 220 }]);
+
+    const history = ref.current?.getHistory() ?? [];
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      kind: 'stroke',
+      regionId: undefined,
+    });
+  });
+
+  it('supports Tap to Fill and avoids redundant consecutive fills on the same region', () => {
+    const ref = React.createRef<ColoringCanvasRef>();
+    const screen = render(
+      <ColoringCanvas ref={ref} page={COLORING_PAGE_BY_ID.dinosaur} width={300} height={300} />,
+    );
+
+    fireEvent.press(screen.getByTestId('coloring-tool-fill'));
+
+    // Tap the top-left sky corner twice with the same colour
+    performGesture(screen, { x: 10, y: 10 });
+    performGesture(screen, { x: 12, y: 12 });
+
+    expect(ref.current?.getHistory()).toHaveLength(1);
+    expect(ref.current?.getHistory()[0]).toMatchObject({
+      kind: 'fill',
+      color: '#FF6B6B',
+    });
+
+    // Picking a different colour and tapping again records a second fill
+    fireEvent.press(screen.getAllByTestId('palette-color-button')[1]);
+    performGesture(screen, { x: 10, y: 10 });
+    expect(ref.current?.getHistory()).toHaveLength(2);
+  });
+
+  it('undoes strokes and restores cleared artwork on undo', () => {
+    const ref = React.createRef<ColoringCanvasRef>();
+    const screen = render(
+      <ColoringCanvas ref={ref} page={COLORING_PAGE_BY_ID.cottage} width={300} height={300} />,
+    );
+
+    performGesture(screen, { x: 150, y: 150 });
+    expect(ref.current?.getHistory()).toHaveLength(1);
+
+    act(() => {
+      ref.current?.clear();
+    });
+    expect(ref.current?.getHistory()).toHaveLength(0);
+
+    fireEvent.press(screen.getByTestId('coloring-undo-button'));
+    expect(ref.current?.getHistory()).toHaveLength(1);
+
+    fireEvent.press(screen.getByTestId('coloring-undo-button'));
+    expect(ref.current?.getHistory()).toHaveLength(0);
+  });
+
+  it('switches back to the active colouring tool when picking a colour from eraser mode', () => {
+    const screen = render(
+      <ColoringCanvas page={COLORING_PAGE_BY_ID.cat} width={300} height={300} />,
+    );
+
+    fireEvent.press(screen.getByTestId('coloring-tool-fill'));
+    fireEvent.press(screen.getByTestId('coloring-tool-eraser'));
+    expect(screen.getByTestId('coloring-tool-eraser').props.accessibilityState).toEqual({
+      selected: true,
+    });
+
+    fireEvent.press(screen.getAllByTestId('palette-color-button')[2]);
+    expect(screen.getByTestId('coloring-tool-fill').props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
+
+  it('centers the square page frame cleanly inside wider canvases', () => {
+    const screen = render(
+      <ColoringCanvas page={COLORING_PAGE_BY_ID.submarine} width={400} height={300} />,
+    );
+
+    const frameStyle = StyleSheet.flatten(screen.getByTestId('coloring-page-frame').props.style);
+    expect(frameStyle).toMatchObject({
+      left: 50,
+      top: 0,
+      width: 300,
+      height: 300,
+      backgroundColor: '#FFFFFF',
+    });
+  });
+});
