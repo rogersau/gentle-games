@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { PanResponder, StyleSheet } from 'react-native';
-import { G } from 'react-native-svg';
+import { G, Pattern, Path } from 'react-native-svg';
 import { COLORING_PAGE_BY_ID } from '../assets/coloring-pages';
 import { ColoringCanvas, ColoringCanvasRef } from './ColoringCanvas';
 
@@ -214,6 +214,13 @@ describe('ColoringCanvas', () => {
 
     performGesture(screen, { x: 150, y: 100 }, [{ x: 180, y: 130 }]);
 
+    const tile = screen.UNSAFE_getByType(Pattern);
+    expect(tile.props.patternUnits).toBe('userSpaceOnUse');
+    expect(
+      screen
+        .UNSAFE_getAllByType(Path)
+        .filter((path) => path.props.stroke === `url(#${tile.props.id})`),
+    ).toHaveLength(1);
     const history = ref.current?.getHistory() ?? [];
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({

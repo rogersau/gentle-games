@@ -51,10 +51,13 @@ import {
   DRAWING_HISTORY_MAX_POINTS_PER_ENTRY,
 } from '../utils/drawingPersistence';
 import { webGameDragSurface } from '../utils/pwaInteractionGuards';
-import { COLORING_SPARKLE_STROKE_WIDTH } from '../utils/sparkleStroke';
 import { useThemeColors } from '../utils/theme';
 import type { Point } from './DrawingCanvas';
-import { SparkleStrokeSvg } from './SparkleStrokeSvg';
+import {
+  COLORING_GLITTER_STROKE_WIDTH,
+  COLORING_GLITTER_TILE_SIZE,
+  useGlitterPaint,
+} from './GlitterPaint';
 
 type ColoringTool = 'crayon' | 'sparkle' | 'fill' | 'eraser';
 
@@ -136,6 +139,11 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
     const nextActionIdRef = useRef(0);
 
     const [activeGesture, setActiveGesture] = useState<ActiveColoringGesture | null>(null);
+    const { defs: glitterDefs, paint } = useGlitterPaint(
+      history,
+      activeGesture?.entry,
+      COLORING_GLITTER_TILE_SIZE,
+    );
     const activeGestureRef = useRef<ActiveColoringGesture | null>(null);
 
     const [selectedColor, setSelectedColor] = useState<string>(DRAWING_PALETTE_COLORS[0]);
@@ -293,7 +301,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                     id: actionId,
                     actionId,
                     points: [pagePoint],
-                    width: COLORING_SPARKLE_STROKE_WIDTH,
+                    width: COLORING_GLITTER_STROKE_WIDTH,
                     color,
                     regionId: lockedRegionId,
                     sparkle: true,
@@ -430,19 +438,12 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
         }
 
         const { id, points, width: strokeWidth, regionId } = entry;
-        const strokeColor = entry.kind === 'erase' ? paperColor : entry.color;
+        const strokeColor =
+          entry.kind === 'erase' ? paperColor : entry.sparkle ? paint(entry.color) : entry.color;
         if (points.length === 0) return null;
 
         const mark =
-          entry.kind === 'stroke' && entry.sparkle ? (
-            <SparkleStrokeSvg
-              id={id}
-              points={points}
-              color={entry.color}
-              width={strokeWidth}
-              pathD={points.length > 1 ? coloringPointsToSmoothPath(points) : ''}
-            />
-          ) : points.length === 1 ? (
+          points.length === 1 ? (
             <Circle cx={points[0].x} cy={points[0].y} r={strokeWidth / 2} fill={strokeColor} />
           ) : (
             <Path
@@ -465,7 +466,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 
         return <G key={id}>{mark}</G>;
       },
-      [page.id, paperColor, regionMap],
+      [page.id, paperColor, regionMap, paint],
     );
 
     const renderedHistory = useMemo(
@@ -501,6 +502,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
               testID='coloring-svg'
             >
               {clipDefs}
+              {glitterDefs}
               <Rect
                 x={0}
                 y={0}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { Modal, PanResponder, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Pattern, Path } from 'react-native-svg';
 import { DrawingCanvas, DrawingCanvasRef, HistoryEntry } from './DrawingCanvas';
 
 const findTouchLayer = (screen: ReturnType<typeof render>) =>
@@ -453,6 +453,13 @@ describe('DrawingCanvas', () => {
     fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
     drawGesture(screen, { x: 40, y: 60 }, [{ x: 100, y: 120 }]);
 
+    const tile = screen.UNSAFE_getByType(Pattern);
+    expect(tile.props.patternUnits).toBe('userSpaceOnUse');
+    expect(
+      screen
+        .UNSAFE_getAllByType(Path)
+        .filter((path) => path.props.stroke === `url(#${tile.props.id})`),
+    ).toHaveLength(2);
     const history = ref.current?.getHistory() ?? [];
     expect(history).toHaveLength(2);
     expect(history[0]).toMatchObject({
@@ -472,5 +479,16 @@ describe('DrawingCanvas', () => {
     expect(screen.getByTestId('drawing-tool-sparkle').props.accessibilityState).toEqual({
       selected: true,
     });
+
+    // Single tap produces a glitter-filled dot using a second colour pattern
+    drawGesture(screen, { x: 75, y: 95 });
+    const patterns = screen.UNSAFE_getAllByType(Pattern);
+    expect(patterns).toHaveLength(2);
+    const turquoiseTile = patterns[1];
+    expect(
+      screen
+        .UNSAFE_getAllByType(Circle)
+        .filter((circle) => circle.props.fill === `url(#${turquoiseTile.props.id})`),
+    ).toHaveLength(2);
   });
 });
