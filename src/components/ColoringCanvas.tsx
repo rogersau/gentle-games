@@ -51,10 +51,12 @@ import {
   DRAWING_HISTORY_MAX_POINTS_PER_ENTRY,
 } from '../utils/drawingPersistence';
 import { webGameDragSurface } from '../utils/pwaInteractionGuards';
+import { COLORING_SPARKLE_STROKE_WIDTH } from '../utils/sparkleStroke';
 import { useThemeColors } from '../utils/theme';
 import type { Point } from './DrawingCanvas';
+import { SparkleStrokeSvg } from './SparkleStrokeSvg';
 
-type ColoringTool = 'crayon' | 'fill' | 'eraser';
+type ColoringTool = 'crayon' | 'sparkle' | 'fill' | 'eraser';
 
 type ActiveColoringGesture = {
   entry: Extract<ColoringHistoryEntry, { kind: 'stroke' | 'erase' }>;
@@ -95,6 +97,11 @@ const getClipId = (pageId: string, regionId: string): string => `clip-${pageId}-
 const getInstructionKey = (tool: ColoringTool, stayInLines: boolean): TranslationKey => {
   if (tool === 'fill') return 'games.coloringIn.fillInstruction';
   if (tool === 'eraser') return 'games.coloringIn.eraseInstruction';
+  if (tool === 'sparkle') {
+    return stayInLines
+      ? 'games.coloringIn.sparkleInLinesInstruction'
+      : 'games.coloringIn.sparkleFreeInstruction';
+  }
   return stayInLines
     ? 'games.coloringIn.crayonInLinesInstruction'
     : 'games.coloringIn.crayonFreeInstruction';
@@ -133,7 +140,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 
     const [selectedColor, setSelectedColor] = useState<string>(DRAWING_PALETTE_COLORS[0]);
     const [tool, setTool] = useState<ColoringTool>('crayon');
-    const [lastPaintTool, setLastPaintTool] = useState<'crayon' | 'fill'>('crayon');
+    const [lastPaintTool, setLastPaintTool] = useState<'crayon' | 'sparkle' | 'fill'>('crayon');
     const [stayInLines, setStayInLines] = useState(true);
     const [showColorPicker, setShowColorPicker] = useState(false);
     const [customColors, setCustomColors] = useState<string[]>([]);
@@ -280,15 +287,26 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   width: COLORING_ERASER_WIDTH,
                   regionId: lockedRegionId,
                 }
-              : {
-                  kind: 'stroke',
-                  id: actionId,
-                  actionId,
-                  points: [pagePoint],
-                  width: COLORING_BRUSH_WIDTH,
-                  color,
-                  regionId: lockedRegionId,
-                };
+              : currentTool === 'sparkle'
+                ? {
+                    kind: 'stroke',
+                    id: actionId,
+                    actionId,
+                    points: [pagePoint],
+                    width: COLORING_SPARKLE_STROKE_WIDTH,
+                    color,
+                    regionId: lockedRegionId,
+                    sparkle: true,
+                  }
+                : {
+                    kind: 'stroke',
+                    id: actionId,
+                    actionId,
+                    points: [pagePoint],
+                    width: COLORING_BRUSH_WIDTH,
+                    color,
+                    regionId: lockedRegionId,
+                  };
 
           replaceActiveGesture({
             entry,
@@ -332,7 +350,9 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
           t(
             lastPaintTool === 'fill'
               ? 'games.coloringIn.fillActivatedAnnouncement'
-              : 'games.coloringIn.crayonActivatedAnnouncement',
+              : lastPaintTool === 'sparkle'
+                ? 'games.coloringIn.sparkleActivatedAnnouncement'
+                : 'games.coloringIn.crayonActivatedAnnouncement',
           ),
         );
       }
@@ -340,7 +360,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 
     const handleToolSelect = (nextTool: ColoringTool) => {
       setTool(nextTool);
-      if (nextTool === 'crayon' || nextTool === 'fill') {
+      if (nextTool === 'crayon' || nextTool === 'sparkle' || nextTool === 'fill') {
         setLastPaintTool(nextTool);
       }
     };
@@ -414,7 +434,15 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
         if (points.length === 0) return null;
 
         const mark =
-          points.length === 1 ? (
+          entry.kind === 'stroke' && entry.sparkle ? (
+            <SparkleStrokeSvg
+              id={id}
+              points={points}
+              color={entry.color}
+              width={strokeWidth}
+              pathD={points.length > 1 ? coloringPointsToSmoothPath(points) : ''}
+            />
+          ) : points.length === 1 ? (
             <Circle cx={points[0].x} cy={points[0].y} r={strokeWidth / 2} fill={strokeColor} />
           ) : (
             <Path
@@ -565,6 +593,33 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                 ]}
               >
                 {t('games.coloringIn.tools.crayon')}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID='coloring-tool-sparkle'
+              style={[
+                styles.toolButton,
+                themedStyles.toolButton,
+                tool === 'sparkle' ? themedStyles.toolButtonActive : undefined,
+              ]}
+              onPress={() => handleToolSelect('sparkle')}
+              accessibilityRole='button'
+              accessibilityLabel={t('games.coloringIn.sparkleTool')}
+              accessibilityState={{ selected: tool === 'sparkle' }}
+            >
+              <ControlIcon
+                name='sparkle'
+                color={tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text}
+                size={26}
+              />
+              <Text
+                style={[
+                  styles.toolLabel,
+                  { color: tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text },
+                ]}
+              >
+                {t('games.coloringIn.tools.sparkle')}
               </Text>
             </TouchableOpacity>
 

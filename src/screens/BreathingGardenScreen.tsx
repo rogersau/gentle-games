@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { BreathingBall, BreathingBallRef, defaultColorSchemes } from '../components/BreathingBall';
@@ -9,7 +9,7 @@ import { useBackgroundMusic } from '../utils/music';
 import { useSettings } from '../context/SettingsContext';
 import { AppButton } from '../ui/components';
 import { ControlIcon } from '../ui/components/ControlIcon';
-import { Space } from '../ui/tokens';
+import { Space, TypeStyle } from '../ui/tokens';
 import { GameShell, GameCompletion } from '../ui/components/GameShell';
 import { getGameSettings } from '../games/settings';
 
@@ -141,6 +141,12 @@ export const BreathingGardenScreen: React.FC = () => {
   );
   const renderActivity = () => (
     <View style={styles.breathCard}>
+      <Text
+        style={[TypeStyle.prompt, styles.phasePrompt, { color: colors.text }]}
+        accessibilityLiveRegion='polite'
+      >
+        {phasePrompt}
+      </Text>
       <Pressable
         onPress={togglePause}
         accessibilityRole='button'
@@ -212,9 +218,6 @@ export const BreathingGardenScreen: React.FC = () => {
 
   const opening = mode === 'opening';
   const complete = mode === 'complete';
-  const prompt = isPaced
-    ? phasePrompt
-    : t(complete ? 'common.againPrompt' : 'games.breathingGarden.comfortMessage');
 
   const pauseOrResume = isPaced ? (
     <AppButton
@@ -234,7 +237,6 @@ export const BreathingGardenScreen: React.FC = () => {
       testID='breathing-garden-screen'
       title={t('games.breathingGarden.title')}
       onHome={handleBack}
-      prompt={prompt}
       actions={
         opening ? (
           <AppButton
@@ -355,6 +357,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Space.base,
   },
+  phasePrompt: { textAlign: 'center' },
   ballContainer: {
     alignItems: 'center',
     justifyContent: 'center',

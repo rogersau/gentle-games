@@ -31,6 +31,8 @@ const paths = {
   stayInLines:
     'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z M7.5 14.5c1.5-2.5 3-5 4.5-2.5s3 0 4.5-2.5',
   pages: 'M4 5h12v14H4Z M8 3h12v14 M7 9h6 M7 13h4',
+  sparkle:
+    'M11 4.5Q11 12 18.5 12Q11 12 11 19.5Q11 12 3.5 12Q11 12 11 4.5Z M18.5 3.5Q18.5 6 21 6Q18.5 6 18.5 8.5Q18.5 6 16 6Q18.5 6 18.5 3.5Z M18 16.5Q18 17.5 19 17.5Q18 17.5 18 18.5Q18 17.5 17 17.5Q18 17.5 18 16.5Z',
 } as const;
 
 export type ControlIconName = keyof typeof paths;

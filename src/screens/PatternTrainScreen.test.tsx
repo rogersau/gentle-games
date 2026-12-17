@@ -317,7 +317,11 @@ describe('PatternTrainScreen', () => {
     act(() => drag.onPanResponderGrant?.(touchEvent(100, 245), movement));
     act(() => drag.onPanResponderRelease?.(release, movement));
     expect(measure).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('Correct.')).toBeTruthy();
+    expect(
+      screen.getByRole('image', {
+        name: 'Train carriages in order. star, rainbow, star, rainbow.',
+      }),
+    ).toBeTruthy();
     expect(playMatchSound).toHaveBeenCalledTimes(1);
   });
 
@@ -369,7 +373,6 @@ describe('PatternTrainScreen', () => {
     ).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Carriage with rainbow' }));
 
-    expect(screen.getByText('Correct.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
     expect(
       screen.getByRole('image', {
@@ -378,7 +381,11 @@ describe('PatternTrainScreen', () => {
     ).toBeTruthy();
     act(() => jest.advanceTimersByTime(1600));
     expect(screen.getByRole('button', { name: 'Carriage with rainbow' })).toBeEnabled();
-    expect(screen.queryByText('Correct.')).toBeNull();
+    expect(
+      screen.getByRole('image', {
+        name: 'Train carriages in order. star, missing carriage, star, rainbow.',
+      }),
+    ).toBeTruthy();
   });
 
   it('fills the gap and waits for Play again when automatic next round is off', () => {
@@ -413,7 +420,11 @@ describe('PatternTrainScreen', () => {
     expect(screen.queryByText('Correct.')).toBeNull();
 
     fireEvent.press(await screen.findByLabelText('Carriage with rainbow'));
-    expect(screen.getByText('Correct.')).toBeTruthy();
+    expect(
+      screen.getByRole('image', {
+        name: 'Train carriages in order. star, rainbow, star, rainbow.',
+      }),
+    ).toBeTruthy();
   });
 
   it('lets the child show the pattern before making a choice', async () => {

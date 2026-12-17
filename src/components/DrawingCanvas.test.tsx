@@ -430,4 +430,47 @@ describe('DrawingCanvas', () => {
 
     expect(eraseRef.current?.getHistory()).toHaveLength(0);
   });
+
+  it('draws sparkling colour texter strokes, supports symmetry, and restores sparkle after erasing', () => {
+    const ref = React.createRef<DrawingCanvasRef>();
+    const onInstructionChange = jest.fn();
+    const screen = render(
+      <DrawingCanvas
+        ref={ref}
+        width={320}
+        height={280}
+        initialHistory={[]}
+        onInstructionChange={onInstructionChange}
+      />,
+    );
+
+    const sparkleButton = screen.getByTestId('drawing-tool-sparkle');
+    fireEvent.press(sparkleButton);
+    expect(sparkleButton.props.accessibilityState).toEqual({ selected: true });
+    expect(onInstructionChange).toHaveBeenLastCalledWith('games.drawing.sparkleInstruction');
+
+    // Enable half symmetry and draw a sparkle stroke
+    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
+    drawGesture(screen, { x: 40, y: 60 }, [{ x: 100, y: 120 }]);
+
+    const history = ref.current?.getHistory() ?? [];
+    expect(history).toHaveLength(2);
+    expect(history[0]).toMatchObject({
+      kind: 'stroke',
+      color: '#FF6B6B',
+      sparkle: true,
+    });
+    expect(history[1]).toMatchObject({
+      kind: 'stroke',
+      color: '#FF6B6B',
+      sparkle: true,
+    });
+
+    // Switch to eraser then tap a palette colour -> should return to sparkle texter
+    fireEvent.press(screen.getByLabelText('games.drawing.eraserTool'));
+    fireEvent.press(screen.getAllByTestId('palette-color-button')[1]);
+    expect(screen.getByTestId('drawing-tool-sparkle').props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
 });

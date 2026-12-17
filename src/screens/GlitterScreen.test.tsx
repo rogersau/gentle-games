@@ -141,7 +141,6 @@ describe('GlitterScreen', () => {
       fireEvent.press(screen.getByTestId('game-more'));
       const settle = screen.getByTestId('glitter-settle-button');
 
-      expect(screen.getByText('games.glitterFall.stillSubtitle')).toBeTruthy();
       expect(add).toBeEnabled();
       expect(settle).toBeDisabled();
       fireEvent.press(settle);

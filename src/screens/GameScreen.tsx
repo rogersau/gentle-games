@@ -33,10 +33,9 @@ export const GameScreen: React.FC = () => {
 
   return (
     <GameBoard
-      renderShell={(prompt, action, board) => (
+      renderShell={(_prompt, action, board) => (
         <GameShell
           title={t('games.memorySnap.title')}
-          prompt={prompt}
           onHome={handleBackPress}
           actions={action}
           more={(close) => (

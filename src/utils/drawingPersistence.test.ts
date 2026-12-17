@@ -84,4 +84,25 @@ describe('drawing persistence budgets', () => {
       serializeDrawingHistory([impossible], { ...DRAWING_HISTORY_BUDGET, maxSerializedBytes: 10 }),
     ).toThrow(DrawingPersistenceError);
   });
+
+  it('preserves valid sparkle flags and rejects invalid sparkle types on strokes', () => {
+    const sparkleStroke: Stroke = {
+      kind: 'stroke',
+      id: 'sparkle-1',
+      points: [
+        { x: 10, y: 10 },
+        { x: 40, y: 40 },
+      ],
+      color: '#4ECDC4',
+      width: 10,
+      sparkle: true,
+    };
+
+    const serialized = serializeDrawingHistory([sparkleStroke]);
+    expect(sanitizeDrawingHistory(JSON.parse(serialized))).toEqual([sparkleStroke]);
+
+    expect(
+      sanitizeDrawingHistory([{ ...sparkleStroke, sparkle: 'yes' as unknown as boolean }]),
+    ).toBeNull();
+  });
 });

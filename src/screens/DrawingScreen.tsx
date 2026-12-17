@@ -9,7 +9,6 @@ import { ThemeColors } from '../types';
 import { useThemeColors } from '../utils/theme';
 import { AppScreen, AppButton } from '../ui/components';
 import { GameShell } from '../ui/components/GameShell';
-import type { TranslationKey } from '../i18n/types';
 import { Space, TypeStyle } from '../ui/tokens';
 import {
   DEFAULT_DRAWING_SAVE_DEBOUNCE_MS,
@@ -41,7 +40,6 @@ export const DrawingScreen: React.FC = () => {
   const { settings } = useSettings();
   const { showMochi } = useMochi();
 
-  const [promptKey, setPromptKey] = useState<TranslationKey>('games.drawing.instruction');
   const [canClear, setCanClear] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [savedHistory, setSavedHistory] = useState<HistoryEntry[]>([]);
@@ -181,7 +179,6 @@ export const DrawingScreen: React.FC = () => {
   return (
     <GameShell
       title={t('games.drawing.title')}
-      prompt={t(promptKey)}
       onHome={handleBackPress}
       stageStyle={{ padding: 2 }}
       onMoreClose={() => setConfirmClear(false)}
@@ -247,7 +244,6 @@ export const DrawingScreen: React.FC = () => {
             bottomInset={insets.bottom}
             initialHistory={savedHistory}
             onHistoryChange={handleHistoryChange}
-            onInstructionChange={setPromptKey}
             hideClear
           />
         )}

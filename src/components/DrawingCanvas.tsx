@@ -39,6 +39,8 @@ import {
   DRAWING_PALETTE_COLORS,
   DRAWING_PRESET_COLORS,
 } from '../utils/drawingColors';
+import { DRAWING_SPARKLE_STROKE_WIDTH } from '../utils/sparkleStroke';
+import { SparkleStrokeSvg } from './SparkleStrokeSvg';
 
 export interface Point {
   x: number;
@@ -52,6 +54,7 @@ export interface Stroke {
   points: Point[];
   color: string;
   width: number;
+  sparkle?: boolean;
 }
 
 export interface Shape {
@@ -76,7 +79,7 @@ export interface ErasedRegion {
 // A history entry is a drawable action
 export type HistoryEntry = Stroke | Shape | ErasedRegion;
 
-type Tool = 'pen' | 'eraser' | 'shape';
+type Tool = 'pen' | 'sparkle' | 'eraser' | 'shape';
 type ShapeType = Shape['type'];
 type SymmetryMode = 'none' | 'half' | 'quarter';
 type ShapeChoice = { type: ShapeType; size: number };
@@ -93,6 +96,7 @@ const EMPTY_HISTORY: HistoryEntry[] = [];
 
 const TOOL_INSTRUCTION_KEYS: Record<Tool, TranslationKey> = {
   pen: 'games.drawing.instruction',
+  sparkle: 'games.drawing.sparkleInstruction',
   eraser: 'games.drawing.eraseInstruction',
   shape: 'games.drawing.shapeInstruction',
 };
@@ -232,6 +236,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
     const [selectedColor, setSelectedColor] = useState('#FF6B6B');
     const [tool, setTool] = useState<Tool>('pen');
+    const [lastDrawTool, setLastDrawTool] = useState<'pen' | 'sparkle'>('pen');
     useEffect(
       () => onInstructionChange?.(TOOL_INSTRUCTION_KEYS[tool]),
       [tool, onInstructionChange],
@@ -329,7 +334,16 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               ? { ...base, kind: 'shape', ...shape, ...point, color: selectedColor }
               : tool === 'eraser'
                 ? { ...base, kind: 'erase', points: [point], width: 30 }
-                : { ...base, kind: 'stroke', points: [point], width: 5, color: selectedColor };
+                : tool === 'sparkle'
+                  ? {
+                      ...base,
+                      kind: 'stroke',
+                      points: [point],
+                      width: DRAWING_SPARKLE_STROKE_WIDTH,
+                      color: selectedColor,
+                      sparkle: true,
+                    }
+                  : { ...base, kind: 'stroke', points: [point], width: 5, color: selectedColor };
 
           replaceActiveGesture({ entry, touchId: touch.identifier, width, height, symmetryMode });
         },
@@ -387,8 +401,14 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
       const wasEraserActive = tool === 'eraser';
       setSelectedColor(color);
       if (wasEraserActive) {
-        setTool('pen');
-        setAccessibilityAnnouncement(t('games.drawing.penActivatedAnnouncement'));
+        setTool(lastDrawTool);
+        setAccessibilityAnnouncement(
+          t(
+            lastDrawTool === 'sparkle'
+              ? 'games.drawing.sparkleActivatedAnnouncement'
+              : 'games.drawing.penActivatedAnnouncement',
+          ),
+        );
       }
     };
 
@@ -397,6 +417,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
         setShapeDraft(shape);
       } else {
         setTool(selectedTool);
+        if (selectedTool === 'pen' || selectedTool === 'sparkle') {
+          setLastDrawTool(selectedTool);
+        }
       }
     };
 
@@ -460,6 +483,18 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           const { id, points, width } = entry;
           const color = entry.kind === 'erase' ? canvasBackgroundColor : entry.color;
           if (points.length === 0) return null;
+          if (entry.kind === 'stroke' && entry.sparkle) {
+            return (
+              <SparkleStrokeSvg
+                key={id}
+                id={id}
+                points={points}
+                color={entry.color}
+                width={width}
+                pathD={points.length > 1 ? pointsToSmoothPath(points) : ''}
+              />
+            );
+          }
           if (points.length === 1) {
             const [point] = points;
             return <Circle key={id} cx={point.x} cy={point.y} r={width / 2} fill={color} />;
@@ -661,6 +696,33 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                 style={[styles.toolLabel, { color: tool === 'pen' ? ON_ACCENT_TEXT : colors.text }]}
               >
                 {t('games.drawing.tools.pen')}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID='drawing-tool-sparkle'
+              style={[
+                styles.toolButton,
+                themedStyles.toolButton,
+                tool === 'sparkle' ? themedStyles.toolButtonActive : undefined,
+              ]}
+              onPress={() => handleToolSelect('sparkle')}
+              accessibilityRole='button'
+              accessibilityLabel={t('games.drawing.sparkleTool')}
+              accessibilityState={{ selected: tool === 'sparkle' }}
+            >
+              <ControlIcon
+                name='sparkle'
+                color={tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text}
+                size={26}
+              />
+              <Text
+                style={[
+                  styles.toolLabel,
+                  { color: tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text },
+                ]}
+              >
+                {t('games.drawing.tools.sparkle')}
               </Text>
             </TouchableOpacity>
 
