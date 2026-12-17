@@ -98,6 +98,8 @@ jest.mock('react-i18next', () => ({
         'games.memorySnap.description': 'Find matching pairs',
         'games.drawing.name': 'Drawing Pad',
         'games.drawing.description': 'Draw and make shapes',
+        'games.coloringIn.name': 'Colouring In',
+        'games.coloringIn.description': 'Colour pictures inside the lines',
         'games.drawing.title': 'Drawing',
         'games.drawing.welcomeBack': 'Welcome Back',
         'games.drawing.continuePrompt': 'Continue where you left off?',

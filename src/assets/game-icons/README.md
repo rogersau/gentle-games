@@ -13,6 +13,7 @@ Each prompt paired that direction with a single game subject:
 
 - `memory-snap`: four interlocking pastel puzzle pieces
 - `drawing`: painter's palette and soft brush
+- `coloring-in`: open colouring book with a smiling sun and three pastel crayons
 - `glitter-fall`: pastel sparkle snow globe
 - `bubble-pop`: three softly opaque bubbles
 - `category-match`: overlapping apple and star cards

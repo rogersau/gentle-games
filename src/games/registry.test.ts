@@ -31,6 +31,7 @@ describe('game registry', () => {
     ).toEqual({
       'memory-snap': APP_ROUTES.Game,
       drawing: APP_ROUTES.Drawing,
+      'coloring-in': APP_ROUTES.ColoringIn,
       'glitter-fall': APP_ROUTES.Glitter,
       'bubble-pop': APP_ROUTES.Bubble,
       'category-match': APP_ROUTES.CategoryMatch,
@@ -110,6 +111,15 @@ describe('game registry', () => {
         nameKey: 'games.drawing.name',
         descriptionKey: 'games.drawing.description',
         accentColor: PASTEL_COLORS.secondary,
+        isUnfinished: false,
+        launchMode: 'direct',
+      },
+      {
+        id: 'coloring-in',
+        route: APP_ROUTES.ColoringIn,
+        nameKey: 'games.coloringIn.name',
+        descriptionKey: 'games.coloringIn.description',
+        accentColor: PASTEL_COLORS.accent,
         isUnfinished: false,
         launchMode: 'direct',
       },

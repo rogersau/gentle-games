@@ -122,6 +122,13 @@ jest.mock('./src/screens/DrawingScreen', () => ({
   },
 }));
 
+jest.mock('./src/screens/ColoringScreen', () => ({
+  ColoringScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>ColoringIn</ReactNative.Text>;
+  },
+}));
+
 jest.mock('./src/screens/GlitterScreen', () => ({
   GlitterScreen: () => {
     const ReactNative = require('react-native');

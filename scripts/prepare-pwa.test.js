@@ -153,12 +153,19 @@ describe('prepare-pwa', () => {
       );
     });
 
-    it('includes install event handler', () => {
+    it('includes install event handler without automatic skipWaiting and activates on explicit update message', () => {
       pwa.writeServiceWorker();
 
       const swContent = mockWriteFileSync.mock.calls[0][1];
-      expect(swContent).toContain("self.addEventListener('install'");
-      expect(swContent).not.toContain('skipWaiting');
+      const installBlock = swContent.slice(
+        swContent.indexOf("self.addEventListener('install'"),
+        swContent.indexOf("self.addEventListener('activate'"),
+      );
+      expect(installBlock).toContain("self.addEventListener('install'");
+      expect(installBlock).not.toContain('skipWaiting');
+      expect(swContent).toContain("self.addEventListener('message'");
+      expect(swContent).toContain('ACTIVATE_UPDATE');
+      expect(swContent).toContain('self.skipWaiting()');
     });
 
     it('includes activate event handler', () => {

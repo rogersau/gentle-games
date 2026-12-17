@@ -57,9 +57,7 @@ describe('ColoringCanvas', () => {
       />,
     );
 
-    expect(onInstructionChange).toHaveBeenCalledWith(
-      'games.drawing.coloring.crayonInLinesInstruction',
-    );
+    expect(onInstructionChange).toHaveBeenCalledWith('games.coloringIn.crayonInLinesInstruction');
     expect(screen.getByTestId('coloring-stay-in-lines-toggle').props.accessibilityState).toEqual({
       checked: true,
     });
@@ -105,9 +103,7 @@ describe('ColoringCanvas', () => {
     expect(screen.getByTestId('coloring-stay-in-lines-toggle').props.accessibilityState).toEqual({
       checked: false,
     });
-    expect(onInstructionChange).toHaveBeenLastCalledWith(
-      'games.drawing.coloring.crayonFreeInstruction',
-    );
+    expect(onInstructionChange).toHaveBeenLastCalledWith('games.coloringIn.crayonFreeInstruction');
 
     performGesture(screen, { x: 150, y: 150 }, [{ x: 220, y: 220 }]);
 

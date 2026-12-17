@@ -10,6 +10,7 @@ import type { ThemeColors } from '../../types';
 const tileColors: Record<GameId, keyof ThemeColors> = {
   'memory-snap': 'sky',
   drawing: 'rose',
+  'coloring-in': 'butter',
   'glitter-fall': 'lavender',
   'bubble-pop': 'sage',
   'category-match': 'butter',

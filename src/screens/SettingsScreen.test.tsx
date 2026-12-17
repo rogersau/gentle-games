@@ -5,6 +5,7 @@ import { SettingsScreen } from './SettingsScreen';
 import type { GameId } from '../games/registry';
 import type { AppStackParamList, SettingsPage } from '../types/navigation';
 import { openExternalUrl } from '../utils/externalLinks';
+import * as pwaUpdates from '../utils/pwaUpdates';
 import { DEFAULT_GAME_SETTINGS } from '../games/settings';
 import { GLITTER_PRESETS } from '../games/glitterSettings';
 
@@ -328,5 +329,22 @@ describe('SettingsScreen', () => {
     const pressureSwitch = screen.getByRole('switch', { name: /pressure-free play/i });
     fireEvent.press(pressureSwitch);
     expect(mockUpdateSettings).toHaveBeenCalledWith({ pressureFreeMode: true });
+  });
+
+  it('shows PWA update check in Settings when supported and lets grown-ups install an update', async () => {
+    jest.spyOn(pwaUpdates, 'isPwaUpdateSupported').mockReturnValue(true);
+    jest.spyOn(pwaUpdates, 'hasWaitingPwaUpdate').mockResolvedValue(false);
+    jest.spyOn(pwaUpdates, 'checkForPwaUpdate').mockResolvedValue({ status: 'update-ready' });
+    const applySpy = jest.spyOn(pwaUpdates, 'applyPwaUpdate').mockResolvedValue(true);
+
+    const screen = render(React.createElement(SettingsScreen));
+    expect(screen.getByTestId('settings-pwa-updates')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('settings-check-updates-button'));
+
+    await waitFor(() => expect(screen.getByTestId('settings-apply-update-button')).toBeTruthy());
+
+    fireEvent.press(screen.getByTestId('settings-apply-update-button'));
+    await waitFor(() => expect(applySpy).toHaveBeenCalledTimes(1));
   });
 });
