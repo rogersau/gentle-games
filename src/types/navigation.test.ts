@@ -9,6 +9,7 @@ describe('navigation contract', () => {
       Game: 'Game',
       Settings: 'Settings',
       Drawing: 'Drawing',
+      ColoringIn: 'ColoringIn',
       Glitter: 'Glitter',
       Bubble: 'Bubble',
       CategoryMatch: 'CategoryMatch',

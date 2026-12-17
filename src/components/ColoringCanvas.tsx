@@ -93,11 +93,11 @@ const getTouchPoint = (touch: NativeTouchEvent | undefined): Point | undefined =
 const getClipId = (pageId: string, regionId: string): string => `clip-${pageId}-${regionId}`;
 
 const getInstructionKey = (tool: ColoringTool, stayInLines: boolean): TranslationKey => {
-  if (tool === 'fill') return 'games.drawing.coloring.fillInstruction';
-  if (tool === 'eraser') return 'games.drawing.coloring.eraseInstruction';
+  if (tool === 'fill') return 'games.coloringIn.fillInstruction';
+  if (tool === 'eraser') return 'games.coloringIn.eraseInstruction';
   return stayInLines
-    ? 'games.drawing.coloring.crayonInLinesInstruction'
-    : 'games.drawing.coloring.crayonFreeInstruction';
+    ? 'games.coloringIn.crayonInLinesInstruction'
+    : 'games.coloringIn.crayonFreeInstruction';
 };
 
 export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>(
@@ -331,8 +331,8 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
         setAccessibilityAnnouncement(
           t(
             lastPaintTool === 'fill'
-              ? 'games.drawing.coloring.fillActivatedAnnouncement'
-              : 'games.drawing.coloring.crayonActivatedAnnouncement',
+              ? 'games.coloringIn.fillActivatedAnnouncement'
+              : 'games.coloringIn.crayonActivatedAnnouncement',
           ),
         );
       }
@@ -351,8 +351,8 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
         setAccessibilityAnnouncement(
           t(
             next
-              ? 'games.drawing.coloring.stayInLinesOnAnnouncement'
-              : 'games.drawing.coloring.stayInLinesOffAnnouncement',
+              ? 'games.coloringIn.stayInLinesOnAnnouncement'
+              : 'games.coloringIn.stayInLinesOffAnnouncement',
           ),
         );
         return next;
@@ -384,7 +384,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 
     const colorButtonHint =
       tool === 'eraser'
-        ? t('games.drawing.coloring.colourButtonEraserHint')
+        ? t('games.coloringIn.colourButtonEraserHint')
         : t('games.drawing.colourButtonHint');
 
     // Memoize ClipPath definitions per page so dragging never re-registers clip paths
@@ -554,7 +554,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
               ]}
               onPress={() => handleToolSelect('crayon')}
               accessibilityRole='button'
-              accessibilityLabel={t('games.drawing.coloring.crayonTool')}
+              accessibilityLabel={t('games.coloringIn.crayonTool')}
               accessibilityState={{ selected: tool === 'crayon' }}
             >
               <GamePicture name='crayon' size={26} />
@@ -564,7 +564,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   { color: tool === 'crayon' ? ON_ACCENT_TEXT : colors.text },
                 ]}
               >
-                {t('games.drawing.coloring.tools.crayon')}
+                {t('games.coloringIn.tools.crayon')}
               </Text>
             </TouchableOpacity>
 
@@ -577,7 +577,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
               ]}
               onPress={() => handleToolSelect('fill')}
               accessibilityRole='button'
-              accessibilityLabel={t('games.drawing.coloring.fillTool')}
+              accessibilityLabel={t('games.coloringIn.fillTool')}
               accessibilityState={{ selected: tool === 'fill' }}
             >
               <ControlIcon
@@ -591,7 +591,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   { color: tool === 'fill' ? ON_ACCENT_TEXT : colors.text },
                 ]}
               >
-                {t('games.drawing.coloring.tools.fill')}
+                {t('games.coloringIn.tools.fill')}
               </Text>
             </TouchableOpacity>
 
@@ -604,8 +604,8 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
               ]}
               onPress={handleToggleStayInLines}
               accessibilityRole='switch'
-              accessibilityLabel={t('games.drawing.coloring.stayInLinesLabel')}
-              accessibilityHint={t('games.drawing.coloring.stayInLinesHint')}
+              accessibilityLabel={t('games.coloringIn.stayInLinesLabel')}
+              accessibilityHint={t('games.coloringIn.stayInLinesHint')}
               accessibilityState={{ checked: stayInLines }}
             >
               <ControlIcon
@@ -619,8 +619,8 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
               >
                 {t(
                   stayInLines
-                    ? 'games.drawing.coloring.stayInLinesOn'
-                    : 'games.drawing.coloring.stayInLinesOff',
+                    ? 'games.coloringIn.stayInLinesOn'
+                    : 'games.coloringIn.stayInLinesOff',
                 )}
               </Text>
             </TouchableOpacity>

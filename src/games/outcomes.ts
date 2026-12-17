@@ -36,6 +36,22 @@ export const GAME_OUTCOMES = {
     usabilityIndicators: ['Can choose a tool', 'Can make and undo marks', 'Can clear deliberately'],
     accessibilityAndSensoryAssumptions: ['Tools are labelled', 'No correct answer is implied'],
   },
+  'coloring-in': {
+    mode: 'creative-play',
+    immediateTarget: null,
+    completionMeaning: 'The child decides when their colouring picture is complete.',
+    prohibitedClaims: [...NO_THERAPY_CLAIMS, 'creative quality or correctness'],
+    recordPerformance: false,
+    usabilityIndicators: [
+      'Can pick a colouring page',
+      'Can colour inside the lines or tap to fill',
+      'Can undo or clear deliberately',
+    ],
+    accessibilityAndSensoryAssumptions: [
+      'Stay-in-the-lines assistance is optional',
+      'Tap-to-fill supplements dragging',
+    ],
+  },
   'glitter-fall': {
     mode: 'sensory-regulation',
     immediateTarget: null,

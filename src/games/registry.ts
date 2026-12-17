@@ -7,6 +7,7 @@ import { GAME_OUTCOMES, GameOutcomeDefinition } from './outcomes';
 export type GameId =
   | 'memory-snap'
   | 'drawing'
+  | 'coloring-in'
   | 'glitter-fall'
   | 'bubble-pop'
   | 'category-match'
@@ -52,6 +53,16 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES.drawing,
+  },
+  {
+    id: 'coloring-in',
+    route: APP_ROUTES.ColoringIn,
+    nameKey: 'games.coloringIn.name',
+    descriptionKey: 'games.coloringIn.description',
+    accentColor: PASTEL_COLORS.accent,
+    isUnfinished: false,
+    launchMode: 'direct',
+    outcome: GAME_OUTCOMES['coloring-in'],
   },
   {
     id: 'glitter-fall',

@@ -42,6 +42,7 @@ export interface BreathingGardenSettings {
 export interface GameSettingsMap {
   'memory-snap': MemorySnapSettings;
   drawing: Record<string, never>;
+  'coloring-in': Record<string, never>;
   'glitter-fall': GlitterFallSettings;
   'bubble-pop': { motion: 'still' | 'moving'; density: 'sparse' | 'full' };
   'category-match': CategoryMatchSettings;
@@ -64,6 +65,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
     hintEnabled: true,
   },
   drawing: {},
+  'coloring-in': {},
   'glitter-fall': DEFAULT_GLITTER_SETTINGS,
   'bubble-pop': { motion: 'moving', density: 'sparse' },
   'category-match': { pack: 'everyday', categoryCount: 2, showPreview: false },
@@ -194,6 +196,7 @@ export function sanitizeGameSettings(
           : DEFAULT_GAME_SETTINGS['memory-snap'].hintEnabled,
     },
     drawing: {},
+    'coloring-in': {},
     'glitter-fall': isLegacyProfile
       ? resolveGlitterSettings({ ...GLITTER_PRESETS.explore, shakeResponse: true })
       : resolveGlitterSettings(glitter),

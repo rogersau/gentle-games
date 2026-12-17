@@ -14,6 +14,7 @@ export type AppStackParamList = {
   Game: undefined;
   Settings: { page: SettingsPage; gameId?: GameId } | undefined;
   Drawing: undefined;
+  ColoringIn: undefined;
   Glitter: undefined;
   Bubble: undefined;
   CategoryMatch: undefined;
@@ -30,6 +31,7 @@ export const APP_ROUTES = {
   Game: 'Game',
   Settings: 'Settings',
   Drawing: 'Drawing',
+  ColoringIn: 'ColoringIn',
   Glitter: 'Glitter',
   Bubble: 'Bubble',
   CategoryMatch: 'CategoryMatch',

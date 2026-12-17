@@ -98,6 +98,43 @@ function renderGameIcon(gameId: GameId, color: string): React.ReactNode {
           <Path d='M32 36l5 3' stroke={INK} strokeWidth='1.5' />
         </G>
       );
+    case 'coloring-in':
+      return (
+        <G>
+          <Rect
+            x='10'
+            y='16'
+            width='44'
+            height='32'
+            rx='5'
+            fill={SOFT_YELLOW}
+            stroke={INK}
+            strokeWidth='2'
+          />
+          <Path d='M32 16v32' stroke={INK} strokeWidth='2' />
+          <Circle cx='21' cy='31' r='6' fill={SOFT_PINK} stroke={INK} strokeWidth='1.5' />
+          <Rect
+            x='38'
+            y='23'
+            width='6'
+            height='18'
+            rx='2'
+            fill={color}
+            stroke={INK}
+            strokeWidth='1.5'
+          />
+          <Rect
+            x='45'
+            y='26'
+            width='6'
+            height='15'
+            rx='2'
+            fill={SOFT_GREEN}
+            stroke={INK}
+            strokeWidth='1.5'
+          />
+        </G>
+      );
     case 'glitter-fall':
       return (
         <G>

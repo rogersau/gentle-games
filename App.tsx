@@ -14,6 +14,7 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { GameScreen } from './src/screens/GameScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { DrawingScreen } from './src/screens/DrawingScreen';
+import { ColoringScreen } from './src/screens/ColoringScreen';
 import { GlitterScreen } from './src/screens/GlitterScreen';
 import { BubbleScreen } from './src/screens/BubbleScreen';
 import { CategoryMatchScreen } from './src/screens/CategoryMatchScreen';
@@ -123,6 +124,13 @@ const AppNavigator: React.FC = () => {
             {() => (
               <GentleErrorBoundary screenName={APP_ROUTES.Drawing}>
                 <DrawingScreen />
+              </GentleErrorBoundary>
+            )}
+          </Stack.Screen>
+          <Stack.Screen name={APP_ROUTES.ColoringIn}>
+            {() => (
+              <GentleErrorBoundary screenName={APP_ROUTES.ColoringIn}>
+                <ColoringScreen />
               </GentleErrorBoundary>
             )}
           </Stack.Screen>

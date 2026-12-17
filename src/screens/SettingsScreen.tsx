@@ -1,5 +1,5 @@
 import { CategoryMatchPackPicker } from '../components/CategoryMatchPackPicker';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,12 @@ import type { StackNavigationProp } from '@react-navigation/stack';
 import * as Application from 'expo-application';
 import { APP_ROUTES, AppStackParamList, SettingsPage } from '../types/navigation';
 import { openExternalUrl } from '../utils/externalLinks';
+import {
+  applyPwaUpdate,
+  checkForPwaUpdate,
+  hasWaitingPwaUpdate,
+  isPwaUpdateSupported,
+} from '../utils/pwaUpdates';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import { useSettings } from '../context/SettingsContext';
 import {
@@ -52,6 +58,47 @@ export const SettingsScreen: React.FC = () => {
   const systemReduced = useSystemReducedMotion();
   const { t } = useTranslation();
   const [websiteFallback, setWebsiteFallback] = useState(false);
+  const pwaUpdatesSupported = isPwaUpdateSupported();
+  const [pwaUpdateState, setPwaUpdateState] = useState<
+    'idle' | 'checking' | 'up-to-date' | 'update-ready' | 'updating' | 'offline'
+  >('idle');
+
+  useEffect(() => {
+    if (!pwaUpdatesSupported) return;
+    let active = true;
+    void hasWaitingPwaUpdate().then((waiting) => {
+      if (active && waiting) {
+        setPwaUpdateState('update-ready');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [pwaUpdatesSupported]);
+
+  const handleCheckForUpdates = async () => {
+    if (pwaUpdateState === 'checking' || pwaUpdateState === 'updating') return;
+    setPwaUpdateState('checking');
+    const result = await checkForPwaUpdate();
+    if (result.status === 'update-ready') {
+      setPwaUpdateState('update-ready');
+    } else if (result.status === 'up-to-date') {
+      setPwaUpdateState('up-to-date');
+    } else if (result.status === 'offline') {
+      setPwaUpdateState('offline');
+    } else {
+      setPwaUpdateState('idle');
+    }
+  };
+
+  const handleApplyUpdate = async () => {
+    if (pwaUpdateState === 'updating') return;
+    setPwaUpdateState('updating');
+    const applied = await applyPwaUpdate();
+    if (!applied) {
+      setPwaUpdateState('offline');
+    }
+  };
   const page = route.params?.page ?? 'hub';
   const gameId = route.params?.gameId;
   const game = GAME_REGISTRY.find((item) => item.id === gameId);
@@ -211,6 +258,35 @@ export const SettingsScreen: React.FC = () => {
               value={t(`settings.language.${settings.language}`)}
               onPress={() => open('language')}
             />
+            {pwaUpdatesSupported && (
+              <View style={styles.groupItem} testID='settings-pwa-updates'>
+                <SettingsRow
+                  label={t('settings.updates.title')}
+                  description={t(`settings.updates.status.${pwaUpdateState}`)}
+                  artwork={<RowIcon icon='repeat' fill={colors.sage} ink={colors.sageInk} />}
+                  value={
+                    pwaUpdateState === 'checking'
+                      ? t('settings.updates.checkingShort')
+                      : pwaUpdateState === 'update-ready'
+                        ? t('settings.updates.readyShort')
+                        : undefined
+                  }
+                  onPress={() => void handleCheckForUpdates()}
+                  testID='settings-check-updates-button'
+                />
+                {pwaUpdateState === 'update-ready' && (
+                  <View style={styles.updateActionWrap}>
+                    <AppButton
+                      icon='repeat'
+                      label={t('settings.updates.installNow')}
+                      size='sm'
+                      onPress={() => void handleApplyUpdate()}
+                      testID='settings-apply-update-button'
+                    />
+                  </View>
+                )}
+              </View>
+            )}
             <SettingsRow label={t('settings.privacy.title')} onPress={() => open('privacy')} />
           </Group>
         </>
@@ -401,11 +477,13 @@ const SettingsRow: React.FC<{
   value?: string;
   artwork?: React.ReactNode;
   link?: boolean;
+  testID?: string;
   onPress: () => void;
-}> = ({ label, description, value, artwork, link, onPress }) => {
+}> = ({ label, description, value, artwork, link, testID, onPress }) => {
   const { colors } = useThemeColors();
   return (
     <Pressable
+      testID={testID}
       accessibilityRole={link ? 'link' : 'button'}
       accessibilityLabel={label}
       accessibilityHint={description ?? value}
@@ -810,6 +888,7 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1 },
   groupItem: { paddingBottom: Space.xs },
   volumeWrap: { paddingBottom: Space.sm },
+  updateActionWrap: { paddingBottom: Space.sm, alignItems: 'flex-start' },
   groupSegment: { paddingVertical: Space.md, gap: Space.xs },
   row: {
     flexDirection: 'row',

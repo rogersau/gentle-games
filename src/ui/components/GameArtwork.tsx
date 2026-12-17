@@ -13,6 +13,7 @@ interface GameArtworkProps {
 const GAME_ARTWORK = {
   'memory-snap': require('../../assets/game-icons/category-match.png'),
   drawing: require('../../assets/game-icons/drawing.png'),
+  'coloring-in': require('../../assets/game-icons/coloring-in.png'),
   'glitter-fall': require('../../assets/game-icons/glitter-fall.png'),
   'bubble-pop': require('../../assets/game-icons/bubble-pop.png'),
   'category-match': require('../../assets/game-icons/memory-snap.png'),
