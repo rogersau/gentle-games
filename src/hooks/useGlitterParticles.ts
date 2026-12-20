@@ -40,7 +40,16 @@ const FRAME_INTERVAL_MS = 1000 / 30;
 const WAKE_LIFETIME_SECONDS = 0.45;
 const WAKE_MAX_TRAIL = 22;
 const WAKE_OPACITY = 0.32;
-const PARTICLE_COLORS = ['#FF5D8F', '#6BCBFF', '#FFD166', '#B8F559', '#C792EA', '#FF9E5E'];
+// Calm Pebble & Paper matte shimmer pigments (honey, rose, sea, moss, oat, clay) — never neon,
+// pure white or pure black. Order matters: lower colour counts use the first few.
+export const GLITTER_PARTICLE_COLORS = [
+  '#D9B675',
+  '#C88E92',
+  '#86ABB2',
+  '#8FA885',
+  '#E6DAC6',
+  '#C68D72',
+] as const;
 const PARTICLE_SHAPES: GlitterParticle['shape'][] = ['circle', 'square', 'diamond', 'star'];
 const FALL_SPEED_GRAVITY: Record<GlitterFallSpeed, number> = {
   'very-slow': 1.5,
@@ -81,7 +90,7 @@ const createParticle = (
     vy: sprinkled ? 4 + Math.random() * 14 : Math.random() * 10,
     radius,
     shape: PARTICLE_SHAPES[Math.floor(Math.random() * PARTICLE_SHAPES.length)],
-    color: PARTICLE_COLORS[Math.floor(Math.random() * colorCount)],
+    color: GLITTER_PARTICLE_COLORS[Math.floor(Math.random() * colorCount)],
     opacity: Math.random() * 0.3 + 0.7,
   };
 };
@@ -236,7 +245,7 @@ export function useGlitterParticles({
             color:
               previous.colorCount === colorCount
                 ? particle.color
-                : PARTICLE_COLORS[particle.id % colorCount],
+                : GLITTER_PARTICLE_COLORS[particle.id % colorCount],
           };
         }
       }

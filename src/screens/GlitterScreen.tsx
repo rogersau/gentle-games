@@ -57,6 +57,7 @@ export const GlitterScreen: React.FC = () => {
       onLayout={onLayout}
       testID='glitter-screen'
       title={t('games.glitterFall.title')}
+      prompt={t(motionEnabled ? 'games.glitterFall.subtitle' : 'games.glitterFall.stillSubtitle')}
       onHome={() => navigation.goBack()}
       actions={
         <View testID='glitter-controls' style={styles.controls}>
