@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { GlitterGlobe, GlitterGlobeRef } from '../components/GlitterGlobe';
@@ -59,15 +59,7 @@ export const GlitterScreen: React.FC = () => {
       title={t('games.glitterFall.title')}
       onHome={() => navigation.goBack()}
       actions={
-        <View
-          testID='glitter-controls'
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: Space.xs,
-            justifyContent: 'center',
-          }}
-        >
+        <View testID='glitter-controls' style={styles.controls}>
           <AppButton
             icon='add'
             label={translate('games.glitterFall.controls.addFew')}
@@ -100,20 +92,22 @@ export const GlitterScreen: React.FC = () => {
             disabled={!motionEnabled}
             testID='glitter-settle-button'
           />
-          <SectionHeader title={t('games.glitterFall.profileTitle')} />
-          <SegmentedControl
-            wrap
-            options={PRESETS.map((value) => ({
-              value,
-              testID: 'glitter-preset-' + value,
-              label: translate(`games.glitterFall.preset.${value}`),
-            }))}
-            value={config.preset}
-            onValueChange={(preset) => {
-              savePreset(preset);
-              close();
-            }}
-          />
+          <View style={styles.sheetSection}>
+            <SectionHeader title={t('games.glitterFall.profileTitle')} />
+            <SegmentedControl
+              wrap
+              options={PRESETS.map((value) => ({
+                value,
+                testID: 'glitter-preset-' + value,
+                label: translate(`games.glitterFall.preset.${value}`),
+              }))}
+              value={config.preset}
+              onValueChange={(preset) => {
+                savePreset(preset);
+                close();
+              }}
+            />
+          </View>
         </>
       )}
     >
@@ -128,3 +122,17 @@ export const GlitterScreen: React.FC = () => {
     </GameShell>
   );
 };
+
+const styles = StyleSheet.create({
+  controls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Space.sm,
+  },
+  sheetSection: {
+    gap: Space.sm,
+    marginTop: Space.sm,
+  },
+});

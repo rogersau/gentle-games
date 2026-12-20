@@ -9,7 +9,7 @@ import { useBackgroundMusic } from '../utils/music';
 import { useSettings } from '../context/SettingsContext';
 import { AppButton } from '../ui/components';
 import { ControlIcon } from '../ui/components/ControlIcon';
-import { Space, TypeStyle } from '../ui/tokens';
+import { Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
 import { GameShell, GameCompletion } from '../ui/components/GameShell';
 import { getGameSettings } from '../games/settings';
 
@@ -143,14 +143,50 @@ export const BreathingGardenScreen: React.FC = () => {
         ? 'games.breathingGarden.inhale'
         : 'games.breathingGarden.exhale',
   );
+  const renderPhaseChips = () => (
+    <View
+      style={styles.phaseRow}
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility='no-hide-descendants'
+      testID='breathing-phase-chips'
+    >
+      {(['inhale', 'exhale'] as const).map((chipPhase) => {
+        const active = !paused && phase === chipPhase;
+        return (
+          <View
+            key={chipPhase}
+            style={[
+              styles.phaseChip,
+              active
+                ? { backgroundColor: mossFill, borderColor: mossInk }
+                : {
+                    backgroundColor: colors.surface ?? colors.background,
+                    borderColor: colors.line ?? colors.border ?? colors.background,
+                  },
+            ]}
+          >
+            <Text
+              style={[
+                TypeStyle.label,
+                styles.phaseChipText,
+                { color: active ? mossInk : colors.textLight },
+              ]}
+            >
+              {t(
+                chipPhase === 'inhale'
+                  ? 'games.breathingGarden.phaseIn'
+                  : 'games.breathingGarden.phaseOut',
+              )}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+
   const renderActivity = () => (
     <View style={styles.breathCard}>
-      <Text
-        style={[TypeStyle.prompt, styles.phasePrompt, { color: colors.text }]}
-        accessibilityLiveRegion='polite'
-      >
-        {phasePrompt}
-      </Text>
       <Pressable
         onPress={togglePause}
         accessibilityRole='button'
@@ -158,6 +194,7 @@ export const BreathingGardenScreen: React.FC = () => {
           paused ? 'games.breathingGarden.resume' : 'games.breathingGarden.pause',
         )}
         testID='breathing-ball-toggle'
+        style={styles.garden}
       >
         <View
           style={[
@@ -175,7 +212,7 @@ export const BreathingGardenScreen: React.FC = () => {
             ref={ballRef}
             size={ballSize}
             baseSize={Math.min(120, ballSize * 0.5)}
-            expandSize={Math.min(210, ballSize * 0.84)}
+            expandSize={Math.min(230, ballSize * 0.92)}
             colorScheme={colorScheme}
             autoStart
             reducedMotion={!motionEnabled}
@@ -187,18 +224,31 @@ export const BreathingGardenScreen: React.FC = () => {
             }
             showCycleCount={false}
           />
-          {visualCue && settings.showMochiInGames ? (
-            <View style={styles.breathingMochi} pointerEvents='none'>
-              <Mochi
-                size='md'
-                breathingPhase={motionEnabled ? phase : null}
-                breathingProgress={progress}
-                animate={motionEnabled}
-              />
-            </View>
-          ) : null}
         </View>
+        {visualCue && settings.showMochiInGames ? (
+          <View
+            style={styles.breathingMochi}
+            pointerEvents='none'
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility='no-hide-descendants'
+          >
+            <Mochi
+              size='sm'
+              breathingPhase={motionEnabled ? phase : null}
+              breathingProgress={progress}
+              animate={motionEnabled}
+            />
+          </View>
+        ) : null}
       </Pressable>
+      <Text
+        style={[TypeStyle.h3, styles.phasePrompt, { color: colors.text }]}
+        accessibilityLiveRegion='polite'
+      >
+        {phasePrompt}
+      </Text>
+      {renderPhaseChips()}
       {!motionEnabled && visualCue ? (
         <View style={styles.phaseDots} testID='breathing-static-progress'>
           {[0.25, 0.5, 0.75, 1].map((threshold) => (
@@ -225,13 +275,14 @@ export const BreathingGardenScreen: React.FC = () => {
       icon={paused ? 'play' : 'pause'}
       label={t(paused ? 'games.breathingGarden.resume' : 'games.breathingGarden.pause')}
       onPress={togglePause}
-      variant='secondary'
-      size='sm'
+      variant={paused ? 'primary' : 'secondary'}
+      size='md'
       testID={paused ? 'breathing-resume' : 'breathing-pause'}
     />
   ) : null;
   const playInk = mossInk;
   const playBg = mossFill;
+  const playLip = colors.lip ?? colors.border ?? mossInk;
 
   return (
     <GameShell
@@ -312,19 +363,31 @@ export const BreathingGardenScreen: React.FC = () => {
               <BreathingBall
                 size={ballSize}
                 baseSize={Math.min(120, ballSize * 0.5)}
-                expandSize={Math.min(210, ballSize * 0.84)}
+                expandSize={Math.min(230, ballSize * 0.92)}
                 colorScheme={colorScheme}
                 autoStart={false}
                 reducedMotion={!motionEnabled}
                 showVisual
                 showCycleCount={false}
               />
-              <View style={[styles.playOverlay, { backgroundColor: playBg, borderColor: playInk }]}>
+              <View
+                style={[
+                  styles.playOverlay,
+                  { backgroundColor: playBg, borderColor: playInk },
+                  tonalLip(playLip),
+                ]}
+              >
                 <ControlIcon name='play' size={34} strokeWidth={2.2} color={playInk} />
               </View>
             </View>
           ) : (
-            <View style={[styles.playFallback, { backgroundColor: playBg, borderColor: playInk }]}>
+            <View
+              style={[
+                styles.playFallback,
+                { backgroundColor: playBg, borderColor: playInk },
+                tonalLip(playLip),
+              ]}
+            >
               <ControlIcon name='play' size={34} strokeWidth={2.2} color={playInk} />
             </View>
           )}
@@ -353,12 +416,20 @@ const styles = StyleSheet.create({
   breathCard: {
     width: '100%',
     maxWidth: 620,
-    paddingVertical: Space.lg,
+    paddingTop: Space.sm,
+    paddingBottom: Space.base,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Space.base,
+    gap: Space.md,
   },
-  phasePrompt: { textAlign: 'center' },
+  garden: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    paddingVertical: Space.sm,
+  },
+  phasePrompt: { textAlign: 'center', marginTop: Space.xs },
   ballContainer: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -366,9 +437,9 @@ const styles = StyleSheet.create({
   },
   playOverlay: {
     position: 'absolute',
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 76,
+    height: 76,
+    borderRadius: Radius.full,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -376,12 +447,24 @@ const styles = StyleSheet.create({
   playFallback: {
     width: 84,
     height: 84,
-    borderRadius: 42,
+    borderRadius: Radius.full,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  breathingMochi: { position: 'absolute', right: 0, bottom: 0 },
+  breathingMochi: { position: 'absolute', right: Space.xs, bottom: 0 },
+  phaseRow: { flexDirection: 'row', justifyContent: 'center', gap: Space.sm },
+  phaseChip: {
+    minWidth: 76,
+    minHeight: 36,
+    paddingHorizontal: Space.base,
+    paddingVertical: Space.xs,
+    borderRadius: Radius.full,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  phaseChipText: { textAlign: 'center' },
   hiddenCue: { display: 'none' },
   progressDots: {
     flexDirection: 'row',

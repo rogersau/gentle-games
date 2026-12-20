@@ -417,12 +417,13 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
               stroke={colors.outline ?? colors.textLight}
               strokeWidth={2}
             />
+            {/* Soft matte tonal patch rather than a glossy highlight */}
             <Circle
-              cx={bubble.x - bubble.radius * 0.25}
+              cx={bubble.x - bubble.radius * 0.28}
               cy={bubble.y - bubble.radius * 0.3}
-              r={Math.max(3, bubble.radius * 0.25)}
+              r={Math.max(3, bubble.radius * 0.28)}
               fill={colors.surface ?? colors.cardFront}
-              opacity={0.35}
+              opacity={0.22}
             />
           </React.Fragment>
         ))}

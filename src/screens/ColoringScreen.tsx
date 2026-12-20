@@ -17,8 +17,9 @@ import { ColoringCanvas, ColoringCanvasRef } from '../components/ColoringCanvas'
 import type { TranslationKey } from '../i18n/types';
 import { ThemeColors } from '../types';
 import { AppButton } from '../ui/components';
+import { ControlIcon } from '../ui/components/ControlIcon';
 import { GameShell } from '../ui/components/GameShell';
-import { Radius, Space, TypeStyle } from '../ui/tokens';
+import { Lip, Radius, Space, TypeStyle } from '../ui/tokens';
 import {
   ColoringHistoryEntry,
   coloringPageStorageKey,
@@ -50,13 +51,13 @@ const PAGE_NAME_KEYS: Record<ColoringPageId, TranslationKey> = {
 
 export const ColoringScreen: React.FC = () => {
   const navigation = useNavigation();
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors, resolvedMode, isDark } = useThemeColors();
   const { t } = useTranslation();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const styles = useMemo(
-    () => createStyles(colors, resolvedMode === 'dark'),
-    [colors, resolvedMode],
+    () => createStyles(colors, isDark ?? resolvedMode === 'dark'),
+    [colors, isDark, resolvedMode],
   );
 
   const coloringCanvasRef = useRef<ColoringCanvasRef>(null);
@@ -337,10 +338,17 @@ export const ColoringScreen: React.FC = () => {
                     />
                     {isStarted && (
                       <View
-                        style={styles.startedDot}
+                        style={styles.startedPill}
                         testID={`coloring-page-started-${page.id}`}
                         accessible={false}
-                      />
+                      >
+                        <ControlIcon
+                          name='check'
+                          color={colors.mossInk ?? colors.sageInk ?? colors.text}
+                          size={16}
+                          strokeWidth={2.4}
+                        />
+                      </View>
                     )}
                   </View>
                   <Text style={styles.pageLabel} numberOfLines={1}>
@@ -393,7 +401,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       color: colors.text,
     },
     saveNotice: {
-      ...TypeStyle.body,
+      ...TypeStyle.helper,
       color: colors.textLight,
       textAlign: 'center',
       marginBottom: Space.sm,
@@ -403,17 +411,20 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       justifyContent: 'space-between',
-      rowGap: Space.sm,
+      rowGap: Space.md,
       paddingVertical: Space.xs,
     },
+    // Each page is a paper sheet resting on the table: hairline edge and a solid tonal lip.
     pageCard: {
       backgroundColor: colors.surface,
-      borderRadius: Radius.lg,
+      borderRadius: Radius.card,
       borderWidth: 1.5,
-      borderColor: colors.border,
-      padding: Space.xs,
+      borderColor: colors.line ?? colors.border,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: colors.lip ?? colors.border,
+      padding: Space.sm,
       alignItems: 'center',
-      gap: Space.xs,
+      gap: Space.sm,
     },
     pageCardNarrow: {
       width: '48.5%',
@@ -421,35 +432,43 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
     pageCardWide: {
       width: '23.5%',
     },
+    // A warm, near-white paper inset so the line art reads clearly (dimmed paper in Dusk).
     thumbnailFrame: {
       position: 'relative',
       width: '100%',
       aspectRatio: 1,
-      borderRadius: Radius.md,
-      backgroundColor: isDark ? '#D8D3C8' : '#FFFFFF',
-      padding: 6,
+      borderRadius: Radius.control,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border,
+      backgroundColor: isDark ? '#D8D3C8' : '#FCFBF8',
+      padding: Space.sm,
       alignItems: 'center',
       justifyContent: 'center',
+      overflow: 'hidden',
     },
     thumbnail: {
       width: '100%',
       height: '100%',
     },
-    startedDot: {
+    // Calm moss "in progress" pill with a moss-ink tick.
+    startedPill: {
       position: 'absolute',
-      top: 6,
-      right: 6,
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-      backgroundColor: colors.primary,
+      top: Space.xs,
+      right: Space.xs,
+      minWidth: 28,
+      height: 28,
+      paddingHorizontal: Space.xs,
+      borderRadius: Radius.full,
+      backgroundColor: colors.moss ?? colors.sage ?? colors.success,
       borderWidth: 1.5,
-      borderColor: colors.surface,
+      borderColor: colors.mossInk ?? colors.sageInk ?? colors.text,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     pageLabel: {
-      ...TypeStyle.bodySm,
+      ...TypeStyle.label,
+      fontSize: 15,
       color: colors.text,
-      fontWeight: '600',
       textAlign: 'center',
     },
   });

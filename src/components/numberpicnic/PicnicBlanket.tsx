@@ -11,7 +11,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Space, Radius, HitTarget } from '../../ui/tokens';
+import { Space, Radius, HitTarget, Lip } from '../../ui/tokens';
 import type { ThemeColors } from '../../types';
 import { useThemeColors } from '../../utils/theme';
 import { webGameDragSurface } from '../../utils/pwaInteractionGuards';
@@ -296,16 +296,19 @@ export const PicnicBlanket: React.FC<PicnicBlanketProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+// A sunken oat blanket well holding tactile paper tiles, each with a solid tonal lip.
+const createStyles = (colors: ThemeColors) => {
+  const line = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+  return StyleSheet.create({
     container: {
       width: '100%',
       maxWidth: 432,
       zIndex: 2,
-      backgroundColor: colors.surfaceGame,
-      borderRadius: Radius.lg,
-      borderWidth: 2,
-      borderColor: colors.border,
+      backgroundColor: colors.sunken ?? colors.surfaceGame,
+      borderRadius: Radius.well,
+      borderWidth: 1.5,
+      borderColor: line,
       padding: Space.sm,
     },
     containerCompact: { padding: Space.xs },
@@ -322,13 +325,21 @@ const createStyles = (colors: ThemeColors) =>
       height: 56,
       justifyContent: 'center',
       alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: Radius.control,
+      borderWidth: 1.5,
+      borderColor: line,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: lip,
     },
     itemCompact: { width: HitTarget.min, height: HitTarget.min },
     placeholder: {
       width: 56,
       height: 56,
-      borderRadius: Radius.md,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderRadius: Radius.control,
+      borderWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: line,
     },
   });
+};

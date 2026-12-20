@@ -1,5 +1,5 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, Animated, Platform } from 'react-native';
+import { Pressable, Text, StyleSheet, Animated, Platform, View } from 'react-native';
 import { GamePicture } from '../ui/components/GamePicture';
 import { ThemeColors, Tile as TileType } from '../types';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
@@ -71,49 +71,68 @@ const TileComponent: React.FC<TileProps> = ({
       ? undefined
       : t('games.memorySnap.tileFlipHint');
 
+  const pictureSize = Math.max(16, Math.floor(size * 0.64));
+  const markWidth = Math.max(10, Math.round(size * 0.26));
+  const raised = !tile.isMatched;
+  const badgeSize = Math.max(18, Math.min(24, Math.round(size * 0.3)));
+
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={onPress}
       disabled={disabled}
       style={[styles.container, { width: size, height: size }]}
       hitSlop={4}
-      activeOpacity={0.8}
       accessibilityRole='button'
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
     >
-      <Animated.View
-        style={[
-          styles.tile,
-          tileStyle,
-          isMismatch && styles.tileMismatch,
-          { transform: [{ scale: scaleAnim }] },
-        ]}
-        accessibilityElementsHidden
-        importantForAccessibility='no-hide-descendants'
-        aria-hidden
-      >
-        {isFaceUp ? (
-          <GamePicture name={tile.name ?? tile.value} size={Math.min(60, Math.floor(size * 0.6))} />
-        ) : (
-          <Text
-            allowFontScaling={false}
+      {({ pressed }) => {
+        // Press = sink: the face moves 2px down into its 3px lip, the tile's box never moves.
+        const sunk = pressed && raised && !disabled;
+        return (
+          <Animated.View
             style={[
-              styles.questionMark,
-              { fontSize: Math.max(15, Math.min(34, Math.floor(size * 0.5))) },
+              styles.tile,
+              tileStyle,
+              isMismatch && styles.tileMismatch,
+              sunk && {
+                marginTop: Lip.pressSink,
+                height: size - Lip.pressSink,
+                borderBottomWidth: Lip.pressedWidth,
+              },
+              { transform: [{ scale: scaleAnim }] },
             ]}
+            accessibilityElementsHidden
+            importantForAccessibility='no-hide-descendants'
+            aria-hidden
           >
-            ?
-          </Text>
-        )}
-        {tile.isMatched ? (
-          <Text allowFontScaling={false} style={styles.matchMark}>
-            ✓
-          </Text>
-        ) : null}
-      </Animated.View>
-    </TouchableOpacity>
+            {isFaceUp ? (
+              <GamePicture name={tile.name ?? tile.value} size={pictureSize} />
+            ) : (
+              // A quiet painted pebble instead of a loud question mark.
+              <View
+                style={[
+                  styles.pebbleMark,
+                  {
+                    width: markWidth,
+                    height: Math.round(markWidth * 0.8),
+                    borderRadius: markWidth / 2,
+                  },
+                ]}
+              />
+            )}
+            {tile.isMatched ? (
+              <View style={[styles.matchBadge, { width: badgeSize, height: badgeSize }]}>
+                <Text allowFontScaling={false} style={styles.matchMark}>
+                  ✓
+                </Text>
+              </View>
+            ) : null}
+          </Animated.View>
+        );
+      }}
+    </Pressable>
   );
 };
 
@@ -130,41 +149,51 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       overflow: 'hidden',
     },
-    // Tactile paper card: 1px hairline with a solid tonal lip underneath (no shadow).
+    // Face down: a warm painted card back (dusk tint) with a hairline and a solid tonal lip.
     tileFaceDown: {
-      backgroundColor: colors.cardBack,
+      backgroundColor: colors.cardBack ?? colors.surface,
       borderWidth: 1,
       borderColor: colors.line ?? colors.border,
       borderBottomWidth: Lip.width,
       borderBottomColor: colors.lip ?? colors.border,
     },
+    // Face up: a clean paper sheet framing the gouache picture with generous space.
     tileFaceUp: {
-      backgroundColor: colors.cardFront,
+      backgroundColor: colors.cardFront ?? colors.surface,
       borderWidth: 1,
       borderColor: colors.line ?? colors.border,
       borderBottomWidth: Lip.width,
       borderBottomColor: colors.lip ?? colors.border,
     },
-    // Matched: calm moss fill with a 2px moss-ink ring and tick.
+    // Matched: settles flat into calm moss with a 2px moss-ink ring and tick.
     tileMatched: {
       backgroundColor: colors.moss ?? colors.sage ?? colors.matched,
       borderWidth: 2,
       borderColor: colors.mossInk ?? colors.sageInk ?? colors.text,
     },
-    // Not a pair: a gentle dim with a neutral edge. Never red or peach.
+    // Not a pair: a gentle dim on a neutral paper edge. Never red or peach.
     tileMismatch: {
-      opacity: 0.72,
-      borderColor: colors.outline ?? colors.border,
-      borderBottomColor: colors.outline ?? colors.border,
+      opacity: 0.65,
+      borderColor: colors.line ?? colors.border,
+      borderBottomColor: colors.lip ?? colors.border,
     },
-    questionMark: { color: colors.textLight ?? colors.text, fontFamily: FontFamily.semiBold },
-    matchMark: {
+    pebbleMark: {
+      backgroundColor: colors.duskInk ?? colors.lavenderInk ?? colors.textLight ?? colors.text,
+      opacity: 0.22,
+    },
+    matchBadge: {
       position: 'absolute',
-      top: Space.xxs,
+      top: Space.xs,
       right: Space.xs,
+      borderRadius: Radius.full,
+      backgroundColor: colors.surface ?? colors.cardFront,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    matchMark: {
       color: colors.mossInk ?? colors.sageInk ?? colors.text,
       fontFamily: FontFamily.semiBold,
       fontSize: 15,
-      lineHeight: 20,
+      lineHeight: 18,
     },
   });

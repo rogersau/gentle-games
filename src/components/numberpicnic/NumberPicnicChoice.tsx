@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import type { NumberPicnicRepresentation as Representation } from '../../types';
+import type { NumberPicnicRepresentation as Representation, ThemeColors } from '../../types';
 import { NumberPicnicRepresentation } from './NumberPicnicRepresentation';
-import { Space, TypeStyle } from '../../ui/tokens';
+import { Lip, Radius, Space, TypeStyle, tonalLip } from '../../ui/tokens';
 import { useThemeColors } from '../../utils/theme';
+
+/** Quiet visual feedback for a choice card. Never red: wrong picks only dim gently. */
+export type NumberPicnicChoiceTone = 'idle' | 'matched' | 'hint' | 'dimmed';
 
 interface NumberPicnicChoiceProps {
   representation: Representation;
@@ -12,6 +15,7 @@ interface NumberPicnicChoiceProps {
   display: 'quantity' | 'numeral';
   onPress: () => void;
   disabled?: boolean;
+  tone?: NumberPicnicChoiceTone;
   accessibilityHint: string;
   testID?: string;
 }
@@ -23,10 +27,13 @@ export const NumberPicnicChoice: React.FC<NumberPicnicChoiceProps> = ({
   display,
   onPress,
   disabled = false,
+  tone = 'idle',
   accessibilityHint,
   testID,
 }) => {
   const { colors } = useThemeColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const ink = tone === 'matched' ? styles.matchedInk : styles.ink;
 
   return (
     <Pressable
@@ -36,16 +43,19 @@ export const NumberPicnicChoice: React.FC<NumberPicnicChoiceProps> = ({
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
-      style={[
+      style={({ pressed }) => [
         styles.choice,
-        { borderColor: colors.border, backgroundColor: colors.surface },
-        disabled && styles.disabled,
+        tonalLip(colors.lip ?? colors.border, pressed && !disabled),
+        tone === 'matched' && styles.matched,
+        tone === 'hint' && styles.hint,
+        tone === 'dimmed' && styles.dimmed,
+        disabled && tone === 'idle' && styles.disabled,
       ]}
       testID={testID}
     >
-      {title && <Text style={[styles.title, { color: colors.text }]}>{title}</Text>}
+      {title && <Text style={[styles.title, ink]}>{title}</Text>}
       {display === 'numeral' ? (
-        <Text style={[styles.numeral, { color: colors.text }]}>{representation.numeral}</Text>
+        <Text style={[styles.numeral, ink]}>{representation.numeral}</Text>
       ) : (
         <NumberPicnicRepresentation
           representation={representation}
@@ -57,20 +67,40 @@ export const NumberPicnicChoice: React.FC<NumberPicnicChoiceProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
-  choice: {
-    flexGrow: 1,
-    flexBasis: 132,
-    maxWidth: 180,
-    minHeight: 96,
-    borderWidth: 2,
-    borderRadius: 16,
-    padding: Space.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space.xs,
-  },
-  title: { ...TypeStyle.label, textAlign: 'center' },
-  numeral: { ...TypeStyle.h2, fontWeight: 'bold', textAlign: 'center' },
-  disabled: { opacity: 0.85 },
-});
+// Paper sheet card with a solid tonal lip. Every state keeps the same 2px ring width so
+// the card never grows or shifts; only the ring colour and fill change.
+const createStyles = (colors: ThemeColors) => {
+  const line = colors.line ?? colors.border;
+  const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
+  return StyleSheet.create({
+    choice: {
+      flexGrow: 1,
+      flexBasis: 132,
+      maxWidth: 180,
+      minHeight: 96,
+      backgroundColor: colors.surface,
+      borderWidth: 2,
+      borderColor: line,
+      borderBottomWidth: Lip.width,
+      borderRadius: Radius.card,
+      padding: Space.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Space.xs,
+    },
+    matched: {
+      backgroundColor: colors.moss ?? colors.sage ?? colors.success,
+      borderColor: mossInk,
+      borderBottomColor: mossInk,
+    },
+    hint: {
+      borderColor: colors.seaInk ?? colors.skyInk ?? colors.focus ?? line,
+    },
+    dimmed: { opacity: 0.55 },
+    disabled: { opacity: 0.85 },
+    ink: { color: colors.text },
+    matchedInk: { color: mossInk },
+    title: { ...TypeStyle.label, textAlign: 'center' },
+    numeral: { ...TypeStyle.h2, textAlign: 'center' },
+  });
+};

@@ -107,33 +107,49 @@ export function PatternTrainChoice({
         accessibilityLabel={label}
         accessibilityHint={hint}
         accessibilityState={{ disabled, selected: highlighted }}
-        style={({ pressed }) => [styles.button, dimmed && styles.dimmed, pressed && styles.pressed]}
+        style={[styles.button, dimmed && styles.dimmed]}
       >
-        <Animated.View
-          pointerEvents='none'
-          style={{ transform: [{ translateX: position.x }, { translateY: position.y }] }}
-        >
-          <View
-            style={[
-              styles.picture,
-              {
-                width: size,
-                height: size,
-                backgroundColor: highlighted
-                  ? (colors.moss ?? colors.sage ?? colors.success ?? colors.primary)
-                  : (colors.surface ?? colors.surfaceElevated),
-                borderColor: highlighted
-                  ? (colors.mossInk ?? colors.sageInk ?? colors.text)
-                  : (colors.line ?? colors.border),
-                borderBottomColor: highlighted
-                  ? (colors.mossInk ?? colors.sageInk ?? colors.text)
-                  : (colors.lip ?? colors.border),
-              },
-            ]}
-          >
-            <GamePicture name={emoji} size={Math.round(size * 0.75)} />
-          </View>
-        </Animated.View>
+        {({ pressed }) => {
+          // Press = sink: the face drops 2px into its 3px lip inside the same outer box.
+          const sunk = pressed && !disabled && !highlighted;
+          return (
+            <Animated.View
+              pointerEvents='none'
+              style={[
+                { width: size, height: size },
+                { transform: [{ translateX: position.x }, { translateY: position.y }] },
+              ]}
+            >
+              <View
+                style={[
+                  styles.picture,
+                  {
+                    width: size,
+                    height: sunk ? size - Lip.pressSink : size,
+                    marginTop: sunk ? Lip.pressSink : 0,
+                    borderRadius: Math.min(Radius.card, Math.round(size * 0.26)),
+                  },
+                  highlighted
+                    ? {
+                        backgroundColor:
+                          colors.moss ?? colors.sage ?? colors.success ?? colors.primary,
+                        borderWidth: 2,
+                        borderColor: colors.mossInk ?? colors.sageInk ?? colors.text,
+                      }
+                    : {
+                        backgroundColor: colors.surface ?? colors.surfaceElevated,
+                        borderWidth: 1,
+                        borderColor: colors.line ?? colors.border,
+                        borderBottomWidth: sunk ? Lip.pressedWidth : Lip.width,
+                        borderBottomColor: colors.lip ?? colors.border,
+                      },
+                ]}
+              >
+                <GamePicture name={emoji} size={Math.round(size * 0.66)} />
+              </View>
+            </Animated.View>
+          );
+        }}
       </Pressable>
     </View>
   );
@@ -143,15 +159,11 @@ const webDragStyle = { touchAction: 'none' } as ViewStyle;
 
 const styles = StyleSheet.create({
   button: { minHeight: HitTarget.min, justifyContent: 'center' },
-  // Paper choice card: 2px ring plus a 3px tonal lip, no shadow. Same border space in every
-  // state so a highlight never moves content.
+  // Tactile paper choice card: hairline edge plus a solid 3px tonal lip, no shadow.
+  // Revealed answers settle into calm moss; wrong tries gently dim.
   picture: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: Radius.control,
-    borderWidth: 2,
-    borderBottomWidth: Lip.width,
   },
   dimmed: { opacity: 0.45 },
-  pressed: { opacity: 0.85 },
 });

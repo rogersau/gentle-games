@@ -42,61 +42,73 @@ const mixRgb = (
 ): string =>
   `#${toHex(rgb[0] + (target[0] - rgb[0]) * amount)}${toHex(rgb[1] + (target[1] - rgb[1]) * amount)}${toHex(rgb[2] + (target[2] - rgb[2]) * amount)}`;
 
+// Warm matte botanical shimmer tones (oat sheet, honey, sea, rose, moss). Never pure white.
+const OAT_SHEEN: [number, number, number] = [248, 245, 239]; // #F8F5EF
+const HONEY_SHEEN: [number, number, number] = [226, 200, 142];
+const SHIMMER = {
+  oat: '#F8F5EF',
+  honey: '#EFE2C3',
+  sea: '#D5E2E0',
+  rose: '#ECD9D8',
+  moss: '#DCE3D3',
+} as const;
+
 /**
- * Derive 6 hue-harmonized metallic/iridescent glitter finishes for a base colour.
- * Keeps pale yellows golden instead of muddy, and makes dark tones shine with silver/pearl.
+ * Derive 6 hue-harmonized, softly shimmering glitter finishes for a base colour.
+ * Pebble & Paper glitter reads like mica flakes in gouache: warm, matte and gentle,
+ * with no pure-white glare. Pale yellows stay golden and dark tones get a pearly lift.
  */
 export function getGlitterFinishes(baseColor: string): readonly GlitterFinish[] {
   const rgb = parseHexColor(baseColor);
   if (!rgb) {
     return [
-      { fill: '#5B4B6B', opacity: 0.35 },
-      { fill: '#FFE599', opacity: 0.45 },
-      { fill: '#FFFFFF', opacity: 0.58 },
-      { fill: '#FFF4CC', opacity: 0.78 },
-      { fill: '#F0F7FF', opacity: 0.88 },
-      { fill: '#FFFFFF', opacity: 0.98 },
+      { fill: '#5B5670', opacity: 0.3 },
+      { fill: SHIMMER.honey, opacity: 0.42 },
+      { fill: SHIMMER.rose, opacity: 0.5 },
+      { fill: SHIMMER.sea, opacity: 0.58 },
+      { fill: SHIMMER.moss, opacity: 0.62 },
+      { fill: SHIMMER.oat, opacity: 0.72 },
     ];
   }
 
   const luminance = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
-  // Deepen along the same hue so shadow facets look like angled metallic foil, not mud.
-  const deepShade = mixRgb(rgb, [rgb[0] * 0.38, rgb[1] * 0.34, rgb[2] * 0.42], 0.78);
-  const warmMetallic = mixRgb(rgb, [255, 226, 138], luminance > 0.78 ? 0.52 : 0.34);
-  const pastelFoil = mixRgb(rgb, [255, 255, 255], luminance < 0.35 ? 0.55 : 0.68);
+  // Deepen along the same hue so shadow facets read as soft pigment depth, not mud.
+  const deepShade = mixRgb(rgb, [rgb[0] * 0.42, rgb[1] * 0.38, rgb[2] * 0.44], 0.7);
+  const warmSheen = mixRgb(rgb, HONEY_SHEEN, luminance > 0.78 ? 0.46 : 0.3);
+  const paperTint = mixRgb(rgb, OAT_SHEEN, luminance < 0.35 ? 0.5 : 0.6);
 
   if (luminance > 0.8) {
-    // Pale colours (e.g. Butter Yellow, Yellow) get richer warm-gold facets for clear contrast
-    const richGold = mixRgb(rgb, [196, 146, 36], 0.52);
+    // Pale colours (e.g. Butter Yellow, Yellow) get warm honey-gold facets for clear contrast
+    const richGold = mixRgb(rgb, [176, 138, 62], 0.48);
     return [
-      { fill: richGold, opacity: 0.5 },
-      { fill: warmMetallic, opacity: 0.55 },
-      { fill: pastelFoil, opacity: 0.68 },
-      { fill: '#FFF7D6', opacity: 0.85 },
-      { fill: '#F4FAFF', opacity: 0.9 },
-      { fill: '#FFFFFF', opacity: 1 },
+      { fill: richGold, opacity: 0.46 },
+      { fill: warmSheen, opacity: 0.5 },
+      { fill: paperTint, opacity: 0.58 },
+      { fill: SHIMMER.honey, opacity: 0.66 },
+      { fill: SHIMMER.sea, opacity: 0.6 },
+      { fill: SHIMMER.oat, opacity: 0.74 },
     ];
   }
 
   if (luminance < 0.35) {
-    // Dark colours (e.g. Charcoal, Royal Blue, Dark Red) shine like galaxy/metallic foil
+    // Dark colours (e.g. Charcoal, Royal Blue, Dark Red) get a quiet pearly lift
     return [
-      { fill: deepShade, opacity: 0.34 },
-      { fill: warmMetallic, opacity: 0.48 },
-      { fill: pastelFoil, opacity: 0.66 },
-      { fill: '#FFF3CC', opacity: 0.82 },
-      { fill: '#EEF6FF', opacity: 0.9 },
-      { fill: '#FFFFFF', opacity: 1 },
+      { fill: deepShade, opacity: 0.32 },
+      { fill: warmSheen, opacity: 0.42 },
+      { fill: paperTint, opacity: 0.52 },
+      { fill: SHIMMER.rose, opacity: 0.58 },
+      { fill: SHIMMER.sea, opacity: 0.62 },
+      { fill: SHIMMER.oat, opacity: 0.7 },
     ];
   }
 
   return [
-    { fill: deepShade, opacity: 0.44 },
-    { fill: warmMetallic, opacity: 0.48 },
-    { fill: pastelFoil, opacity: 0.66 },
-    { fill: '#FFF4CC', opacity: 0.8 },
-    { fill: '#F2F8FF', opacity: 0.88 },
-    { fill: '#FFFFFF', opacity: 0.98 },
+    { fill: deepShade, opacity: 0.38 },
+    { fill: warmSheen, opacity: 0.44 },
+    { fill: paperTint, opacity: 0.54 },
+    { fill: SHIMMER.honey, opacity: 0.6 },
+    { fill: SHIMMER.moss, opacity: 0.6 },
+    { fill: SHIMMER.oat, opacity: 0.72 },
   ];
 }
 
@@ -126,7 +138,7 @@ const hexFlakePath = (cx: number, cy: number, rx: number, ry: number, angle: num
   return `${d}Z`;
 };
 
-/** Sharp 4-point specular glint catching the light. */
+/** Soft 4-point glint, like a mica fleck catching daylight. */
 const glintPath = (cx: number, cy: number, radius: number): string => {
   const inner = radius * 0.24;
   return (
@@ -156,7 +168,7 @@ export function glitterTile(size: number): string[] {
   const grid = 14;
   const cell = size / grid;
 
-  // Primary layer: 196 jittered hexagonal foil flakes across 5 tonal/metallic finishes
+  // Primary layer: 196 jittered hexagonal flakes across 5 tonal finishes
   for (let i = 0; i < grid * grid; i += 1) {
     const gx = i % grid;
     const gy = Math.floor(i / grid);
@@ -167,7 +179,7 @@ export function glitterTile(size: number): string[] {
     const angle = random() * Math.PI;
     const bound = Math.max(rx, ry);
 
-    // Weighted mix across deep shadow, metallic warm, pastel tint, champagne, and silver-ice
+    // Weighted mix across deep shade, warm sheen, paper tint, honey and botanical pastels
     const roll = random();
     const finish = roll < 0.26 ? 0 : roll < 0.44 ? 1 : roll < 0.68 ? 2 : roll < 0.84 ? 3 : 4;
 
@@ -179,7 +191,7 @@ export function glitterTile(size: number): string[] {
       }
     }
 
-    // Specular glints on ~11% of cells for crisp catching-the-light sparkle
+    // Soft glints on ~11% of cells for a gentle catching-the-light shimmer
     if (random() < 0.11) {
       const glintRadius = (0.34 + random() * 0.26) * cell;
       const gDxs = wrapOffsets(x, glintRadius, size);

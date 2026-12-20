@@ -1,9 +1,14 @@
-# Gentle Games picture library
+# Gentle Games picture library — Soft Matte Gouache
 
-The 121 transparent PNGs in this directory were generated for Gentle Games with the built-in OpenAI image generation tool. The first set established the visual style. It served as the reference for four additional sheets covering animals, town objects, nature and musical instruments. The individual pictures were isolated from those sheets, centred and scaled onto 160 × 160 transparent canvases.
+The 121 transparent PNGs in this directory were generated with Nano Banana in the **Soft Matte Gouache & Storybook Paper** art direction defined in [`DESIGN.md`](../../../DESIGN.md) to match the Pebble & Paper visual system and the game icons in [`src/assets/game-icons/`](../game-icons/).
 
-The generation brief called for one familiar subject per cell, softly textured gouache and coloured pencil, quiet colours, a prominent outline, and a silhouette readable at 32 pixels. The subjects are identified by the filenames. The brief excluded lettering, badges, scenery and background shadows.
+## Art direction & pipeline
 
-Games render these pictures through `GamePicture`. Pass a catalogue name such as `turtle` or `guitar`. A standalone picture can take a translated label. When the surrounding button describes the picture, the image is decorative. Previously stored game symbols resolve to the same packaged artwork.
+- **Medium:** Scandinavian children's picture-book dry-brush matte gouache with soft tonal shading and organic rounded silhouettes.
+- **Palette:** Muted botanical Pebble & Paper pigments (cream-oat, sage moss, sea mist, dusk slate, terracotta clay, honey ochre, dusty rose, warm taupe, and soft cocoa) — no black outlines, no neon, no 3D gloss, no drop shadows, and no pure `#FFFFFF`/`#000000`.
+- **Faces:** Inanimate objects have no faces; animals use tiny calm cocoa dot eyes without blush or sparkles.
+- **Production:** Generated across 14 thematic sprite sheets (13 × 3×3 + 1 × 2×2) on a uniform `#D8A8E0` soft orchid chroma-key background, then isolated with edge-decontaminated alpha matting and centred onto 160 × 160 transparent RGBA PNG canvases.
+
+Games render these pictures through `GamePicture` across **Memory Snap**, **Pattern Train**, **Category Match**, **Number Picnic**, and supporting controls. Pass a catalogue name such as `turtle` or `guitar`. Previously stored legacy symbols resolve to the same packaged artwork.
 
 [View the full picture sheet](../../../docs/assets/game-pictures.png).

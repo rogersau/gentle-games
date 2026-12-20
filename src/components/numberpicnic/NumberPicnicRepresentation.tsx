@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import type { NumberPicnicRepresentation as Representation } from '../../types';
+import type { NumberPicnicRepresentation as Representation, ThemeColors } from '../../types';
 import { Space, TypeStyle } from '../../ui/tokens';
 import { useThemeColors } from '../../utils/theme';
 
@@ -23,6 +23,7 @@ export const NumberPicnicRepresentation: React.FC<NumberPicnicRepresentationProp
   testID,
 }) => {
   const { colors } = useThemeColors();
+  const themed = useMemo(() => createThemedStyles(colors), [colors]);
   const { t } = useTranslation();
   const filled = new Set(representation.filledSlots);
   const frameAccessibilityLabel = t('games.numberPicnic.representation.frameAccessibilityLabel', {
@@ -46,7 +47,7 @@ export const NumberPicnicRepresentation: React.FC<NumberPicnicRepresentationProp
       testID={testID}
     >
       {showNumeral && (
-        <Text style={[styles.numeral, { color: colors.text }]}>{representation.numeral}</Text>
+        <Text style={[styles.numeral, themed.numeral]}>{representation.numeral}</Text>
       )}
       <View
         style={[styles.frame, representation.frameCapacity === 10 && styles.tenFrame]}
@@ -55,16 +56,10 @@ export const NumberPicnicRepresentation: React.FC<NumberPicnicRepresentationProp
         {Array.from({ length: representation.frameCapacity }, (_, index) => (
           <View
             key={index}
-            style={[styles.cell, { borderColor: colors.textLight }]}
+            style={[styles.cell, themed.cell]}
             testID={testID ? `${testID}-cell-${index}` : undefined}
           >
-            <View
-              style={[
-                styles.dot,
-                { backgroundColor: colors.textLight },
-                !filled.has(index) && styles.emptyDot,
-              ]}
-            />
+            <View style={[styles.dot, themed.dot, !filled.has(index) && styles.emptyDot]} />
           </View>
         ))}
       </View>
@@ -72,10 +67,21 @@ export const NumberPicnicRepresentation: React.FC<NumberPicnicRepresentationProp
   );
 };
 
+// Ten-frame cells are small sunken wells; filled spots are soft honey-ink pebbles.
+const createThemedStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    numeral: { color: colors.text },
+    cell: {
+      backgroundColor: colors.sunken ?? colors.surfaceGame,
+      borderColor: colors.outline ?? colors.textLight,
+    },
+    dot: { backgroundColor: colors.honeyInk ?? colors.textLight },
+  });
+
 const styles = StyleSheet.create({
   container: { alignItems: 'center', gap: Space.xs },
   horizontal: { flexDirection: 'row', gap: Space.md },
-  numeral: { ...TypeStyle.h2, fontWeight: 'bold' },
+  numeral: { ...TypeStyle.h2 },
   frame: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', maxWidth: 110 },
   tenFrame: { width: 110 },
   cell: {

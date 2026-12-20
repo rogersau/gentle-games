@@ -9,7 +9,7 @@ import React, {
   useState,
 } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, Polygon, Rect } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, G, Path, Polygon, Rect } from 'react-native-svg';
 import { useThemeColors } from '../utils/theme';
 import { useTranslation } from 'react-i18next';
 import {
@@ -196,6 +196,11 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
   ) => {
     const { colors } = useThemeColors();
     const { t } = useTranslation();
+    // Pebble & Paper globe: a matte dusk-tinted well with a hairline rim resting on a tonal lip.
+    const liquid = colors.dusk ?? colors.sunken ?? colors.surfaceGame;
+    const rim = colors.line ?? colors.border ?? colors.cardBack;
+    const lip = colors.lip ?? colors.border ?? colors.cardBack;
+    const rippleInk = colors.seaInk ?? colors.skyInk ?? colors.outline ?? colors.textLight;
     const resolvedConfig = useMemo(() => resolveGlitterSettings(config), [config]);
     const particleCount = initialCount ?? GLITTER_PARTICLE_COUNTS[resolvedConfig.particleDensity];
     const canAnimate = motionEnabled && !reducedMotion;
@@ -365,14 +370,16 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
               <Circle cx={centerX} cy={centerY} r={radius} />
             </ClipPath>
           </Defs>
+          {/* Solid tonal lip under the globe instead of a shadow */}
           <Circle
             cx={centerX}
-            cy={centerY}
+            cy={centerY + 3}
             r={radius}
-            fill={colors.surfaceGame}
-            stroke={colors.primary}
+            fill={lip}
+            stroke={lip}
             strokeWidth={3}
           />
+          <Circle cx={centerX} cy={centerY} r={radius} fill={liquid} stroke={rim} strokeWidth={3} />
 
           <G clipPath={`url(#${clipId})`}>
             {particles.map((particle) => {
@@ -431,6 +438,12 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
                 />
               );
             })}
+            {/* A thin matte wash of the liquid keeps bright glitter soft and calm */}
+            <Path
+              d={`M ${centerX - radius} ${centerY} a ${radius} ${radius} 0 1 0 ${radius * 2} 0 a ${radius} ${radius} 0 1 0 ${-radius * 2} 0 Z`}
+              fill={liquid}
+              opacity={0.18}
+            />
             {ripples.map((wake) => (
               <Circle
                 key={wake.id}
@@ -438,9 +451,9 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
                 cy={wake.y}
                 r={wake.radius}
                 fill='none'
-                stroke={colors.skyInk ?? colors.primary}
+                stroke={rippleInk}
                 strokeWidth={1.5}
-                opacity={wake.opacity}
+                opacity={wake.opacity * 0.85}
               />
             ))}
           </G>

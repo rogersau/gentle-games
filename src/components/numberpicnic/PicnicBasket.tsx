@@ -2,7 +2,7 @@ import { GamePicture } from '../../ui/components/GamePicture';
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
-import { Space, TypeStyle, Radius, HitTarget, ON_ACCENT_TEXT } from '../../ui/tokens';
+import { Space, TypeStyle, Radius, HitTarget, Lip } from '../../ui/tokens';
 import { ThemeColors } from '../../types';
 import { useTranslation } from 'react-i18next';
 
@@ -65,6 +65,8 @@ export const PicnicBasket: React.FC<PicnicBasketProps> = ({
         ]}
       >
         <View style={styles.rim} />
+        <View style={[styles.weave, styles.weaveUpper]} />
+        <View style={[styles.weave, styles.weaveLower]} />
         <View style={[styles.itemsArea, compact && styles.itemsAreaCompact]}>
           {displayedItems.length > 0 ? (
             <View style={styles.itemsGrid}>
@@ -112,7 +114,10 @@ export const PicnicBasket: React.FC<PicnicBasketProps> = ({
           )}
         </View>
         <View style={[styles.countBadge, isSuccess && styles.countBadgeCorrect]}>
-          <Text style={styles.countText} accessibilityLabel={accessibilityLabel}>
+          <Text
+            style={[styles.countText, isSuccess && styles.countTextCorrect]}
+            accessibilityLabel={accessibilityLabel}
+          >
             {items.length}/{targetCount}
           </Text>
         </View>
@@ -121,8 +126,18 @@ export const PicnicBasket: React.FC<PicnicBasketProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+// Pebble & Paper basket: a warm honey paper basket with a woven clay edge and a solid tonal
+// lip. Success turns it calm moss; a full basket only shifts to a quiet neutral outline.
+const createStyles = (colors: ThemeColors) => {
+  const line = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+  const basketFill = colors.honey ?? colors.butter ?? colors.surface;
+  const basketInk = colors.honeyInk ?? colors.textLight;
+  const weaveEdge = colors.clayInk ?? colors.peachInk ?? colors.border;
+  const moss = colors.moss ?? colors.sage ?? colors.success;
+  const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
+
+  return StyleSheet.create({
     container: {
       alignItems: 'center',
       width: '100%',
@@ -131,36 +146,40 @@ const createStyles = (colors: ThemeColors) =>
       width: 100,
       height: 30,
       borderWidth: 4,
-      borderColor: colors.border,
+      borderColor: weaveEdge,
       borderBottomWidth: 0,
       borderRadius: 50,
       marginBottom: -15,
       zIndex: 1,
+      opacity: 0.55,
     },
     handleCompact: { height: 20, marginBottom: -10 },
+    // Border widths never change between states, so the drop zone never shifts.
     basket: {
       width: '100%',
       maxWidth: 280,
       minHeight: 180,
-      backgroundColor: colors.surface,
-      borderRadius: Radius.lg,
+      backgroundColor: basketFill,
+      borderRadius: Radius.card,
       borderWidth: 4,
-      borderColor: colors.border,
+      borderColor: lip,
+      borderBottomWidth: 4 + Lip.width,
       paddingHorizontal: Space.md,
       paddingTop: Space.lg,
       paddingBottom: Space.md,
       position: 'relative',
+      overflow: 'visible',
     },
     basketCompact: { minHeight: 106, paddingTop: Space.sm, paddingBottom: Space.md },
     basketTarget: {
-      borderColor: colors.primary,
+      borderColor: colors.seaInk ?? colors.focus ?? colors.primary,
     },
     basketCorrect: {
-      borderColor: colors.success,
-      backgroundColor: `${colors.success}20`,
+      borderColor: mossInk,
+      backgroundColor: moss,
     },
     basketFull: {
-      borderColor: colors.danger,
+      borderColor: colors.outline ?? colors.textLight,
     },
     rim: {
       position: 'absolute',
@@ -168,10 +187,20 @@ const createStyles = (colors: ThemeColors) =>
       left: 0,
       right: 0,
       height: 8,
-      backgroundColor: colors.border,
-      borderTopLeftRadius: Radius.lg - 4,
-      borderTopRightRadius: Radius.lg - 4,
+      backgroundColor: colors.clay ?? colors.peach ?? line,
+      borderTopLeftRadius: Radius.card - 4,
+      borderTopRightRadius: Radius.card - 4,
     },
+    weave: {
+      position: 'absolute',
+      left: Space.md,
+      right: Space.md,
+      height: 1.5,
+      backgroundColor: lip,
+      opacity: 0.7,
+    },
+    weaveUpper: { top: '42%' },
+    weaveLower: { top: '70%' },
     itemsArea: {
       minHeight: 100,
       justifyContent: 'center',
@@ -192,33 +221,39 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
     },
     moreIndicator: {
-      ...TypeStyle.bodySm,
-      color: colors.textLight,
+      ...TypeStyle.helper,
+      color: basketInk,
       marginTop: Space.xs,
     },
     emptyText: {
       ...TypeStyle.body,
-      color: colors.textLight,
+      color: basketInk,
       textAlign: 'center',
-      fontStyle: 'italic',
     },
     countBadge: {
       position: 'absolute',
-      bottom: -12,
+      bottom: -14,
       alignSelf: 'center',
-      backgroundColor: colors.primary,
+      minWidth: 64,
+      alignItems: 'center',
+      backgroundColor: colors.surface,
       paddingHorizontal: Space.md,
       paddingVertical: Space.xs,
-      borderRadius: 20,
-      borderWidth: 3,
-      borderColor: colors.surface,
+      borderRadius: Radius.full,
+      borderWidth: 1.5,
+      borderColor: line,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: lip,
     },
     countBadgeCorrect: {
-      backgroundColor: colors.success,
+      backgroundColor: moss,
+      borderColor: mossInk,
+      borderBottomColor: mossInk,
     },
     countText: {
       ...TypeStyle.label,
-      color: ON_ACCENT_TEXT,
-      fontWeight: 'bold',
+      color: colors.text,
     },
+    countTextCorrect: { color: mossInk },
   });
+};

@@ -10,7 +10,7 @@ import { playBubblePopSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { AppButton } from '../ui/components';
 import { GameShell } from '../ui/components/GameShell';
-import { Space, TypeStyle } from '../ui/tokens';
+import { Radius, Space, TypeStyle } from '../ui/tokens';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { getGameSettings } from '../games/settings';
@@ -130,10 +130,19 @@ export const BubbleScreen: React.FC = () => {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    // Quiet status pill: a flat paper chip with a hairline edge (no lip; it is not a button).
     counter: {
       ...TypeStyle.label,
       color: colors.text,
-      marginBottom: Space.md,
+      alignSelf: 'center',
+      backgroundColor: colors.surface ?? colors.cardFront,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border ?? colors.cardBack,
+      borderRadius: Radius.full,
+      paddingHorizontal: Space.md,
+      paddingVertical: Space.xxs,
+      marginBottom: Space.sm,
+      overflow: 'hidden',
     },
     boardWrap: {
       alignItems: 'center',

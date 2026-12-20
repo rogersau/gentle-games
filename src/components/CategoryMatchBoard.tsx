@@ -76,7 +76,8 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const { t } = useTranslation();
   const { colors, resolvedMode, isDark: themeIsDark } = useThemeColors();
   const isDark = themeIsDark ?? resolvedMode === 'dark';
-  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const inShell = Boolean(renderShell);
+  const styles = useMemo(() => createStyles(colors, isDark, inShell), [colors, isDark, inShell]);
   const [controller] = useState(() => createGuidedRoundController({ hintAfter: 1, modelAfter: 2 }));
   const [guidedRound, setGuidedRound] = useState(controller.getState);
   const [round, setRound] = useState(() =>
@@ -356,16 +357,19 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
             onPress={() => setIsTokenSelected((selected) => !selected)}
             style={styles.tokenPressable}
           >
-            <Animated.View
-              pointerEvents='none'
-              style={[
-                styles.draggableToken,
-                isTokenSelected && styles.selectedToken,
-                { transform: dragPosition.getTranslateTransform() },
-              ]}
-            >
-              <GamePicture name={round.item.name} size={Math.floor(tokenSize * 0.6)} />
-            </Animated.View>
+            {({ pressed }) => (
+              <Animated.View
+                pointerEvents='none'
+                style={[
+                  styles.draggableToken,
+                  isTokenSelected && styles.selectedToken,
+                  pressed && !roundFinished && styles.tokenPressed,
+                  { transform: dragPosition.getTranslateTransform() },
+                ]}
+              >
+                <GamePicture name={round.item.name} size={Math.floor(tokenSize * 0.62)} />
+              </Animated.View>
+            )}
           </Pressable>
         </View>
 
@@ -401,9 +405,14 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                 accessibilityState={{ disabled: roundFinished }}
                 disabled={roundFinished}
                 testID={`category-zone-${id}`}
-                style={[
+                style={({ pressed }) => [
                   styles.zoneCard,
                   { minHeight: zoneMinHeight },
+                  pressed &&
+                    !roundFinished && [
+                      styles.zoneCardPressed,
+                      { minHeight: zoneMinHeight - Lip.pressSink },
+                    ],
                   isTriedWrong && styles.zoneCardTried,
                   isHinted && styles.zoneCardHinted,
                   isModelled && styles.zoneCardModelled,
@@ -486,7 +495,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
 
 // Pebble & Paper: a sunken well holding paper group cards with a tonal lip. Hints and models
 // use the calm sea pair, a match uses moss, and a wrong try simply dims. Never red.
-const createStyles = (colors: ThemeColors, isDark: boolean) => {
+const createStyles = (colors: ThemeColors, isDark: boolean, inShell: boolean) => {
   const cardText = colors.text;
   const paper = colors.surface ?? colors.cardFront;
   const lineBorder = colors.line ?? colors.border;
@@ -497,13 +506,16 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => {
   const matchInk = colors.mossInk ?? colors.sageInk ?? cardText;
 
   return StyleSheet.create({
-    container: {
-      borderRadius: Radius.well,
-      backgroundColor: colors.sunken ?? colors.surfaceGame,
-      borderWidth: isDark ? 1 : 0,
-      borderColor: lineBorder,
-      padding: Space.md,
-    },
+    // Inside GameShell the stage is already the sunken well, so the board adds no second box.
+    container: inShell
+      ? { paddingVertical: Space.xs }
+      : {
+          borderRadius: Radius.well,
+          backgroundColor: colors.sunken ?? colors.surfaceGame,
+          borderWidth: isDark ? 1 : 0,
+          borderColor: lineBorder,
+          padding: Space.md,
+        },
     instruction: {
       ...TypeStyle.body,
       color: colors.text,
@@ -523,30 +535,39 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => {
       gap: Space.xs,
       marginTop: Space.sm,
     },
-    dragSurface: { alignSelf: 'center', zIndex: 1, elevation: 1 },
+    // Flat paper: no drop shadow or Android elevation on the card being sorted.
+    dragSurface: { alignSelf: 'center', zIndex: 1 },
     tokenPressable: { flex: 1 },
+    // The picture to sort: a raised paper sheet with a solid tonal lip.
     draggableToken: {
       flex: 1,
       borderRadius: Radius.card,
       backgroundColor: paper,
-      borderWidth: 2.5,
-      borderColor: colors.outline ?? colors.primary,
-      borderBottomWidth: Lip.width + 1,
+      borderWidth: 2,
+      borderColor: lineBorder,
+      borderBottomWidth: Lip.width,
       borderBottomColor: lip,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    selectedToken: { borderColor: cardText, borderBottomColor: cardText },
+    // Selected: a calm 2px text-light ring; the lip stays put so nothing moves.
+    selectedToken: { borderColor: colors.textLight ?? cardText },
+    // Press = sink 2px into the lip without moving neighbours.
+    tokenPressed: {
+      marginTop: Lip.pressSink,
+      borderBottomWidth: Lip.pressedWidth,
+    },
     zoneRow: {
       flexDirection: 'row',
-      gap: Space.sm,
-      marginTop: Space.base,
+      gap: Space.md,
+      marginTop: Space.lg,
     },
+    // Group trays: paper sheets with a hairline edge and a solid 3px tonal lip.
     zoneCard: {
       flex: 1,
       minWidth: 0,
       borderRadius: Radius.card,
-      borderWidth: 2.5,
+      borderWidth: 2,
       borderColor: lineBorder,
       borderBottomWidth: Lip.width,
       borderBottomColor: lip,
@@ -554,8 +575,12 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => {
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: Space.xs,
-      paddingVertical: Space.sm,
-      gap: Space.xxs,
+      paddingVertical: Space.md,
+      gap: Space.xs,
+    },
+    zoneCardPressed: {
+      marginTop: Lip.pressSink,
+      borderBottomWidth: Lip.pressedWidth,
     },
     zoneCardActive: { borderColor: cardText, borderBottomColor: cardText },
     zoneCardTried: { opacity: 0.48, borderColor: lineBorder },

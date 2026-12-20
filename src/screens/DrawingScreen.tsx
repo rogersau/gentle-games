@@ -240,7 +240,7 @@ export const DrawingScreen: React.FC = () => {
             ref={canvasRef}
             width={canvasDimensions.width}
             height={canvasDimensions.height}
-            canvasBackgroundColor={colors.surfaceGame}
+            canvasBackgroundColor={colors.surface ?? colors.surfaceGame}
             bottomInset={insets.bottom}
             initialHistory={savedHistory}
             onHistoryChange={handleHistoryChange}
@@ -270,7 +270,7 @@ const createStyles = (colors: ThemeColors) =>
       width: '100%',
     },
     saveNotice: {
-      ...TypeStyle.body,
+      ...TypeStyle.helper,
       color: colors.textLight,
       textAlign: 'center',
       marginBottom: Space.sm,

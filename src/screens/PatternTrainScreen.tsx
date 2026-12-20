@@ -17,9 +17,9 @@ import { useSettings } from '../context/SettingsContext';
 import { playMatchSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { AppButton, SegmentedControl, GuidedPracticePrompt } from '../ui/components';
-import { HitTarget, Space, TypeStyle } from '../ui/tokens';
+import { HitTarget, Radius, Space, TypeStyle } from '../ui/tokens';
 import { getGameSettings, patternLevelToDifficulty, PatternTrainLevel } from '../games/settings';
-import { TrainEngine, Carriage } from '../components/train';
+import { TrainEngine, Carriage, TrainTrack } from '../components/train';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { usePatternTrainGame } from './usePatternTrainGame';
 import { PatternTrainChoice } from './PatternTrainChoice';
@@ -38,6 +38,7 @@ const pictureKeys: Record<string, string> = {
 };
 
 const COMPLETION_PAUSE_MS = 1200;
+const TRACK_INSET = Space.sm;
 const DEPARTURE_DURATION_MS = 750;
 
 export const PatternTrainScreen: React.FC = () => {
@@ -202,7 +203,7 @@ export const PatternTrainScreen: React.FC = () => {
       </Text>
     </View>
   );
-  const usableWidth = Math.max(1, trainWidth - Space.sm);
+  const usableWidth = Math.max(1, trainWidth - Space.sm - TRACK_INSET * 2);
   const engineWidth = Math.min(36, usableWidth / 5);
   const split = (usableWidth - engineWidth) / pattern.carriages.length < 52;
   const rows = split
@@ -213,7 +214,7 @@ export const PatternTrainScreen: React.FC = () => {
     : [pattern.carriages];
   const carriageSize = Math.min(76, (usableWidth - engineWidth) / rows[0].length);
   const choiceWidth =
-    (trainWidth - Space.sm * (pattern.choices.length - 1)) / pattern.choices.length;
+    (trainWidth - Space.md * (pattern.choices.length - 1)) / pattern.choices.length;
   const choiceSize = Math.max(HitTarget.min, Math.min(104, Math.floor(choiceWidth)));
   const trainOffset = departure.interpolate({
     inputRange: [0, 1],
@@ -287,35 +288,41 @@ export const PatternTrainScreen: React.FC = () => {
         accessibilityRole='image'
         testID='pattern-train-zone'
       >
-        <Animated.View
-          style={[styles.trainRows, { transform: [{ translateX: isComplete ? trainOffset : 0 }] }]}
-        >
+        <View style={styles.trainRows}>
           {rows.map((row, rowIndex) => (
-            <View
-              key={rowIndex}
-              style={[
-                styles.trainContainer,
-                { width: engineWidth + rows[0].length * carriageSize },
-              ]}
-            >
-              {rowIndex === 0 ? (
-                <TrainEngine size={engineWidth} />
-              ) : (
-                <View style={{ width: engineWidth }} />
-              )}
-              {row.map((carriage, index) => (
-                <Carriage
-                  key={index}
-                  size={carriageSize}
-                  isMissing={carriage.isMissing && !attachedCarriage}
-                  content={
-                    carriage.isMissing && !attachedCarriage && !showingAnswer ? '?' : carriage.emoji
-                  }
-                />
-              ))}
+            <View key={rowIndex} style={styles.trainRow}>
+              <Animated.View
+                style={[
+                  styles.trainContainer,
+                  {
+                    width: engineWidth + rows[0].length * carriageSize,
+                    transform: [{ translateX: isComplete ? trainOffset : 0 }],
+                  },
+                ]}
+              >
+                {rowIndex === 0 ? (
+                  <TrainEngine size={engineWidth} />
+                ) : (
+                  <View style={{ width: engineWidth }} />
+                )}
+                {row.map((carriage, index) => (
+                  <Carriage
+                    key={index}
+                    size={carriageSize}
+                    isMissing={carriage.isMissing && !attachedCarriage}
+                    isHighlighted={carriage.isMissing && Boolean(attachedCarriage)}
+                    content={
+                      carriage.isMissing && !attachedCarriage && !showingAnswer
+                        ? '?'
+                        : carriage.emoji
+                    }
+                  />
+                ))}
+              </Animated.View>
+              <TrainTrack width={Math.max(1, trainWidth - Space.sm - TRACK_INSET * 2)} />
             </View>
           ))}
-        </Animated.View>
+        </View>
       </View>
       {!isComplete && (
         <Text style={styles.platformLabel}>{t('games.patternTrain.platform.label')}</Text>
@@ -393,7 +400,8 @@ export const PatternTrainScreen: React.FC = () => {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    meta: { ...TypeStyle.label, color: colors.text, marginVertical: Space.sm },
+    meta: { ...TypeStyle.helper, color: colors.textLight ?? colors.text, marginVertical: Space.sm },
+    // A warm clay track strip inside the well: the train rides a crisp matte rail.
     trainZone: {
       width: '100%',
       minHeight: 64,
@@ -401,9 +409,14 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       overflow: 'hidden',
       paddingHorizontal: Space.xs,
+      paddingTop: Space.lg,
+      paddingBottom: Space.base,
+      borderRadius: Radius.card,
+      backgroundColor: colors.clay ?? colors.peach ?? 'transparent',
     },
-    trainRows: { gap: Space.xs },
-    trainContainer: { flexDirection: 'row', alignItems: 'center' },
+    trainRows: { gap: Space.md, alignItems: 'center' },
+    trainRow: { alignItems: 'center', gap: Space.xxs },
+    trainContainer: { flexDirection: 'row', alignItems: 'flex-end' },
     pictureStrip: {
       flexDirection: 'row',
       justifyContent: 'center',
@@ -416,12 +429,17 @@ const createStyles = (colors: ThemeColors) =>
       textAlign: 'center',
       marginTop: Space.xs,
     },
-    platformLabel: { ...TypeStyle.label, color: colors.text, marginVertical: Space.sm },
+    platformLabel: {
+      ...TypeStyle.label,
+      color: colors.textLight ?? colors.text,
+      marginTop: Space.base,
+      marginBottom: Space.sm,
+    },
     platform: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       justifyContent: 'center',
-      gap: Space.sm,
+      gap: Space.md,
       width: '100%',
     },
     feedback: {

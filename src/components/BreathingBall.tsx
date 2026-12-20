@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import {
   getBreathingPhase,
   getBreathingPhaseProgress,
@@ -31,7 +31,8 @@ export interface BallColorScheme {
   name: string;
 }
 
-// Pebble & Paper botanical pigments: a pale matte fill with a mid-tone ring of the same tint.
+// Pebble & Paper botanical pigments: a pale matte fill with a mid-tone of the same tint.
+// The pale tone tints the halo and inner petals; the mid-tone paints the outer petals.
 // Names are kept stable for saved preferences and tests (Ocean = sea, Mint = moss,
 // Sunset = honey, Lavender = dusk slate).
 export const defaultColorSchemes: BallColorScheme[] = [
@@ -93,11 +94,14 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
       };
     }, [elapsedMs]);
 
-    const ballSize = useMemo(() => {
-      if (reducedMotion) return baseSize + (expandSize - baseSize) / 2;
-      const sizeMultiplier = phase === 'inhale' ? phaseProgress : 1 - phaseProgress;
-      return baseSize + sizeMultiplier * (expandSize - baseSize);
-    }, [phase, phaseProgress, baseSize, expandSize, reducedMotion]);
+    // How open the flower is: 0 = a soft folded bud, 1 = fully bloomed. Opens through the
+    // in-breath and folds through the out-breath on a calm ease-in-out (no overshoot).
+    // Still mode holds a steady half-open flower.
+    const openness = useMemo(() => {
+      if (reducedMotion) return 0.5;
+      const linear = phase === 'inhale' ? phaseProgress : 1 - phaseProgress;
+      return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, linear)));
+    }, [phase, phaseProgress, reducedMotion]);
 
     // Handle phase changes
     useEffect(() => {
@@ -172,39 +176,17 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
     }, [isRunning, reducedMotion, showVisual]);
 
     const center = size / 2;
-    const ballRadius = ballSize / 2;
-    // Rings expand to the edge of the container (size/2 minus padding for stroke)
-    const maxRingRadius = size / 2 - 2;
-
-    // Generate breathing rings that expand outward
-    const ringCount = 5;
-    const rings = useMemo(() => {
-      if (reducedMotion || !showVisual) return [];
-      return Array.from({ length: ringCount }, (_, index) => {
-        // Each ring is offset in the breathing cycle
-        const ringOffset = (index / ringCount) * 0.9; // 0 to 0.9 offset
-        const adjustedProgress = (phaseProgress + ringOffset) % 1;
-
-        // Ring expands during inhale, contracts/fades during exhale
-        const ringPhase = phase === 'inhale' ? adjustedProgress : 1 - adjustedProgress;
-        // Apply easing for smoother growth - faster at start, slower at end
-        const easedPhase = Math.pow(ringPhase, 0.5);
-        const ringRadius = ballRadius + easedPhase * (maxRingRadius - ballRadius);
-        // Opacity fades to zero as ring reaches the edge
-        const baseOpacity = phase === 'inhale' ? 1 - adjustedProgress : adjustedProgress;
-        // Additional fade based on how close to edge (0 at edge, 1 at center)
-        const edgeFade = 1 - ringRadius / maxRingRadius;
-        const ringOpacity = baseOpacity * edgeFade * 0.6;
-        const ringStrokeWidth = 5 * (1 - adjustedProgress * 0.7);
-
-        return {
-          key: `ring-${index}`,
-          r: Math.max(0, ringRadius),
-          opacity: Math.max(0, ringOpacity),
-          strokeWidth: Math.max(0.5, ringStrokeWidth),
-        };
-      });
-    }, [phase, phaseProgress, ballRadius, maxRingRadius, reducedMotion, showVisual]);
+    const maxRadius = Math.max(1, Math.min(size / 2 - 4, expandSize / 2));
+    const minRadius = Math.max(1, Math.min(maxRadius, baseSize / 2));
+    const haloRadius = Math.max(1, Math.min(size / 2 - 2, maxRadius * 1.06));
+    const petalLength = minRadius * 0.82 + openness * (maxRadius * 0.94 - minRadius * 0.82);
+    const petalWidth = petalLength * (0.3 + 0.08 * openness);
+    const innerLength = petalLength * 0.62;
+    const innerWidth = innerLength * 0.34;
+    const centreRadius = Math.max(6, minRadius * 0.3 + openness * minRadius * 0.04);
+    // The whole flower turns a few degrees as it opens, then turns back as it folds.
+    const turn = openness * 14;
+    const centreScheme = colorScheme.name === honeyScheme.name ? roseScheme : honeyScheme;
 
     if (!showVisual) return null;
     return (
@@ -225,42 +207,64 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
         accessibilityValue={{ min: 0, max: 100, now: Math.round(phaseProgress * 100) }}
       >
         <Svg width={size} height={size}>
-          <Defs>
-            <RadialGradient id='ballFill' cx='35%' cy='35%' rx='60%' ry='60%'>
-              <Stop offset='0%' stopColor={colorScheme.primary} stopOpacity='1' />
-              <Stop offset='100%' stopColor={colorScheme.accent} stopOpacity='0.95' />
-            </RadialGradient>
-          </Defs>
-
-          {/* Expanding breathing rings - render behind the main ball */}
-          {rings.map((ring) => (
-            <Circle
-              key={ring.key}
-              cx={center}
-              cy={center}
-              r={ring.r}
-              fill='none'
-              stroke={colorScheme.accent}
-              strokeWidth={ring.strokeWidth}
-              opacity={ring.opacity}
-            />
-          ))}
-
-          {/* Main breathing ball */}
+          {/* Soft tinted halo: a flat matte disc the flower rests on. */}
+          <Circle cx={center} cy={center} r={haloRadius} fill={colorScheme.primary} opacity={0.6} />
+          <G transform={`rotate(${turn} ${center} ${center})`}>
+            {OUTER_PETAL_ANGLES.map((angle) => (
+              <Path
+                key={`outer-${angle}`}
+                d={petalPath(center, petalLength, petalWidth)}
+                transform={`rotate(${angle} ${center} ${center})`}
+                fill={colorScheme.accent}
+                opacity={0.82}
+              />
+            ))}
+            {INNER_PETAL_ANGLES.map((angle) => (
+              <Path
+                key={`inner-${angle}`}
+                d={petalPath(center, innerLength, innerWidth)}
+                transform={`rotate(${angle} ${center} ${center})`}
+                fill={colorScheme.primary}
+              />
+            ))}
+          </G>
+          {/* Warm honey centre (rose when the petals are already honey). */}
+          <Circle cx={center} cy={center} r={centreRadius} fill={centreScheme.primary} />
           <Circle
             cx={center}
             cy={center}
-            r={ballRadius}
-            fill='url(#ballFill)'
-            stroke={colorScheme.accent}
-            strokeWidth={4}
-            opacity={0.9}
+            r={centreRadius * 0.55}
+            fill={centreScheme.accent}
+            opacity={0.7}
           />
         </Svg>
       </View>
     );
   },
 );
+
+const honeyScheme = defaultColorSchemes[3];
+const roseScheme = defaultColorSchemes[1];
+
+const OUTER_PETAL_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+const INNER_PETAL_ANGLES = OUTER_PETAL_ANGLES.map((angle) => angle + 22.5);
+
+/**
+ * One organic matte petal pointing straight up from the flower centre: a soft rounded
+ * teardrop, widest about two thirds of the way out, with a gently rounded tip.
+ */
+const petalPath = (center: number, length: number, width: number) => {
+  const half = width / 2;
+  const tip = center - length;
+  const shoulder = center - length * 0.62;
+  return [
+    `M ${center} ${center}`,
+    `C ${center + half * 0.9} ${center - length * 0.22} ${center + half * 1.1} ${shoulder} ${center + half * 0.72} ${center - length * 0.86}`,
+    `Q ${center} ${tip - length * 0.06} ${center - half * 0.72} ${center - length * 0.86}`,
+    `C ${center - half * 1.1} ${shoulder} ${center - half * 0.9} ${center - length * 0.22} ${center} ${center}`,
+    'Z',
+  ].join(' ');
+};
 
 const styles = StyleSheet.create({
   container: {

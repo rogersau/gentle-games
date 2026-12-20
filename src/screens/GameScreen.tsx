@@ -33,9 +33,10 @@ export const GameScreen: React.FC = () => {
 
   return (
     <GameBoard
-      renderShell={(_prompt, action, board) => (
+      renderShell={(prompt, action, board) => (
         <GameShell
           title={t('games.memorySnap.title')}
+          prompt={prompt}
           onHome={handleBackPress}
           actions={action}
           more={(close) => (
@@ -74,7 +75,7 @@ export const GameScreen: React.FC = () => {
         showPressureMetrics
           ? ({ time, moves }) => (
               <Text
-                style={[styles.stats, { color: colors.text }]}
+                style={[styles.stats, { color: colors.textLight ?? colors.text }]}
                 accessibilityLabel={`${t('games.memorySnap.timeLabel', { time })}, ${t(
                   'games.memorySnap.moves',
                   { count: moves },
@@ -94,7 +95,8 @@ export const GameScreen: React.FC = () => {
 const styles = StyleSheet.create({
   instruction: { ...TypeStyle.body, textAlign: 'center', marginBottom: Space.md },
   stats: {
-    ...TypeStyle.label,
+    ...TypeStyle.helper,
+    textAlign: 'center',
     marginBottom: Space.md,
   },
 });

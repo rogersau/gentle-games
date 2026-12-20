@@ -130,6 +130,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
     // The colouring page itself stays plain drawing paper so every crayon reads true; only the
     // surrounding chrome follows the Pebble & Paper palette.
     const paperColor = isDark ? DARK_PAPER_COLOR : LIGHT_PAPER_COLOR;
+    const activeInk = colors.actionInk ?? ON_ACCENT_TEXT;
 
     const [state, setState] = useState(() => ({
       history: compactColoringHistory(initialHistory),
@@ -543,7 +544,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
         </View>
 
         <View style={[styles.toolbar, { paddingBottom: Math.max(8, bottomInset) }]}>
-          <View style={styles.colorPalette}>
+          <View style={[styles.colorPalette, themedStyles.tray]}>
             {allColors.map((color) => {
               const isCustomColor = customColors.includes(color);
               const isSelected = selectedColor === color && tool !== 'eraser';
@@ -553,9 +554,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   testID='palette-color-button'
                   style={[
                     styles.colorButton,
-                    themedStyles.swatch,
-                    { backgroundColor: color },
-                    isSelected ? themedStyles.swatchSelected : undefined,
+                    isSelected ? themedStyles.swatchRingSelected : undefined,
                   ]}
                   onPress={() => handleColorSelect(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
@@ -564,13 +563,15 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   accessibilityHint={colorButtonHint}
                   accessibilityState={{ selected: isSelected }}
                   {...{ 'aria-pressed': isSelected }}
-                />
+                >
+                  <View style={[styles.swatch, themedStyles.swatch, { backgroundColor: color }]} />
+                </TouchableOpacity>
               );
             })}
 
             <TouchableOpacity
               testID='open-color-picker'
-              style={[styles.colorButton, styles.customColorButton, themedStyles.toolButton]}
+              style={[styles.colorButton, styles.customColorButton, themedStyles.customColorButton]}
               onPress={() => setShowColorPicker(true)}
               hitSlop={COLOR_BUTTON_HIT_SLOP}
               accessibilityRole='button'
@@ -596,10 +597,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
             >
               <GamePicture name='crayon' size={26} />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'crayon' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'crayon' ? activeInk : colors.text }]}
               >
                 {t('games.coloringIn.tools.crayon')}
               </Text>
@@ -619,14 +617,11 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
             >
               <ControlIcon
                 name='sparkle'
-                color={tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text}
+                color={tool === 'sparkle' ? activeInk : colors.text}
                 size={26}
               />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'sparkle' ? activeInk : colors.text }]}
               >
                 {t('games.coloringIn.tools.sparkle')}
               </Text>
@@ -646,14 +641,11 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
             >
               <ControlIcon
                 name='fill'
-                color={tool === 'fill' ? ON_ACCENT_TEXT : colors.text}
+                color={tool === 'fill' ? activeInk : colors.text}
                 size={26}
               />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'fill' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'fill' ? activeInk : colors.text }]}
               >
                 {t('games.coloringIn.tools.fill')}
               </Text>
@@ -674,12 +666,12 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
             >
               <ControlIcon
                 name='stayInLines'
-                color={stayInLines ? ON_ACCENT_TEXT : colors.text}
+                color={stayInLines ? activeInk : colors.text}
                 size={26}
               />
               <Text
                 numberOfLines={1}
-                style={[styles.toolLabel, { color: stayInLines ? ON_ACCENT_TEXT : colors.text }]}
+                style={[styles.toolLabel, { color: stayInLines ? activeInk : colors.text }]}
               >
                 {t(
                   stayInLines
@@ -703,14 +695,11 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
             >
               <ControlIcon
                 name='eraser'
-                color={tool === 'eraser' ? ON_ACCENT_TEXT : colors.text}
+                color={tool === 'eraser' ? activeInk : colors.text}
                 size={26}
               />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'eraser' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'eraser' ? activeInk : colors.text }]}
               >
                 {t('games.drawing.tools.eraser')}
               </Text>
@@ -766,10 +755,8 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   key={color}
                   testID='color-picker-preset-button'
                   style={[
-                    styles.gridColorButton,
-                    themedStyles.swatch,
-                    { backgroundColor: color },
-                    isSelected ? themedStyles.swatchSelected : undefined,
+                    styles.colorButton,
+                    isSelected ? themedStyles.swatchRingSelected : undefined,
                   ]}
                   onPress={() => selectPresetColor(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
@@ -778,7 +765,9 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   accessibilityHint={t('games.drawing.colourPickerPresetHint')}
                   accessibilityState={{ selected: isSelected }}
                   {...{ 'aria-pressed': isSelected }}
-                />
+                >
+                  <View style={[styles.swatch, themedStyles.swatch, { backgroundColor: color }]} />
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -789,7 +778,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 );
 
 // Pebble & Paper chrome: paper pill tools with a tonal lip, the moss-sage action fill when
-// selected, and swatches ringed in `textLight` when chosen (no scale jump, no shadow).
+// selected, and swatches with a constant ring that darkens when chosen (no scale jump, no shadow).
 const createThemedStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     toolButton: {
@@ -806,9 +795,16 @@ const createThemedStyles = (colors: ThemeColors) =>
       backgroundColor: colors.sunken ?? colors.surface,
       borderColor: colors.line ?? colors.border,
       borderBottomColor: colors.line ?? colors.border,
+      borderBottomWidth: 1.5,
+      marginBottom: Lip.width - 1.5,
     },
+    tray: { backgroundColor: colors.sunken ?? colors.surfaceGame },
     swatch: { borderColor: colors.line ?? colors.border },
-    swatchSelected: { borderColor: colors.textLight ?? colors.text, borderWidth: 3 },
+    swatchRingSelected: { borderColor: colors.text },
+    customColorButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.outline ?? colors.line ?? colors.border,
+    },
   });
 
 const styles = StyleSheet.create({
@@ -848,27 +844,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    paddingHorizontal: Space.xs,
+    alignSelf: 'center',
+    maxWidth: '100%',
+    paddingHorizontal: Space.sm,
     paddingVertical: Space.xs,
     gap: Space.sm,
     alignItems: 'center',
+    borderRadius: Radius.card,
   },
-  colorButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 2 },
+  // A constant 2.5px ring: transparent until selected, so nothing grows or jumps.
+  colorButton: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.full,
+    borderWidth: 2.5,
+    borderColor: 'transparent',
+    padding: 2,
+  },
+  swatch: { flex: 1, borderRadius: Radius.full, borderWidth: 1.5 },
   customColorButton: {
+    borderWidth: 1.5,
+    padding: 0,
     justifyContent: 'center',
     alignItems: 'center',
   },
   plusText: {
-    fontSize: 24,
-    fontWeight: '600',
+    ...TypeStyle.title,
+    textAlign: 'center',
   },
   toolButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     width: '100%',
-    gap: 8,
-    marginTop: 8,
+    gap: Space.sm,
+    marginTop: Space.sm,
     paddingHorizontal: Space.xs,
     alignItems: 'center',
   },
@@ -878,24 +888,24 @@ const styles = StyleSheet.create({
     minHeight: 60,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
-    paddingVertical: 10,
+    paddingHorizontal: Space.xs,
+    paddingVertical: Space.sm,
     borderRadius: Radius.full,
     borderWidth: 1.5,
     borderBottomWidth: Lip.width,
   },
   toolLabel: {
-    ...TypeStyle.bodySm,
+    ...TypeStyle.label,
+    fontSize: 15,
     textAlign: 'center',
   },
   colorGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 16,
+    gap: Space.sm,
+    marginBottom: Space.base,
   },
-  gridColorButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 2 },
   accessibilityAnnouncement: {
     position: 'absolute',
     left: -1000,
