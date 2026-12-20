@@ -58,8 +58,15 @@ import {
   COLORING_GLITTER_TILE_SIZE,
   useGlitterPaint,
 } from './GlitterPaint';
+import {
+  COLORING_RAINBOW_CYCLE_LENGTH,
+  COLORING_RAINBOW_STROKE_WIDTH,
+  getRainbowColorAt,
+  nextRainbowOffset,
+  RainbowStrokeSvg,
+} from './RainbowPaint';
 
-type ColoringTool = 'crayon' | 'sparkle' | 'fill' | 'eraser';
+type ColoringTool = 'crayon' | 'rainbow' | 'sparkle' | 'fill' | 'eraser';
 
 type ActiveColoringGesture = {
   entry: Extract<ColoringHistoryEntry, { kind: 'stroke' | 'erase' }>;
@@ -100,6 +107,11 @@ const getClipId = (pageId: string, regionId: string): string => `clip-${pageId}-
 const getInstructionKey = (tool: ColoringTool, stayInLines: boolean): TranslationKey => {
   if (tool === 'fill') return 'games.coloringIn.fillInstruction';
   if (tool === 'eraser') return 'games.coloringIn.eraseInstruction';
+  if (tool === 'rainbow') {
+    return stayInLines
+      ? 'games.coloringIn.rainbowInLinesInstruction'
+      : 'games.coloringIn.rainbowFreeInstruction';
+  }
   if (tool === 'sparkle') {
     return stayInLines
       ? 'games.coloringIn.sparkleInLinesInstruction'
@@ -141,6 +153,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
     const initialHistoryRef = useRef(initialHistory);
     const pageIdRef = useRef(page.id);
     const nextActionIdRef = useRef(0);
+    const rainbowOffsetRef = useRef(0);
 
     const [activeGesture, setActiveGesture] = useState<ActiveColoringGesture | null>(null);
     const { defs: glitterDefs, paint } = useGlitterPaint(
@@ -289,36 +302,54 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
             lockedRegionId = region.id;
           }
 
-          const entry: ActiveColoringGesture['entry'] =
-            currentTool === 'eraser'
-              ? {
-                  kind: 'erase',
-                  id: actionId,
-                  actionId,
-                  points: [pagePoint],
-                  width: COLORING_ERASER_WIDTH,
-                  regionId: lockedRegionId,
-                }
-              : currentTool === 'sparkle'
-                ? {
-                    kind: 'stroke',
-                    id: actionId,
-                    actionId,
-                    points: [pagePoint],
-                    width: COLORING_GLITTER_STROKE_WIDTH,
-                    color,
-                    regionId: lockedRegionId,
-                    sparkle: true,
-                  }
-                : {
-                    kind: 'stroke',
-                    id: actionId,
-                    actionId,
-                    points: [pagePoint],
-                    width: COLORING_BRUSH_WIDTH,
-                    color,
-                    regionId: lockedRegionId,
-                  };
+          const entry: ActiveColoringGesture['entry'] = (() => {
+            if (currentTool === 'eraser') {
+              return {
+                kind: 'erase',
+                id: actionId,
+                actionId,
+                points: [pagePoint],
+                width: COLORING_ERASER_WIDTH,
+                regionId: lockedRegionId,
+              };
+            }
+            if (currentTool === 'rainbow') {
+              const rainbowOffset = rainbowOffsetRef.current;
+              rainbowOffsetRef.current = nextRainbowOffset(rainbowOffset);
+              return {
+                kind: 'stroke',
+                id: actionId,
+                actionId,
+                points: [pagePoint],
+                width: COLORING_RAINBOW_STROKE_WIDTH,
+                color: getRainbowColorAt(rainbowOffset),
+                regionId: lockedRegionId,
+                rainbow: true,
+                rainbowOffset,
+              };
+            }
+            if (currentTool === 'sparkle') {
+              return {
+                kind: 'stroke',
+                id: actionId,
+                actionId,
+                points: [pagePoint],
+                width: COLORING_GLITTER_STROKE_WIDTH,
+                color,
+                regionId: lockedRegionId,
+                sparkle: true,
+              };
+            }
+            return {
+              kind: 'stroke',
+              id: actionId,
+              actionId,
+              points: [pagePoint],
+              width: COLORING_BRUSH_WIDTH,
+              color,
+              regionId: lockedRegionId,
+            };
+          })();
 
           replaceActiveGesture({
             entry,
@@ -355,6 +386,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 
     const handleColorSelect = (color: string) => {
       const wasEraserActive = tool === 'eraser';
+      const wasRainbowActive = tool === 'rainbow';
       setSelectedColor(color);
       if (wasEraserActive) {
         setTool(lastPaintTool);
@@ -367,6 +399,10 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                 : 'games.coloringIn.crayonActivatedAnnouncement',
           ),
         );
+      } else if (wasRainbowActive) {
+        setTool('crayon');
+        setLastPaintTool('crayon');
+        setAccessibilityAnnouncement(t('games.coloringIn.crayonActivatedAnnouncement'));
       }
     };
 
@@ -415,7 +451,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
     };
 
     const colorButtonHint =
-      tool === 'eraser'
+      tool === 'eraser' || tool === 'rainbow'
         ? t('games.coloringIn.colourButtonEraserHint')
         : t('games.drawing.colourButtonHint');
 
@@ -442,22 +478,37 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
         }
 
         const { id, points, width: strokeWidth, regionId } = entry;
-        const strokeColor =
-          entry.kind === 'erase' ? paperColor : entry.sparkle ? paint(entry.color) : entry.color;
         if (points.length === 0) return null;
 
         const mark =
-          points.length === 1 ? (
-            <Circle cx={points[0].x} cy={points[0].y} r={strokeWidth / 2} fill={strokeColor} />
-          ) : (
-            <Path
-              d={coloringPointsToSmoothPath(points)}
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-              strokeLinecap='round'
-              strokeLinejoin='round'
-              fill='none'
+          entry.kind === 'stroke' && entry.rainbow ? (
+            <RainbowStrokeSvg
+              points={points}
+              width={strokeWidth}
+              cycleLength={COLORING_RAINBOW_CYCLE_LENGTH}
+              startOffset={entry.rainbowOffset ?? 0}
             />
+          ) : (
+            (() => {
+              const strokeColor =
+                entry.kind === 'erase'
+                  ? paperColor
+                  : entry.sparkle
+                    ? paint(entry.color)
+                    : entry.color;
+              return points.length === 1 ? (
+                <Circle cx={points[0].x} cy={points[0].y} r={strokeWidth / 2} fill={strokeColor} />
+              ) : (
+                <Path
+                  d={coloringPointsToSmoothPath(points)}
+                  stroke={strokeColor}
+                  strokeWidth={strokeWidth}
+                  strokeLinecap='round'
+                  strokeLinejoin='round'
+                  fill='none'
+                />
+              );
+            })()
           );
 
         if (regionId && regionMap.has(regionId)) {
@@ -547,7 +598,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
           <View style={[styles.colorPalette, themedStyles.tray]}>
             {allColors.map((color) => {
               const isCustomColor = customColors.includes(color);
-              const isSelected = selectedColor === color && tool !== 'eraser';
+              const isSelected = selectedColor === color && tool !== 'eraser' && tool !== 'rainbow';
               return (
                 <TouchableOpacity
                   key={color}
@@ -600,6 +651,26 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                 style={[styles.toolLabel, { color: tool === 'crayon' ? activeInk : colors.text }]}
               >
                 {t('games.coloringIn.tools.crayon')}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID='coloring-tool-rainbow'
+              style={[
+                styles.toolButton,
+                themedStyles.toolButton,
+                tool === 'rainbow' ? themedStyles.toolButtonActive : undefined,
+              ]}
+              onPress={() => handleToolSelect('rainbow')}
+              accessibilityRole='button'
+              accessibilityLabel={t('games.coloringIn.rainbowTool')}
+              accessibilityState={{ selected: tool === 'rainbow' }}
+            >
+              <GamePicture name='rainbow' size={26} />
+              <Text
+                style={[styles.toolLabel, { color: tool === 'rainbow' ? activeInk : colors.text }]}
+              >
+                {t('games.coloringIn.tools.rainbow')}
               </Text>
             </TouchableOpacity>
 
@@ -749,7 +820,9 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
           <View style={styles.colorGrid}>
             {DRAWING_PRESET_COLORS.map((color) => {
               const isSelected =
-                selectedColor.toUpperCase() === color.toUpperCase() && tool !== 'eraser';
+                selectedColor.toUpperCase() === color.toUpperCase() &&
+                tool !== 'eraser' &&
+                tool !== 'rainbow';
               return (
                 <TouchableOpacity
                   key={color}
@@ -883,7 +956,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   toolButton: {
-    width: '30%',
+    minWidth: 76,
+    flexBasis: '22%',
+    flexGrow: 1,
     maxWidth: 112,
     minHeight: 60,
     alignItems: 'center',

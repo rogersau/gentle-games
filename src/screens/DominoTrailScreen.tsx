@@ -192,8 +192,12 @@ export const DominoTrailScreen: React.FC = () => {
   );
 
   const handleErasePath = useCallback(
-    (eraserPoints: DominoPoint[]) => {
-      const { nextStrokes, removedCount } = eraseTilesNearPoints(strokesRef.current, eraserPoints);
+    (eraserPoints: DominoPoint[], radius?: number) => {
+      const { nextStrokes, removedCount } = eraseTilesNearPoints(
+        strokesRef.current,
+        eraserPoints,
+        radius,
+      );
       if (removedCount > 0) {
         applyStrokesChange(nextStrokes);
       }

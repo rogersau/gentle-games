@@ -122,6 +122,19 @@ describe('coloringLogic', () => {
         sparkle: true,
       },
       {
+        kind: 'stroke',
+        id: 's2',
+        regionId: 'r2',
+        points: [
+          { x: 120, y: 130 },
+          { x: 180, y: 190 },
+        ],
+        color: '#F27D72',
+        width: 28,
+        rainbow: true,
+        rainbowOffset: 0.1429,
+      },
+      {
         kind: 'erase',
         id: 'e1',
         points: [{ x: 200, y: 200 }],
@@ -131,6 +144,8 @@ describe('coloringLogic', () => {
 
     const serialized = serializeColoringHistory(valid);
     expect(sanitizeColoringHistory(JSON.parse(serialized), 'butterfly')).toEqual(valid);
+
+    expect(sanitizeColoringHistory([{ ...valid[2], rainbowOffset: 2 }], 'butterfly')).toBeNull();
 
     // Rejects unknown region IDs
     expect(

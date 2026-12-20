@@ -241,4 +241,58 @@ describe('ColoringCanvas', () => {
       selected: true,
     });
   });
+
+  it('draws rainbow pen strokes respecting Stay in the lines and switches to crayon on colour pick', () => {
+    const ref = React.createRef<ColoringCanvasRef>();
+    const onInstructionChange = jest.fn();
+    const screen = render(
+      <ColoringCanvas
+        ref={ref}
+        page={COLORING_PAGE_BY_ID.butterfly}
+        width={300}
+        height={300}
+        onInstructionChange={onInstructionChange}
+      />,
+    );
+
+    const rainbowButton = screen.getByTestId('coloring-tool-rainbow');
+    fireEvent.press(rainbowButton);
+    expect(rainbowButton.props.accessibilityState).toEqual({ selected: true });
+    expect(onInstructionChange).toHaveBeenLastCalledWith(
+      'games.coloringIn.rainbowInLinesInstruction',
+    );
+    expect(
+      screen
+        .getAllByTestId('palette-color-button')
+        .every((btn) => btn.props.accessibilityState.selected === false),
+    ).toBe(true);
+
+    performGesture(screen, { x: 150, y: 100 }, [{ x: 240, y: 200 }]);
+
+    const history = ref.current?.getHistory() ?? [];
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      kind: 'stroke',
+      rainbow: true,
+      rainbowOffset: 0,
+    });
+    expect(history[0].kind === 'stroke' && typeof history[0].regionId === 'string').toBe(true);
+
+    const strokeColors = new Set(
+      screen
+        .UNSAFE_getAllByType(Path)
+        .map((path) => path.props.stroke)
+        .filter((stroke): stroke is string => typeof stroke === 'string' && stroke.startsWith('#')),
+    );
+    expect(strokeColors.size).toBeGreaterThan(3);
+
+    fireEvent.press(screen.getByTestId('coloring-stay-in-lines-toggle'));
+    expect(onInstructionChange).toHaveBeenLastCalledWith('games.coloringIn.rainbowFreeInstruction');
+
+    // Picking a solid palette swatch returns cleanly to the Crayon tool
+    fireEvent.press(screen.getAllByTestId('palette-color-button')[1]);
+    expect(screen.getByTestId('coloring-tool-crayon').props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
 });

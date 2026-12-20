@@ -46,7 +46,12 @@ const isHistoryEntry = (value: unknown): value is HistoryEntry => {
       typeof value.color === 'string' &&
       isFiniteNumber(value.width) &&
       value.width > 0 &&
-      (value.sparkle === undefined || typeof value.sparkle === 'boolean')
+      (value.sparkle === undefined || typeof value.sparkle === 'boolean') &&
+      (value.rainbow === undefined || typeof value.rainbow === 'boolean') &&
+      (value.rainbowOffset === undefined ||
+        (isFiniteNumber(value.rainbowOffset) &&
+          value.rainbowOffset >= 0 &&
+          value.rainbowOffset <= 1))
     );
   if (value.kind === 'erase')
     return (

@@ -3,6 +3,7 @@ import {
   DOMINO_THICKNESS,
   DOMINO_WIDTH,
   getDominoSwatch,
+  MAX_WORLD_HALF_EXTENT,
   type DominoPoint,
   type TrackBounds,
 } from './path';
@@ -18,6 +19,11 @@ export const PROJECTION_LIFT_Y = 0.72;
 const SHADOW_OFFSET_X = 0.24;
 const SHADOW_OFFSET_Z = 0.22;
 const WORLD_SHORT_SPAN = 9.4;
+const EDGE_GROW_PAD_X = 1.8;
+const EDGE_GROW_PAD_TOP = 2.4;
+const EDGE_GROW_PAD_BOTTOM = 1.8;
+const MAX_FIT_PAD = 3.8;
+const MAX_VIEWPORT_HALF_EXTENT = MAX_WORLD_HALF_EXTENT + 2.5;
 
 export interface BoardViewport {
   width: number;
@@ -77,6 +83,119 @@ export function createBoardViewport(width: number, height: number): BoardViewpor
     scale,
     bounds: { halfWidth, halfHeight },
   };
+}
+
+/**
+ * Expands the board viewport smoothly around all placed tiles and live draft points so
+ * drawing near any edge grows the play space instead of stopping the trail.
+ */
+export function fitBoardViewport(
+  width: number,
+  height: number,
+  points: readonly DominoPoint[],
+): BoardViewport {
+  const base = createBoardViewport(width, height);
+  if (points.length === 0) return base;
+
+  const baseMinX = -base.originX / base.scale;
+  const baseMaxX = (base.width - base.originX) / base.scale;
+  const baseMinZ = -base.originY / (base.scale * PROJECTION_TILT_Y);
+  const baseMaxZ = (base.height - base.originY) / (base.scale * PROJECTION_TILT_Y);
+
+  let contentMinX = Infinity;
+  let contentMaxX = -Infinity;
+  let contentMinZ = Infinity;
+  let contentMaxZ = -Infinity;
+  for (const pt of points) {
+    if (pt.x < contentMinX) contentMinX = pt.x;
+    if (pt.x > contentMaxX) contentMaxX = pt.x;
+    if (pt.z < contentMinZ) contentMinZ = pt.z;
+    if (pt.z > contentMaxZ) contentMaxZ = pt.z;
+  }
+
+  const contentSpanX = contentMaxX - contentMinX;
+  const contentSpanZ = contentMaxZ - contentMinZ;
+  const padX = Math.min(MAX_FIT_PAD, Math.max(EDGE_GROW_PAD_X, contentSpanX * 0.16));
+  const padTop = Math.min(
+    MAX_FIT_PAD + 0.6,
+    Math.max(EDGE_GROW_PAD_TOP, contentSpanZ * 0.16 + 0.6),
+  );
+  const padBottom = Math.min(MAX_FIT_PAD, Math.max(EDGE_GROW_PAD_BOTTOM, contentSpanZ * 0.16));
+
+  const minX = Math.max(-MAX_VIEWPORT_HALF_EXTENT, Math.min(baseMinX, contentMinX - padX));
+  const maxX = Math.min(MAX_VIEWPORT_HALF_EXTENT, Math.max(baseMaxX, contentMaxX + padX));
+  const minZ = Math.max(-MAX_VIEWPORT_HALF_EXTENT, Math.min(baseMinZ, contentMinZ - padTop));
+  const maxZ = Math.min(MAX_VIEWPORT_HALF_EXTENT, Math.max(baseMaxZ, contentMaxZ + padBottom));
+
+  if (minX === baseMinX && maxX === baseMaxX && minZ === baseMinZ && maxZ === baseMaxZ) {
+    return base;
+  }
+
+  const scaleX = base.width / Math.max(1e-4, maxX - minX);
+  const scaleY = base.height / Math.max(1e-4, (maxZ - minZ) * PROJECTION_TILT_Y);
+  const scale = Math.min(base.scale, scaleX, scaleY);
+  const centerX = (minX + maxX) / 2;
+  const centerZ = (minZ + maxZ) / 2;
+  const originX = base.width / 2 - centerX * scale;
+  const originY = base.height / 2 - centerZ * PROJECTION_TILT_Y * scale;
+  const halfWidth = Math.max(base.bounds.halfWidth, base.width / (2 * scale) - 0.72);
+  const halfHeight = Math.max(
+    base.bounds.halfHeight,
+    base.height / (2 * scale * PROJECTION_TILT_Y) - 1.0,
+  );
+
+  return {
+    width: base.width,
+    height: base.height,
+    originX,
+    originY,
+    scale,
+    bounds: { halfWidth, halfHeight },
+  };
+}
+
+/** Smoothly interpolate camera scale and focal center between two board viewports. */
+export function lerpBoardViewport(
+  current: BoardViewport,
+  target: BoardViewport,
+  t: number,
+): BoardViewport {
+  const alpha = Math.max(0, Math.min(1, t));
+  if (alpha <= 0) return current;
+  if (alpha >= 1) return target;
+
+  const curCx = (current.width / 2 - current.originX) / current.scale;
+  const curCz = (current.height / 2 - current.originY) / (current.scale * PROJECTION_TILT_Y);
+  const tgtCx = (target.width / 2 - target.originX) / target.scale;
+  const tgtCz = (target.height / 2 - target.originY) / (target.scale * PROJECTION_TILT_Y);
+
+  const scale = current.scale + (target.scale - current.scale) * alpha;
+  const cx = curCx + (tgtCx - curCx) * alpha;
+  const cz = curCz + (tgtCz - curCz) * alpha;
+
+  return {
+    width: target.width,
+    height: target.height,
+    originX: target.width / 2 - cx * scale,
+    originY: target.height / 2 - cz * PROJECTION_TILT_Y * scale,
+    scale,
+    bounds: {
+      halfWidth:
+        current.bounds.halfWidth + (target.bounds.halfWidth - current.bounds.halfWidth) * alpha,
+      halfHeight:
+        current.bounds.halfHeight + (target.bounds.halfHeight - current.bounds.halfHeight) * alpha,
+    },
+  };
+}
+
+export function isViewportClose(a: BoardViewport, b: BoardViewport): boolean {
+  return (
+    a.width === b.width &&
+    a.height === b.height &&
+    Math.abs(a.scale - b.scale) < 0.02 &&
+    Math.abs(a.originX - b.originX) < 0.25 &&
+    Math.abs(a.originY - b.originY) < 0.25
+  );
 }
 
 export function projectPoint3D(p: Vec3, vp: BoardViewport): ScreenPoint {

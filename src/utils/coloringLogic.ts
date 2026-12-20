@@ -24,6 +24,8 @@ export interface ColoringStroke {
   width: number;
   regionId?: string;
   sparkle?: boolean;
+  rainbow?: boolean;
+  rainbowOffset?: number;
 }
 
 export interface ColoringFill {
@@ -268,7 +270,12 @@ const isColoringHistoryEntry = (
       value.color.length > 0 &&
       isFiniteNumber(value.width) &&
       value.width > 0 &&
-      (value.sparkle === undefined || typeof value.sparkle === 'boolean')
+      (value.sparkle === undefined || typeof value.sparkle === 'boolean') &&
+      (value.rainbow === undefined || typeof value.rainbow === 'boolean') &&
+      (value.rainbowOffset === undefined ||
+        (isFiniteNumber(value.rainbowOffset) &&
+          value.rainbowOffset >= 0 &&
+          value.rainbowOffset <= 1))
     );
   }
 
