@@ -1,4 +1,3 @@
-import { GamePicture } from '../../ui/components/GamePicture';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -11,7 +10,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Space, Radius, HitTarget, Lip } from '../../ui/tokens';
+import { GamePicture } from '../../ui/components/GamePicture';
+import { HitTarget, Lip, Radius, Space } from '../../ui/tokens';
 import type { ThemeColors } from '../../types';
 import { useThemeColors } from '../../utils/theme';
 import { webGameDragSurface } from '../../utils/pwaInteractionGuards';
@@ -22,73 +22,14 @@ interface WindowRect {
   width: number;
   height: number;
 }
-
 type DragGesture = Pick<PanResponderGestureState, 'dx' | 'dy'> &
   Partial<Pick<PanResponderGestureState, 'moveX' | 'moveY'>>;
-
 interface ActiveDrag {
   itemId: number;
   origin: WindowRect | null;
   basket: WindowRect | null;
   gesture: DragGesture | null;
 }
-
-export const translateNumberPicnicRect = (
-  layout: WindowRect,
-  dx: number,
-  dy: number,
-): WindowRect => ({
-  x: layout.x + dx,
-  y: layout.y + dy,
-  width: layout.width,
-  height: layout.height,
-});
-
-export const doesNumberPicnicRectOverlap = (
-  draggedRect: WindowRect | null,
-  dropZoneLayout: WindowRect | null | undefined,
-): boolean =>
-  Boolean(
-    draggedRect &&
-    dropZoneLayout &&
-    draggedRect.x < dropZoneLayout.x + dropZoneLayout.width &&
-    draggedRect.x + draggedRect.width > dropZoneLayout.x &&
-    draggedRect.y < dropZoneLayout.y + dropZoneLayout.height &&
-    draggedRect.y + draggedRect.height > dropZoneLayout.y,
-  );
-
-export const isNumberPicnicDropValid = (
-  itemLayout: WindowRect | null,
-  dropZoneLayout: WindowRect | null | undefined,
-  gesture: DragGesture,
-): boolean => {
-  if (itemLayout) {
-    return doesNumberPicnicRectOverlap(
-      translateNumberPicnicRect(itemLayout, gesture.dx, gesture.dy),
-      dropZoneLayout,
-    );
-  }
-
-  const { moveX, moveY } = gesture;
-  return Boolean(
-    dropZoneLayout &&
-    typeof moveX === 'number' &&
-    typeof moveY === 'number' &&
-    moveX >= dropZoneLayout.x &&
-    moveX <= dropZoneLayout.x + dropZoneLayout.width &&
-    moveY >= dropZoneLayout.y &&
-    moveY <= dropZoneLayout.y + dropZoneLayout.height,
-  );
-};
-
-const measureRect = (view: View | null, onMeasured: (rect: WindowRect) => void) => {
-  view?.measureInWindow((x, y, width, height) => {
-    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) {
-      onMeasured({ x, y, width, height });
-    }
-  });
-};
-
 interface PicnicBlanketProps {
   itemEmoji: string;
   itemName: string;
@@ -108,6 +49,56 @@ interface PicnicBlanketProps {
 
 const DRAG_THRESHOLD = 8;
 const webDragStyle = Platform.OS === 'web' ? ({ touchAction: 'none' } as ViewStyle) : undefined;
+
+export const translateNumberPicnicRect = (
+  rect: WindowRect,
+  dx: number,
+  dy: number,
+): WindowRect => ({ x: rect.x + dx, y: rect.y + dy, width: rect.width, height: rect.height });
+
+export const doesNumberPicnicRectOverlap = (
+  a: WindowRect | null,
+  b: WindowRect | null | undefined,
+): boolean =>
+  Boolean(
+    a &&
+    b &&
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y,
+  );
+
+export const isNumberPicnicDropValid = (
+  itemLayout: WindowRect | null,
+  dropZone: WindowRect | null | undefined,
+  gesture: DragGesture,
+): boolean => {
+  if (itemLayout) {
+    return doesNumberPicnicRectOverlap(
+      translateNumberPicnicRect(itemLayout, gesture.dx, gesture.dy),
+      dropZone,
+    );
+  }
+  const { moveX, moveY } = gesture;
+  return Boolean(
+    dropZone &&
+    typeof moveX === 'number' &&
+    typeof moveY === 'number' &&
+    moveX >= dropZone.x &&
+    moveX <= dropZone.x + dropZone.width &&
+    moveY >= dropZone.y &&
+    moveY <= dropZone.y + dropZone.height,
+  );
+};
+
+const measureRect = (view: View | null, onMeasured: (rect: WindowRect) => void) => {
+  view?.measureInWindow((x, y, width, height) => {
+    if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) {
+      onMeasured({ x, y, width, height });
+    }
+  });
+};
 
 export const PicnicBlanket: React.FC<PicnicBlanketProps> = ({
   itemEmoji,
@@ -132,6 +123,7 @@ export const PicnicBlanket: React.FC<PicnicBlanketProps> = ({
   const [position] = useState(() => new Animated.ValueXY());
   const activeDrag = useRef<ActiveDrag | null>(null);
   const itemRefs = useRef<Record<number, View | null>>({});
+  const responderCache = useRef(new Map<number, ReturnType<typeof PanResponder.create>>());
   const availableIds = useMemo(() => new Set(itemIds), [itemIds]);
   const bindings = useRef({
     availableIds,
@@ -140,18 +132,17 @@ export const PicnicBlanket: React.FC<PicnicBlanketProps> = ({
     onDragOverBasket,
     onDropEnd,
     onItemDrop,
+    basketRef,
   });
-
-  useLayoutEffect(() => {
-    bindings.current = {
-      availableIds,
-      isComplete,
-      onDropStart,
-      onDragOverBasket,
-      onDropEnd,
-      onItemDrop,
-    };
-  }, [availableIds, isComplete, onDropStart, onDragOverBasket, onDropEnd, onItemDrop]);
+  bindings.current = {
+    availableIds,
+    isComplete,
+    onDropStart,
+    onDragOverBasket,
+    onDropEnd,
+    onItemDrop,
+    basketRef,
+  };
 
   useLayoutEffect(
     () => () => {
@@ -160,85 +151,77 @@ export const PicnicBlanket: React.FC<PicnicBlanketProps> = ({
     [],
   );
 
-  const slots = useMemo(
-    () =>
-      Array.from({ length: poolSize - firstItemId }, (_, index) => {
-        const itemId = firstItemId + index;
-        const getDrag = () => {
-          const drag = activeDrag.current;
-          return drag?.itemId === itemId ? drag : null;
-        };
-        const reportOverlap = (drag: ActiveDrag) => {
-          if (activeDrag.current === drag && drag.gesture) {
-            bindings.current.onDragOverBasket(
-              isNumberPicnicDropValid(drag.origin, drag.basket, drag.gesture),
-            );
-          }
-        };
-        const finishDrag = () => {
-          activeDrag.current = null;
-          setDraggingId(null);
-          position.setValue({ x: 0, y: 0 });
-          bindings.current.onDropEnd();
-        };
+  // Cache responders by itemId so growing pools keep per-slot handler stability across rerenders.
+  const slots = useMemo(() => {
+    const getDrag = (id: number) => (activeDrag.current?.itemId === id ? activeDrag.current : null);
+    const canDrag = (id: number) =>
+      !activeDrag.current && !bindings.current.isComplete && bindings.current.availableIds.has(id);
+    const reportOverlap = (drag: ActiveDrag) => {
+      if (activeDrag.current === drag && drag.gesture) {
+        bindings.current.onDragOverBasket(
+          isNumberPicnicDropValid(drag.origin, drag.basket, drag.gesture),
+        );
+      }
+    };
+    const finishDrag = () => {
+      activeDrag.current = null;
+      setDraggingId(null);
+      position.setValue({ x: 0, y: 0 });
+      bindings.current.onDropEnd();
+    };
+    const getResponder = (itemId: number) => {
+      let responder = responderCache.current.get(itemId);
+      if (!responder) {
+        responder = PanResponder.create({
+          onMoveShouldSetPanResponder: (_, { dx, dy }) =>
+            canDrag(itemId) && dy <= -DRAG_THRESHOLD && -dy >= Math.abs(dx),
+          onPanResponderGrant: () => {
+            if (!canDrag(itemId)) return;
+            const drag: ActiveDrag = { itemId, origin: null, basket: null, gesture: null };
+            activeDrag.current = drag;
+            setDraggingId(itemId);
+            bindings.current.onDropStart();
 
-        return {
-          itemId,
-          responder: PanResponder.create({
-            onMoveShouldSetPanResponder: (_, { dx, dy }) =>
-              !activeDrag.current &&
-              !bindings.current.isComplete &&
-              bindings.current.availableIds.has(itemId) &&
-              dy <= -DRAG_THRESHOLD &&
-              -dy >= Math.abs(dx),
-            onPanResponderGrant: () => {
-              if (
-                activeDrag.current ||
-                bindings.current.isComplete ||
-                !bindings.current.availableIds.has(itemId)
-              )
-                return;
-              const drag: ActiveDrag = { itemId, origin: null, basket: null, gesture: null };
-              activeDrag.current = drag;
-              setDraggingId(itemId);
-              bindings.current.onDropStart();
-
-              // Measure the stationary slot. Its bounds exclude the animated translation.
-              measureRect(itemRefs.current[itemId], (origin) => {
-                drag.origin = origin;
-                reportOverlap(drag);
-              });
-              // Scrolling can move the basket without firing its onLayout.
-              measureRect(basketRef.current, (basket) => {
-                drag.basket = basket;
-                reportOverlap(drag);
-              });
-            },
-            onPanResponderMove: (_, gesture) => {
-              const drag = getDrag();
-              if (!drag) return;
-              const { dx, dy, moveX, moveY } = gesture;
-              drag.gesture = { dx, dy, moveX, moveY };
-              position.setValue({ x: dx, y: dy });
+            // Measure the stationary slot and remeasure the basket after any scroll.
+            measureRect(itemRefs.current[itemId], (origin) => {
+              drag.origin = origin;
               reportOverlap(drag);
-            },
-            onPanResponderRelease: () => {
-              const drag = getDrag();
-              if (!drag) return;
-              const valid =
-                drag.gesture && isNumberPicnicDropValid(drag.origin, drag.basket, drag.gesture);
-              finishDrag();
-              if (valid) bindings.current.onItemDrop(itemId);
-            },
-            onPanResponderTerminationRequest: () => false,
-            onPanResponderTerminate: () => {
-              if (getDrag()) finishDrag();
-            },
-          }),
-        };
-      }),
-    [basketRef, firstItemId, poolSize, position],
-  );
+            });
+            measureRect(bindings.current.basketRef.current, (basket) => {
+              drag.basket = basket;
+              reportOverlap(drag);
+            });
+          },
+          onPanResponderMove: (_, { dx, dy, moveX, moveY }) => {
+            const drag = getDrag(itemId);
+            if (!drag) return;
+            drag.gesture = { dx, dy, moveX, moveY };
+            position.setValue({ x: dx, y: dy });
+            reportOverlap(drag);
+          },
+          onPanResponderRelease: () => {
+            const drag = getDrag(itemId);
+            if (!drag) return;
+            const valid =
+              drag.gesture && isNumberPicnicDropValid(drag.origin, drag.basket, drag.gesture);
+            finishDrag();
+            if (valid) bindings.current.onItemDrop(itemId);
+          },
+          onPanResponderTerminationRequest: () => false,
+          onPanResponderTerminate: () => {
+            if (getDrag(itemId)) finishDrag();
+          },
+        });
+        responderCache.current.set(itemId, responder);
+      }
+      return responder;
+    };
+
+    return Array.from({ length: Math.max(0, poolSize - firstItemId) }, (_, index) => {
+      const itemId = firstItemId + index;
+      return { itemId, responder: getResponder(itemId) };
+    });
+  }, [firstItemId, poolSize, position]);
 
   return (
     <View style={[styles.container, compact && styles.containerCompact, style]} testID={testID}>
@@ -300,6 +283,13 @@ export const PicnicBlanket: React.FC<PicnicBlanketProps> = ({
 const createStyles = (colors: ThemeColors) => {
   const line = colors.line ?? colors.border;
   const lip = colors.lip ?? colors.border;
+  const tileBase = {
+    width: 56,
+    height: 56,
+    borderRadius: Radius.control,
+    borderWidth: 1.5,
+    borderColor: line,
+  };
   return StyleSheet.create({
     container: {
       width: '100%',
@@ -312,34 +302,19 @@ const createStyles = (colors: ThemeColors) => {
       padding: Space.sm,
     },
     containerCompact: { padding: Space.xs },
-    itemsContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-    },
+    itemsContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
     slot: { margin: Space.xs },
     slotCompact: { margin: Space.xxs },
     draggingSlot: { zIndex: 1 },
     item: {
-      width: 56,
-      height: 56,
+      ...tileBase,
       justifyContent: 'center',
       alignItems: 'center',
       backgroundColor: colors.surface,
-      borderRadius: Radius.control,
-      borderWidth: 1.5,
-      borderColor: line,
       borderBottomWidth: Lip.width,
       borderBottomColor: lip,
     },
     itemCompact: { width: HitTarget.min, height: HitTarget.min },
-    placeholder: {
-      width: 56,
-      height: 56,
-      borderRadius: Radius.control,
-      borderWidth: 1.5,
-      borderStyle: 'dashed',
-      borderColor: line,
-    },
+    placeholder: { ...tileBase, borderStyle: 'dashed' },
   });
 };

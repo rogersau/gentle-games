@@ -12,9 +12,9 @@ const halfT = DOMINO_THICKNESS / 2;
 const strikeHalfW = halfW - 0.06;
 // Only transfer a topple while the falling domino still hits high enough to have leverage (~49°).
 const maxStrikeAngle = 0.86;
-// Angle at which a wave-mode mosaic ripples to its immediate grid neighbors (~22°).
-const fieldRippleAngle = 0.38;
-const fieldOf = (b: DominoBody) => b.tile.field ?? 0;
+
+const restAngle = (dist: number): number =>
+  Math.acos(Math.min(1, DOMINO_THICKNESS / Math.max(DOMINO_THICKNESS, dist)));
 
 export class DominoBody {
   state: 'upright' | 'falling' | 'fallen' = 'upright';
@@ -76,6 +76,10 @@ function intersects(b: DominoBody, n: DominoBody, angle: number, sign: 1 | -1): 
   return true;
 }
 
+function canStrike(b: DominoBody, sign: 1 | -1): boolean {
+  return b.neighbors.some((n) => n.state === 'upright' && intersects(b, n, maxStrikeAngle, sign));
+}
+
 export class DominoSimulation {
   readonly bodies: DominoBody[];
   readonly active = new Set<DominoBody>();
@@ -83,26 +87,18 @@ export class DominoSimulation {
 
   constructor(tiles: readonly DominoTile[]) {
     this.bodies = tiles.map((t, index) => new DominoBody(index, t));
-    const cells = new Map<string, DominoBody[]>();
-    for (const b of this.bodies) {
-      const x = Math.floor(b.tile.x);
-      const z = Math.floor(b.tile.z);
-      for (let i = x - 1; i <= x + 1; i++) {
-        for (let j = z - 1; j <= z + 1; j++) {
-          for (const n of cells.get(`${i},${j}`) ?? []) {
-            if (distance(n.tile, b.tile) <= 1) {
-              b.neighbors.push(n);
-              n.neighbors.push(b);
-            }
-          }
+    for (let i = 0; i < this.bodies.length; i++) {
+      const a = this.bodies[i];
+      for (let j = i + 1; j < this.bodies.length; j++) {
+        const b = this.bodies[j];
+        if (
+          Math.abs(a.tile.x - b.tile.x) <= 1 &&
+          Math.abs(a.tile.z - b.tile.z) <= 1 &&
+          distance(a.tile, b.tile) <= 1
+        ) {
+          a.neighbors.push(b);
+          b.neighbors.push(a);
         }
-      }
-      const key = `${x},${z}`;
-      const bucket = cells.get(key);
-      if (bucket) {
-        bucket.push(b);
-      } else {
-        cells.set(key, [b]);
       }
     }
   }
@@ -113,13 +109,7 @@ export class DominoSimulation {
     if (sign !== 0) {
       b.sign = sign;
     } else {
-      const hitsForward = b.neighbors.some(
-        (n) => n.state === 'upright' && intersects(b, n, maxStrikeAngle, 1),
-      );
-      const hitsBackward = b.neighbors.some(
-        (n) => n.state === 'upright' && intersects(b, n, maxStrikeAngle, -1),
-      );
-      b.sign = hitsForward || !hitsBackward ? 1 : -1;
+      b.sign = canStrike(b, 1) || !canStrike(b, -1) ? 1 : -1;
     }
     b.speed = 4.3;
     this.active.add(b);
@@ -136,15 +126,7 @@ export class DominoSimulation {
     if (upright.length === 0) return null;
 
     // Prefer an upright domino that only strikes in one direction (a trail endpoint).
-    const endpoint = upright.find((b) => {
-      const fwd = b.neighbors.some(
-        (n) => n.state === 'upright' && intersects(b, n, maxStrikeAngle, 1),
-      );
-      const bwd = b.neighbors.some(
-        (n) => n.state === 'upright' && intersects(b, n, maxStrikeAngle, -1),
-      );
-      return fwd !== bwd;
-    });
+    const endpoint = upright.find((b) => canStrike(b, 1) !== canStrike(b, -1));
 
     const target = endpoint ?? upright[0];
     this.push(target, 0);
@@ -173,10 +155,7 @@ export class DominoSimulation {
         if (!intersects(b, n, b.angle, b.sign)) continue;
         const d = distance(b.tile, n.tile);
         if (n.state !== 'upright') {
-          b.rest = Math.min(
-            b.rest,
-            Math.acos(Math.min(1, DOMINO_THICKNESS / Math.max(DOMINO_THICKNESS, d))),
-          );
+          b.rest = Math.min(b.rest, restAngle(d));
           continue;
         }
         if (b.angle > maxStrikeAngle) {
@@ -184,10 +163,7 @@ export class DominoSimulation {
           b.rest = Math.min(b.rest, b.angle);
           continue;
         }
-        b.rest = Math.min(
-          b.rest,
-          Math.acos(Math.min(1, DOMINO_THICKNESS / Math.max(DOMINO_THICKNESS, d))),
-        );
+        b.rest = Math.min(b.rest, restAngle(d));
         const nf = n.forward(b.tile);
         this.push(n, Math.abs(nf) < 0.06 ? 0 : -nf < 0 ? -1 : 1);
 
@@ -203,16 +179,6 @@ export class DominoSimulation {
               this.push(out, Math.cos(out.tile.yaw - b.tile.yaw) * b.sign >= 0 ? 1 : -1);
             }
           }
-        }
-      }
-
-      const field = fieldOf(b);
-      if (field && b.angle >= fieldRippleAngle) {
-        for (const n of b.neighbors) {
-          if (n.state !== 'upright' || fieldOf(n) !== field) continue;
-          if (distance(b.tile, n.tile) > 0.65) continue;
-          const along = b.forward(n.tile) * b.sign;
-          this.push(n, along < -0.25 ? (b.sign === 1 ? -1 : 1) : b.sign);
         }
       }
 

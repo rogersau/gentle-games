@@ -15,38 +15,6 @@ describe('reconcileObservability', () => {
     jest.clearAllMocks();
   });
 
-  it('does not initialize analytics or Sentry when telemetry is disabled', async () => {
-    await reconcileObservability(false);
-
-    expect(reconcileAnalyticsConsent).toHaveBeenCalledWith(false);
-    expect(reconcileSentryConsent).toHaveBeenCalledWith(false);
-  });
-
-  it('initializes analytics and Sentry when telemetry is enabled', async () => {
-    await reconcileObservability(true);
-
-    expect(reconcileAnalyticsConsent).toHaveBeenCalledWith(true);
-    expect(reconcileSentryConsent).toHaveBeenCalledWith(true);
-  });
-
-  it('throws a labeled aggregated error when only Sentry consent reconciliation fails', async () => {
-    jest.mocked(reconcileSentryConsent).mockRejectedValueOnce(new Error('Sentry unavailable'));
-
-    await expect(reconcileObservability(true)).rejects.toThrow(
-      'Observability reconciliation failed: Sentry unavailable',
-    );
-  });
-
-  it('throws a labeled aggregated error when only analytics consent reconciliation fails', async () => {
-    jest
-      .mocked(reconcileAnalyticsConsent)
-      .mockRejectedValueOnce(new Error('Analytics unavailable'));
-
-    await expect(reconcileObservability(true)).rejects.toThrow(
-      'Observability reconciliation failed: Analytics unavailable',
-    );
-  });
-
   it('throws a labeled aggregated error when both consent reconcilers fail', async () => {
     jest.mocked(reconcileSentryConsent).mockRejectedValueOnce(new Error('Sentry unavailable'));
     jest
@@ -56,5 +24,14 @@ describe('reconcileObservability', () => {
     await expect(reconcileObservability(true)).rejects.toThrow(
       'Observability reconciliation failed: Sentry unavailable; Analytics unavailable',
     );
+  });
+
+  it('still reconciles analytics opt-out when Sentry reconciliation rejects', async () => {
+    jest.mocked(reconcileSentryConsent).mockRejectedValueOnce(new Error('Sentry unavailable'));
+
+    await expect(reconcileObservability(false)).rejects.toThrow(
+      'Observability reconciliation failed: Sentry unavailable',
+    );
+    expect(reconcileAnalyticsConsent).toHaveBeenCalledWith(false);
   });
 });

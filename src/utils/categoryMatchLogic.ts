@@ -11,7 +11,6 @@ import {
 export interface CategoryMatchRound {
   item: CategoryMatchItem;
   categories: CategoryMatchCategoryConfig[];
-  sortingAttribute: 'type';
 }
 
 export const getCategoryMatchCategories = (
@@ -42,7 +41,6 @@ export const getCategoryMatchItems = (
 
 export const createCategoryMatchRound = (
   previousItem?: CategoryMatchItem,
-  _roundsCompleted = 0,
   random: () => number = Math.random,
   categoryCount: CategoryMatchCategoryCount = 2,
   pack: CategoryMatchPack = 'everyday',
@@ -55,7 +53,6 @@ export const createCategoryMatchRound = (
   return {
     item: availableItems[Math.floor(random() * availableItems.length)],
     categories: getCategoryMatchCategories(categoryCount, pack),
-    sortingAttribute: 'type',
   };
 };
 

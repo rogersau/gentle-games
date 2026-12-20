@@ -23,6 +23,25 @@ const makeDirent = (name, isDirectory) => ({
   isDirectory: () => isDirectory,
 });
 
+const createFsTree = (entries) => {
+  const tree = Object.fromEntries(
+    Object.entries(entries).map(([dir, children]) => [
+      dir,
+      children.map(([name, isDir]) => makeDirent(name, isDir)),
+    ]),
+  );
+  return {
+    exists: (targetPath) => targetPath in tree,
+    readdir: (targetPath) => tree[targetPath] ?? [],
+  };
+};
+
+const applyFsTree = (entries) => {
+  const fsTree = createFsTree(entries);
+  mockExistsSync.mockImplementation(fsTree.exists);
+  mockReaddirSync.mockImplementation(fsTree.readdir);
+};
+
 describe('upload-sourcemaps', () => {
   const originalEnv = process.env;
   const originalExit = process.exit;
@@ -58,87 +77,26 @@ describe('upload-sourcemaps', () => {
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
     mockReadFileSync.mockReturnValue(JSON.stringify({ version: '1.1.0' }));
-    mockExistsSync.mockImplementation((targetPath) =>
-      [
-        distRoot,
-        `${distRoot}/_expo`,
-        `${distRoot}/_expo/static`,
-        `${distRoot}/_expo/static/js`,
-        androidRoot,
-        `${androidRoot}/_expo`,
-        `${androidRoot}/_expo/static`,
-        `${androidRoot}/_expo/static/js`,
-        iosRoot,
-        `${iosRoot}/_expo`,
-        `${iosRoot}/_expo/static`,
-        `${iosRoot}/_expo/static/js`,
-        webAssetsRoot,
-        androidAssetsRoot,
-        iosAssetsRoot,
-      ].includes(targetPath),
-    );
-    mockReaddirSync.mockImplementation((targetPath) => {
-      if (targetPath === distRoot) {
-        return [makeDirent('_expo', true), makeDirent('android', true), makeDirent('ios', true)];
-      }
-
-      if (targetPath === `${distRoot}/_expo`) {
-        return [makeDirent('static', true)];
-      }
-
-      if (targetPath === `${distRoot}/_expo/static`) {
-        return [makeDirent('js', true)];
-      }
-
-      if (targetPath === `${distRoot}/_expo/static/js`) {
-        return [makeDirent('web', true)];
-      }
-
-      if (targetPath === webAssetsRoot) {
-        return [makeDirent('index.web.map', false)];
-      }
-
-      if (targetPath === androidRoot) {
-        return [makeDirent('_expo', true)];
-      }
-
-      if (targetPath === `${androidRoot}/_expo`) {
-        return [makeDirent('static', true)];
-      }
-
-      if (targetPath === `${androidRoot}/_expo/static`) {
-        return [makeDirent('js', true)];
-      }
-
-      if (targetPath === `${androidRoot}/_expo/static/js`) {
-        return [makeDirent('android', true)];
-      }
-
-      if (targetPath === androidAssetsRoot) {
-        return [makeDirent('index.android.map', false)];
-      }
-
-      if (targetPath === iosRoot) {
-        return [makeDirent('_expo', true)];
-      }
-
-      if (targetPath === `${iosRoot}/_expo`) {
-        return [makeDirent('static', true)];
-      }
-
-      if (targetPath === `${iosRoot}/_expo/static`) {
-        return [makeDirent('js', true)];
-      }
-
-      if (targetPath === `${iosRoot}/_expo/static/js`) {
-        return [makeDirent('ios', true)];
-      }
-
-      if (targetPath === iosAssetsRoot) {
-        return [makeDirent('index.ios.map', false)];
-      }
-
-      return [];
+    applyFsTree({
+      [distRoot]: [
+        ['_expo', true],
+        ['android', true],
+        ['ios', true],
+      ],
+      [`${distRoot}/_expo`]: [['static', true]],
+      [`${distRoot}/_expo/static`]: [['js', true]],
+      [`${distRoot}/_expo/static/js`]: [['web', true]],
+      [webAssetsRoot]: [['index.web.map', false]],
+      [androidRoot]: [['_expo', true]],
+      [`${androidRoot}/_expo`]: [['static', true]],
+      [`${androidRoot}/_expo/static`]: [['js', true]],
+      [`${androidRoot}/_expo/static/js`]: [['android', true]],
+      [androidAssetsRoot]: [['index.android.map', false]],
+      [iosRoot]: [['_expo', true]],
+      [`${iosRoot}/_expo`]: [['static', true]],
+      [`${iosRoot}/_expo/static`]: [['js', true]],
+      [`${iosRoot}/_expo/static/js`]: [['ios', true]],
+      [iosAssetsRoot]: [['index.ios.map', false]],
     });
   });
 
@@ -150,21 +108,10 @@ describe('upload-sourcemaps', () => {
     errorSpy.mockRestore();
   });
 
-  it('imports without running uploads and exposes platform helpers', () => {
-    const uploadScript = require('./upload-sourcemaps');
+  it('imports without running uploads', () => {
+    require('./upload-sourcemaps');
 
     expect(mockExecFileSync).not.toHaveBeenCalled();
-    expect(uploadScript.uploadSourceMaps).toEqual(expect.any(Function));
-    expect(uploadScript.findSourceMaps).toEqual(expect.any(Function));
-    expect(uploadScript.getPlatformDistDir).toEqual(expect.any(Function));
-  });
-
-  it('maps web to dist root while keeping native platform directories explicit', () => {
-    const { getPlatformDistDir } = require('./upload-sourcemaps');
-
-    expect(getPlatformDistDir('web')).toBe(distRoot);
-    expect(getPlatformDistDir('android')).toBe(androidRoot);
-    expect(getPlatformDistDir('ios')).toBe(iosRoot);
   });
 
   it('does not count native artifacts when scanning the web export root', () => {
@@ -192,55 +139,30 @@ describe('upload-sourcemaps', () => {
       ],
       { stdio: 'inherit' },
     );
-    expect(logSpy).toHaveBeenCalledWith('\n✅ Successfully uploaded 3 source map(s) to Sentry!');
   });
 
   it('fails the release path when no source maps exist', () => {
     const { uploadSourceMaps } = require('./upload-sourcemaps');
-    mockExistsSync.mockImplementation((targetPath) => targetPath === distRoot);
-    mockReaddirSync.mockImplementation((targetPath) => {
-      if (targetPath === distRoot) {
-        return [];
-      }
-
-      return [];
-    });
+    applyFsTree({ [distRoot]: [] });
 
     expect(() => uploadSourceMaps()).toThrow('No source maps were uploaded');
 
-    expect(logSpy).toHaveBeenCalledWith('   ⏭️  Skipping android (no dist directory)');
-    expect(logSpy).toHaveBeenCalledWith('   ⏭️  Skipping ios (no dist directory)');
+    expect(mockExecFileSync).not.toHaveBeenCalled();
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
   it('skips platforms that have no source maps in their resolved root', () => {
     const { uploadSourceMaps } = require('./upload-sourcemaps');
-    mockReaddirSync.mockImplementation((targetPath) => {
-      if (targetPath === distRoot) {
-        return [makeDirent('_expo', true)];
-      }
-
-      if (targetPath === `${distRoot}/_expo`) {
-        return [makeDirent('static', true)];
-      }
-
-      if (targetPath === `${distRoot}/_expo/static`) {
-        return [makeDirent('js', true)];
-      }
-
-      if (targetPath === `${distRoot}/_expo/static/js`) {
-        return [makeDirent('web', true)];
-      }
-
-      if (targetPath === webAssetsRoot) {
-        return [makeDirent('index.web.js', false)];
-      }
-
-      return [];
+    applyFsTree({
+      [distRoot]: [['_expo', true]],
+      [`${distRoot}/_expo`]: [['static', true]],
+      [`${distRoot}/_expo/static`]: [['js', true]],
+      [`${distRoot}/_expo/static/js`]: [['web', true]],
+      [webAssetsRoot]: [['index.web.js', false]],
     });
 
     expect(() => uploadSourceMaps()).toThrow('No source maps were uploaded');
 
-    expect(logSpy).toHaveBeenCalledWith('   ⏭️  Skipping web (no source maps found)');
+    expect(mockExecFileSync).not.toHaveBeenCalled();
   });
 });

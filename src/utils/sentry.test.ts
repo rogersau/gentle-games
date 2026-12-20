@@ -8,6 +8,7 @@ describe('sentry consent lifecycle and payload scrubbing', () => {
   const mockClear = jest.fn();
   const mockSetClient = jest.fn();
   const mockOptions = { enabled: true };
+  const mockLoadSentry = jest.fn();
 
   beforeEach(() => {
     jest.resetModules();
@@ -31,26 +32,56 @@ describe('sentry consent lifecycle and payload scrubbing', () => {
       __esModule: true,
       default: { removeItem: mockRemoveItem },
     }));
-    jest.doMock('@sentry/react-native', () => ({
-      init: mockInit,
-      setUser: mockSetUser,
-      addBreadcrumb: mockAddBreadcrumb,
-      captureException: mockCaptureException,
-      close: mockClose,
-      getClient: () => ({ getOptions: () => mockOptions }),
-      getCurrentScope: () => ({ clear: mockClear, setClient: mockSetClient }),
-      getIsolationScope: () => ({ clear: mockClear }),
-    }));
+    jest.doMock('@sentry/react-native', () => {
+      mockLoadSentry();
+      return {
+        init: mockInit,
+        setUser: mockSetUser,
+        addBreadcrumb: mockAddBreadcrumb,
+        captureException: mockCaptureException,
+        close: mockClose,
+        getClient: () => ({ getOptions: () => mockOptions }),
+        getCurrentScope: () => ({ clear: mockClear, setClient: mockSetClient }),
+        getIsolationScope: () => ({ clear: mockClear }),
+      };
+    });
   });
 
-  it('keeps all capture helpers disabled without consent', async () => {
+  it('keeps all capture helpers disabled and never loads the SDK without consent', async () => {
     const sentry = require('./sentry');
     await sentry.reconcileSentryConsent(false);
-    sentry.addActionBreadcrumb('flip', 'game_action');
     sentry.captureScreenError(new Error('test'), { screen: 'Home' });
+    expect(mockLoadSentry).not.toHaveBeenCalled();
     expect(mockInit).not.toHaveBeenCalled();
     expect(mockAddBreadcrumb).not.toHaveBeenCalled();
     expect(mockCaptureException).not.toHaveBeenCalled();
+  });
+
+  it('does not load the SDK when DSN is missing', async () => {
+    jest.doMock('expo-constants', () => ({
+      __esModule: true,
+      default: {
+        expoConfig: {
+          extra: {
+            sentryDsn: undefined,
+            sentryDebug: true,
+            sentryRelease: 'gentle-games@1.1.0',
+          },
+        },
+      },
+    }));
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const sentry = require('./sentry');
+      await sentry.reconcileSentryConsent(true);
+      expect(mockLoadSentry).not.toHaveBeenCalled();
+      expect(mockInit).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[Sentry] DSN not configured. Error monitoring disabled.',
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('removes the legacy shared identity and only initializes once for repeated consent', async () => {
@@ -197,6 +228,7 @@ describe('sentry consent lifecycle and payload scrubbing', () => {
     finishCleanup();
     await enable;
     await disable;
+    expect(mockLoadSentry).not.toHaveBeenCalled();
     expect(mockInit).not.toHaveBeenCalled();
   });
 

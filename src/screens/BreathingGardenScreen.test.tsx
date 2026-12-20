@@ -14,8 +14,21 @@ const mockUpdateSettings = jest.fn();
 const mockUpdateGameSettings = jest.fn();
 let appStateHandlers: ((state: AppStateStatus) => void)[] = [];
 
-const mockSettings: any = {
-  movement: 'lively' as 'lively' | 'gentle' | 'still',
+const mockSettings: {
+  movement: 'lively' | 'gentle' | 'still';
+  soundEnabled: boolean;
+  soundVolume: number;
+  difficulty: string;
+  theme: string;
+  showCardPreview: boolean;
+  colorMode: string;
+  pressureFreeMode: boolean;
+  showMochiInGames: boolean;
+  gameSettings: {
+    'breathing-garden': { sessionLength: 'open-ended' | 3 | 5 | 10; visualCue: boolean };
+  };
+} = {
+  movement: 'lively',
   soundEnabled: true,
   soundVolume: 0.5,
   difficulty: 'medium',
@@ -117,33 +130,33 @@ describe('BreathingGardenScreen', () => {
     const screen = render(<BreathingGardenScreen />);
     fireEvent.press(screen.getByTestId('breathing-start-ball'));
     expect(screen.getByTestId('breathing-ball', { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.getByText('Breathe in')).toBeTruthy();
+    expect(screen.getByText('Breathe In')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('breathing-ball-toggle'));
     expect(screen.getByTestId('breathing-resume')).toBeTruthy();
-    expect(screen.getByText('games.breathingGarden.paused')).toBeTruthy();
+    expect(screen.getByText('Paused — take your time')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('breathing-ball-toggle'));
     expect(screen.getByTestId('breathing-pause')).toBeTruthy();
-    expect(screen.getByText('Breathe in')).toBeTruthy();
+    expect(screen.getByText('Breathe In')).toBeTruthy();
   });
 
   it('keeps pause and stop outside scrolling content and pauses music with the session', () => {
     const screen = render(<BreathingGardenScreen />);
     fireEvent.press(screen.getByTestId('breathing-start'));
     const scrollContent = within(screen.UNSAFE_getByType(ScrollView));
-    expect(screen.getByText('Breathe in')).toBeTruthy();
+    expect(screen.getByText('Breathe In')).toBeTruthy();
     expect(scrollContent.queryByTestId('breathing-pause')).toBeNull();
     expect(scrollContent.queryByTestId('breathing-stop')).toBeNull();
 
     fireEvent.press(screen.getByTestId('breathing-pause'));
     expect(mockStopMusic).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('breathing-resume')).toBeTruthy();
-    expect(screen.getByText('games.breathingGarden.paused')).toBeTruthy();
-    expect(screen.queryByText('Breathe in')).toBeNull();
+    expect(screen.getByText('Paused — take your time')).toBeTruthy();
+    expect(screen.queryByText('Breathe In')).toBeNull();
 
     fireEvent.press(screen.getByTestId('breathing-resume'));
-    expect(screen.getByText('Breathe in')).toBeTruthy();
+    expect(screen.getByText('Breathe In')).toBeTruthy();
     fireEvent.press(screen.getByTestId('game-more'));
     fireEvent.press(screen.getByTestId('breathing-stop'));
     expect(screen.getByTestId('breathing-complete')).toBeTruthy();
@@ -192,9 +205,9 @@ describe('BreathingGardenScreen', () => {
     fireEvent.press(screen.getByTestId('breathing-start'));
     expect(screen.queryByTestId('breathing-ball', { includeHiddenElements: true })).toBeNull();
     expect(screen.queryByTestId('breathing-static-progress')).toBeNull();
-    expect(screen.getByText('Breathe in')).toBeTruthy();
+    expect(screen.getByText('Breathe In')).toBeTruthy();
     advance(BREATHING_PHASE_DURATION_MS);
-    expect(screen.getByText('Breathe out')).toBeTruthy();
+    expect(screen.getByText('Breathe Out')).toBeTruthy();
   });
 
   it('toggles music and respects global sound', () => {
@@ -219,7 +232,7 @@ describe('BreathingGardenScreen', () => {
     act(() => appStateHandlers.forEach((handler) => handler('active')));
     advance(BREATHING_CYCLE_DURATION_MS);
     expect(screen.getByTestId('breathing-resume')).toBeTruthy();
-    expect(screen.queryByText('Breathe in')).toBeNull();
+    expect(screen.queryByText('Breathe In')).toBeNull();
 
     mockStopMusic.mockClear();
     fireEvent.press(screen.getByTestId('game-home'));

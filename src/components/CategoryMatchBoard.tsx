@@ -8,15 +8,21 @@ import {
   StyleSheet,
   Text,
   View,
+  type GestureResponderEvent,
+  type LayoutRectangle,
+  type ViewStyle,
 } from 'react-native';
-import { GamePicture } from '../ui/components/GamePicture';
-import type { GestureResponderEvent, LayoutRectangle, ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { GamePicture } from '../ui/components/GamePicture';
+import { AppButton } from '../ui/components';
+import { GuidedPracticePrompt } from '../ui/components/GuidedPracticePrompt';
+import { ControlIcon } from '../ui/components/ControlIcon';
+import { Lip, Radius, Space, TypeStyle } from '../ui/tokens';
 import type {
   CategoryMatchCategory,
   CategoryMatchCategoryCount,
-  CategoryMatchPack,
   CategoryMatchItem,
+  CategoryMatchPack,
   ThemeColors,
 } from '../types';
 import {
@@ -27,12 +33,8 @@ import {
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { useSettings } from '../context/SettingsContext';
 import { playMatchSound } from '../utils/sounds';
-import { Lip, Radius, Space, TypeStyle } from '../ui/tokens';
-import { createGuidedRoundController } from '../guided-practice/controller';
-import { GuidedPracticePrompt } from '../ui/components/GuidedPracticePrompt';
-import { ControlIcon } from '../ui/components/ControlIcon';
+import { useGuidedRound } from '../guided-practice/controller';
 import { webGameDragSurface } from '../utils/pwaInteractionGuards';
-import { AppButton } from '../ui/components';
 
 interface CategoryMatchBoardProps {
   renderShell?: (
@@ -48,7 +50,6 @@ interface CategoryMatchBoardProps {
   onCorrectMatch?: (item: CategoryMatchItem, category: CategoryMatchCategory) => void;
   onIncorrectMatch?: () => void;
 }
-
 interface DragStart {
   pageX: number;
   pageY: number;
@@ -78,10 +79,17 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const isDark = themeIsDark ?? resolvedMode === 'dark';
   const inShell = Boolean(renderShell);
   const styles = useMemo(() => createStyles(colors, isDark, inShell), [colors, isDark, inShell]);
-  const [controller] = useState(() => createGuidedRoundController({ hintAfter: 1, modelAfter: 2 }));
-  const [guidedRound, setGuidedRound] = useState(controller.getState);
+  const {
+    guidedRound,
+    getState: getGuidedState,
+    attempt: attemptGuided,
+    showHint: handleHint,
+    skip: skipGuided,
+    startNextExample,
+  } = useGuidedRound({ hintAfter: 1, modelAfter: 2 });
+
   const [round, setRound] = useState(() =>
-    createCategoryMatchRound(undefined, 0, Math.random, categoryCount, pack),
+    createCategoryMatchRound(undefined, Math.random, categoryCount, pack),
   );
   const [triedWrongCategories, setTriedWrongCategories] = useState<CategoryMatchCategory[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -93,19 +101,18 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const rowLayout = useRef<LayoutRectangle | null>(null);
   const zoneLayouts = useRef<Partial<Record<CategoryMatchCategory, LayoutRectangle>>>({});
 
+  const { item, categories } = round;
+  const { phase } = guidedRound;
   const tokenSize = Math.max(72, Math.min(104, Math.floor(width * 0.24)));
   const zoneMinHeight = Math.max(88, Math.min(110, Math.floor(height * 0.18)));
-  const itemLabel = t(`games.categoryMatch.items.${round.item.name}`, {
-    defaultValue: round.item.name,
-  });
-  const categoryLabel = t(`games.categoryMatch.categories.${round.item.category}`);
-  const roundFinished = guidedRound.phase === 'corrected' || guidedRound.phase === 'skipped';
+  const itemLabel = t(`games.categoryMatch.items.${item.name}`, { defaultValue: item.name });
+  const categoryLabel = t(`games.categoryMatch.categories.${item.category}`);
+  const roundFinished = phase === 'corrected' || phase === 'skipped';
+  const autoAdvance = settings.autoAdvance !== false;
 
   const showFeedback = useCallback((message: string) => {
     setFeedback(message);
-    if (Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility(message);
-    }
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
   }, []);
 
   const resetDrag = useCallback(
@@ -129,19 +136,17 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   // Taps, keyboard activation and drag release share the same answer path.
   const answerCategory = useCallback(
     (category: CategoryMatchCategory) => {
-      if (roundFinished || controller.getState() !== guidedRound) return;
-
-      const isCorrect = isCategoryMatchCorrect(round.item, category);
-      setGuidedRound(controller.attempt(isCorrect));
+      if (roundFinished || getGuidedState() !== guidedRound) return;
+      const isCorrect = isCategoryMatchCorrect(item, category);
+      attemptGuided(isCorrect);
       setIsTokenSelected(false);
       resetDrag(!isCorrect);
-
       if (isCorrect) {
         showFeedback(
           t('games.categoryMatch.correctFeedback', { item: itemLabel, category: categoryLabel }),
         );
         void playMatchSound(settings);
-        onCorrectMatch?.(round.item, category);
+        onCorrectMatch?.(item, category);
       } else {
         setTriedWrongCategories((prev) => (prev.includes(category) ? prev : [...prev, category]));
         showFeedback(t('games.categoryMatch.incorrectFeedback'));
@@ -149,14 +154,15 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
       }
     },
     [
+      attemptGuided,
       categoryLabel,
-      controller,
+      getGuidedState,
       guidedRound,
+      item,
       itemLabel,
       onCorrectMatch,
       onIncorrectMatch,
       resetDrag,
-      round.item,
       roundFinished,
       settings,
       showFeedback,
@@ -164,138 +170,101 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
     ],
   );
 
-  const handleNextRound = useCallback(() => {
-    if (!roundFinished || controller.getState() !== guidedRound) return;
-    const nextState = controller.startNextExample();
-    setGuidedRound(nextState);
-    setRound(
-      createCategoryMatchRound(
-        round.item,
-        nextState.exampleNumber,
-        Math.random,
-        categoryCount,
-        pack,
-      ),
-    );
+  const advanceRound = useCallback(() => {
+    startNextExample();
+    setRound(createCategoryMatchRound(item, Math.random, categoryCount, pack));
     setTriedWrongCategories([]);
     setFeedback(null);
-  }, [categoryCount, controller, guidedRound, pack, round.item, roundFinished]);
+  }, [categoryCount, item, pack, startNextExample]);
 
-  const autoAdvance = settings.autoAdvance !== false;
+  const handleNextRound = useCallback(() => {
+    if (!roundFinished || getGuidedState() !== guidedRound) return;
+    advanceRound();
+  }, [advanceRound, getGuidedState, guidedRound, roundFinished]);
+
   useEffect(() => {
-    if (!autoAdvance || guidedRound.phase !== 'corrected') return;
+    if (!autoAdvance || phase !== 'corrected') return;
     const timer = setTimeout(handleNextRound, AUTO_ADVANCE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [autoAdvance, guidedRound.phase, handleNextRound]);
-
-  const handleHint = () => {
-    setGuidedRound(controller.showHint());
-  };
-
-  const handleReplay = () => {
-    setGuidedRound(controller.replayInstructions());
-    showFeedback(t('games.categoryMatch.sortingInstruction'));
-  };
+  }, [autoAdvance, handleNextRound, phase]);
 
   const handleSkip = () => {
-    if (roundFinished || controller.getState() !== guidedRound) return;
-    const skippedState = controller.skip();
+    if (roundFinished || getGuidedState() !== guidedRound) return;
+    skipGuided();
     setIsTokenSelected(false);
     resetDrag(false);
-    if (autoAdvance) {
-      const nextState = controller.startNextExample();
-      setGuidedRound(nextState);
-      setRound(
-        createCategoryMatchRound(
-          round.item,
-          nextState.exampleNumber,
-          Math.random,
-          categoryCount,
-          pack,
-        ),
-      );
-      setTriedWrongCategories([]);
-      setFeedback(null);
-    } else {
-      setGuidedRound(skippedState);
-      showFeedback(t('games.categoryMatch.skippedFeedback', { item: itemLabel }));
-    }
+    if (autoAdvance) advanceRound();
+    else showFeedback(t('games.categoryMatch.skippedFeedback', { item: itemLabel }));
   };
+
+  const dragRef = useRef({ answerCategory, resetDrag, categories, roundFinished });
+  dragRef.current = { answerCategory, resetDrag, categories, roundFinished };
 
   const panResponder = useMemo(() => {
     const getDropCategory = (x: number, y: number) => {
       const row = rowLayout.current;
       if (!row) return null;
       return (
-        round.categories.find(({ id }) => {
-          const zone = zoneLayouts.current[id];
-          if (!zone) return false;
-          const zoneX = row.x + zone.x;
-          const zoneY = row.y + zone.y;
-          return x >= zoneX && x <= zoneX + zone.width && y >= zoneY && y <= zoneY + zone.height;
+        dragRef.current.categories.find(({ id }) => {
+          const z = zoneLayouts.current[id];
+          if (!z) return false;
+          const zx = row.x + z.x;
+          const zy = row.y + z.y;
+          return x >= zx && x <= zx + z.width && y >= zy && y <= zy + z.height;
         })?.id ?? null
       );
     };
-
-    const moveToken = ({ nativeEvent }: GestureResponderEvent) => {
+    const moveToken = ({ nativeEvent: e }: GestureResponderEvent) => {
       const start = dragStart.current;
       if (!start) return;
       start.dragging = true;
-      const x = nativeEvent.pageX - start.pageX;
-      const y = nativeEvent.pageY - start.pageY;
-      dragPosition.setValue({ x, y });
-      setHoveredCategory(getDropCategory(start.x + x, start.y + y));
+      const dx = e.pageX - start.pageX;
+      const dy = e.pageY - start.pageY;
+      dragPosition.setValue({ x: dx, y: dy });
+      setHoveredCategory(getDropCategory(start.x + dx, start.y + dy));
     };
 
     return PanResponder.create({
-      onStartShouldSetPanResponderCapture: ({ nativeEvent }) => {
+      onStartShouldSetPanResponderCapture: ({ nativeEvent: e }) => {
         const layout = tokenLayout.current;
-        if (nativeEvent.touches.length !== 1) {
-          if (dragStart.current) resetDrag(true);
-        } else if (!roundFinished && layout) {
-          // The view stays in place while its picture moves. Capture the finger's
-          // position in the play area before PanResponder takes over from the tap.
+        if (e.touches.length !== 1) {
+          if (dragStart.current) dragRef.current.resetDrag(true);
+        } else if (!dragRef.current.roundFinished && layout) {
+          // Capture finger position in the play area before PanResponder claims the gesture.
           dragStart.current = {
-            pageX: nativeEvent.pageX,
-            pageY: nativeEvent.pageY,
-            x: layout.x + nativeEvent.locationX,
-            y: layout.y + nativeEvent.locationY,
+            pageX: e.pageX,
+            pageY: e.pageY,
+            x: layout.x + e.locationX,
+            y: layout.y + e.locationY,
             dragging: false,
           };
         }
         return false;
       },
-      onMoveShouldSetPanResponder: ({ nativeEvent }) => {
-        const start = dragStart.current;
+      onMoveShouldSetPanResponder: ({ nativeEvent: e }) => {
+        const s = dragStart.current;
         return (
-          !roundFinished &&
-          !!start &&
-          Math.hypot(nativeEvent.pageX - start.pageX, nativeEvent.pageY - start.pageY) >
-            DRAG_THRESHOLD
+          !dragRef.current.roundFinished &&
+          s !== null &&
+          Math.hypot(e.pageX - s.pageX, e.pageY - s.pageY) > DRAG_THRESHOLD
         );
       },
       onPanResponderGrant: moveToken,
       onPanResponderMove: moveToken,
-      onPanResponderStart: ({ nativeEvent }) => {
-        if (nativeEvent.touches.length > 1) resetDrag(true);
+      onPanResponderStart: ({ nativeEvent: e }) => {
+        if (e.touches.length > 1) dragRef.current.resetDrag(true);
       },
-      onPanResponderRelease: ({ nativeEvent }) => {
-        const start = dragStart.current;
-        const category = start?.dragging
-          ? getDropCategory(
-              start.x + nativeEvent.pageX - start.pageX,
-              start.y + nativeEvent.pageY - start.pageY,
-            )
+      onPanResponderRelease: ({ nativeEvent: e }) => {
+        const s = dragStart.current;
+        const category = s?.dragging
+          ? getDropCategory(s.x + e.pageX - s.pageX, s.y + e.pageY - s.pageY)
           : null;
-        if (category) {
-          answerCategory(category);
-        } else {
-          resetDrag(true);
-        }
+        if (category) dragRef.current.answerCategory(category);
+        else dragRef.current.resetDrag(true);
       },
-      onPanResponderTerminate: () => resetDrag(true),
+      onPanResponderTerminate: () => dragRef.current.resetDrag(true),
     });
-  }, [answerCategory, dragPosition, resetDrag, round.categories, roundFinished]);
+  }, [dragPosition]);
 
   const next = (
     <AppButton
@@ -309,7 +278,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   );
   const action = roundFinished ? (
     next
-  ) : guidedRound.phase === 'independent' ? (
+  ) : phase === 'independent' ? (
     <AppButton
       icon='eye'
       label={t('games.categoryMatch.showHint')}
@@ -331,10 +300,10 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
         />
       );
   const prompt = t('games.categoryMatch.interactionInstruction');
+
   const board = (
     <View style={[styles.container, { width }]} testID='category-match-board'>
       {!renderShell && <Text style={styles.instruction}>{prompt}</Text>}
-
       <View>
         <View
           {...(!roundFinished && webGameDragSurface)}
@@ -363,11 +332,11 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                 style={[
                   styles.draggableToken,
                   isTokenSelected && styles.selectedToken,
-                  pressed && !roundFinished && styles.tokenPressed,
+                  pressed && !roundFinished && styles.pressed,
                   { transform: dragPosition.getTranslateTransform() },
                 ]}
               >
-                <GamePicture name={round.item.name} size={Math.floor(tokenSize * 0.62)} />
+                <GamePicture name={item.name} size={Math.floor(tokenSize * 0.62)} />
               </Animated.View>
             )}
           </Pressable>
@@ -380,13 +349,12 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
             rowLayout.current = nativeEvent.layout;
           }}
         >
-          {round.categories.map(({ id }) => {
+          {categories.map(({ id }) => {
             const label = t(`games.categoryMatch.categories.${id}`);
-            const examples = getCategoryMatchExamples(id, round.item.id, 3);
-            const isMatch = id === round.item.category;
-            const isMatched = isMatch && guidedRound.phase === 'corrected';
-            const isHinted = isMatch && guidedRound.phase === 'hinted';
-            const isModelled = isMatch && guidedRound.phase === 'modelled';
+            const isMatch = id === item.category;
+            const isMatched = isMatch && phase === 'corrected';
+            const isHinted = isMatch && phase === 'hinted';
+            const isModelled = isMatch && phase === 'modelled';
             const isTriedWrong = !roundFinished && triedWrongCategories.includes(id);
             return (
               <Pressable
@@ -410,7 +378,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                   { minHeight: zoneMinHeight },
                   pressed &&
                     !roundFinished && [
-                      styles.zoneCardPressed,
+                      styles.pressed,
                       { minHeight: zoneMinHeight - Lip.pressSink },
                     ],
                   isTriedWrong && styles.zoneCardTried,
@@ -425,7 +393,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                     ✓
                   </Text>
                 ) : isModelled ? (
-                  <View style={styles.modelCue} aria-hidden testID={`category-model-cue-${id}`}>
+                  <View style={styles.cornerCue} aria-hidden testID={`category-model-cue-${id}`}>
                     <ControlIcon
                       name='tap'
                       color={colors.seaInk ?? colors.skyInk ?? colors.text}
@@ -434,7 +402,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                   </View>
                 ) : null}
                 <View style={styles.exampleRow} aria-hidden>
-                  {examples.map((ex) => (
+                  {getCategoryMatchExamples(id, item.id, 3).map((ex) => (
                     <GamePicture key={ex.id} name={ex.name} size={categoryCount === 3 ? 24 : 30} />
                   ))}
                 </View>
@@ -461,7 +429,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
       </View>
 
       {roundFinished ? (
-        renderShell ? null : (
+        inShell ? null : (
           next
         )
       ) : (
@@ -479,17 +447,16 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
               {t('games.categoryMatch.model', { item: itemLabel, category: categoryLabel })}
             </Text>
           }
-          replayLabel={t('games.categoryMatch.replay')}
           skipLabel={t('games.categoryMatch.skip')}
-          onReplay={handleReplay}
           onHint={handleHint}
           hintLabel={t('games.categoryMatch.showHint')}
           onSkip={handleSkip}
-          hideActions={!!renderShell}
+          hideActions={inShell}
         />
       )}
     </View>
   );
+
   return renderShell ? renderShell(prompt, action, board, more) : board;
 };
 
@@ -497,16 +464,33 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
 // use the calm sea pair, a match uses moss, and a wrong try simply dims. Never red.
 const createStyles = (colors: ThemeColors, isDark: boolean, inShell: boolean) => {
   const cardText = colors.text;
-  const paper = colors.surface ?? colors.cardFront;
   const lineBorder = colors.line ?? colors.border;
   const lip = colors.lip ?? colors.border;
-  const hintFill = colors.sea ?? colors.sky ?? colors.primary;
   const hintBorder = colors.seaInk ?? colors.skyInk ?? cardText;
-  const matchFill = colors.moss ?? colors.sage ?? colors.success;
   const matchInk = colors.mossInk ?? colors.sageInk ?? cardText;
+  const paperCard = {
+    borderRadius: Radius.card,
+    borderWidth: 2,
+    borderColor: lineBorder,
+    borderBottomWidth: Lip.width,
+    borderBottomColor: lip,
+    backgroundColor: colors.surface ?? colors.cardFront,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  };
+  const hintCard = {
+    backgroundColor: colors.sea ?? colors.sky ?? colors.primary,
+    borderColor: hintBorder,
+    borderBottomColor: hintBorder,
+  };
+  const centerRow = {
+    flexDirection: 'row' as const,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+    gap: Space.xs,
+  };
 
   return StyleSheet.create({
-    // Inside GameShell the stage is already the sunken well, so the board adds no second box.
     container: inShell
       ? { paddingVertical: Space.xs }
       : {
@@ -518,104 +502,38 @@ const createStyles = (colors: ThemeColors, isDark: boolean, inShell: boolean) =>
         },
     instruction: {
       ...TypeStyle.body,
-      color: colors.text,
+      color: cardText,
       textAlign: 'center',
       marginBottom: Space.md,
     },
-    feedback: {
-      ...TypeStyle.bodySm,
-      color: colors.text,
-      textAlign: 'center',
-      flexShrink: 1,
-    },
-    feedbackRow: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: Space.xs,
-      marginTop: Space.sm,
-    },
-    // Flat paper: no drop shadow or Android elevation on the card being sorted.
+    feedback: { ...TypeStyle.bodySm, color: cardText, textAlign: 'center', flexShrink: 1 },
+    feedbackRow: { ...centerRow, marginTop: Space.sm },
     dragSurface: { alignSelf: 'center', zIndex: 1 },
     tokenPressable: { flex: 1 },
-    // The picture to sort: a raised paper sheet with a solid tonal lip.
-    draggableToken: {
-      flex: 1,
-      borderRadius: Radius.card,
-      backgroundColor: paper,
-      borderWidth: 2,
-      borderColor: lineBorder,
-      borderBottomWidth: Lip.width,
-      borderBottomColor: lip,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    // Selected: a calm 2px text-light ring; the lip stays put so nothing moves.
+    draggableToken: { ...paperCard, flex: 1 },
     selectedToken: { borderColor: colors.textLight ?? cardText },
-    // Press = sink 2px into the lip without moving neighbours.
-    tokenPressed: {
-      marginTop: Lip.pressSink,
-      borderBottomWidth: Lip.pressedWidth,
-    },
-    zoneRow: {
-      flexDirection: 'row',
-      gap: Space.md,
-      marginTop: Space.lg,
-    },
-    // Group trays: paper sheets with a hairline edge and a solid 3px tonal lip.
+    pressed: { marginTop: Lip.pressSink, borderBottomWidth: Lip.pressedWidth },
+    zoneRow: { flexDirection: 'row', gap: Space.md, marginTop: Space.lg },
     zoneCard: {
+      ...paperCard,
       flex: 1,
       minWidth: 0,
-      borderRadius: Radius.card,
-      borderWidth: 2,
-      borderColor: lineBorder,
-      borderBottomWidth: Lip.width,
-      borderBottomColor: lip,
-      backgroundColor: paper,
-      alignItems: 'center',
-      justifyContent: 'center',
       paddingHorizontal: Space.xs,
       paddingVertical: Space.md,
       gap: Space.xs,
     },
-    zoneCardPressed: {
-      marginTop: Lip.pressSink,
-      borderBottomWidth: Lip.pressedWidth,
-    },
     zoneCardActive: { borderColor: cardText, borderBottomColor: cardText },
     zoneCardTried: { opacity: 0.48, borderColor: lineBorder },
-    zoneCardHinted: {
-      backgroundColor: hintFill,
-      borderColor: hintBorder,
-      borderBottomColor: hintBorder,
-    },
-    zoneCardModelled: {
-      backgroundColor: hintFill,
-      borderColor: hintBorder,
-      borderBottomColor: hintBorder,
-      borderStyle: 'dashed',
-    },
+    zoneCardHinted: hintCard,
+    zoneCardModelled: { ...hintCard, borderStyle: 'dashed' },
     zoneCardMatched: {
+      backgroundColor: colors.moss ?? colors.sage ?? colors.success,
       borderColor: matchInk,
       borderBottomColor: matchInk,
-      backgroundColor: matchFill,
     },
-    exampleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: Space.xs,
-    },
-    modelCue: {
-      position: 'absolute',
-      top: Space.xs,
-      end: Space.sm,
-    },
-    zoneLabel: {
-      ...TypeStyle.buttonSm,
-      color: cardText,
-      textAlign: 'center',
-    },
+    exampleRow: centerRow,
+    cornerCue: { position: 'absolute', top: Space.xs, end: Space.sm },
+    zoneLabel: { ...TypeStyle.buttonSm, color: cardText, textAlign: 'center' },
     matchMark: {
       position: 'absolute',
       top: Space.xs,
@@ -623,11 +541,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean, inShell: boolean) =>
       fontSize: 16,
       fontFamily: TypeStyle.label.fontFamily,
       color: matchInk,
-    },
-    nextButton: {
-      marginTop: Space.md,
-      alignSelf: 'center',
-      maxWidth: 320,
     },
   });
 };

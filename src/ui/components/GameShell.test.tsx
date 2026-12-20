@@ -54,7 +54,7 @@ it('offers replay and Home inline', () => {
   const onHome = jest.fn();
   const screen = render(<GameCompletion message='Finished' onReplay={onReplay} onHome={onHome} />);
   fireEvent.press(screen.getByRole('button', { name: 'Play again' }));
-  fireEvent.press(screen.getByRole('button', { name: 'common.home' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Home' }));
   expect(onReplay).toHaveBeenCalledTimes(1);
   expect(onHome).toHaveBeenCalledTimes(1);
 });

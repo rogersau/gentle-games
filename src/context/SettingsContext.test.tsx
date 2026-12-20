@@ -71,9 +71,6 @@ const TestConsumer = () => {
       <Text testID='glitter-ripples'>
         {String(settings.gameSettings?.['glitter-fall'].ripples)}
       </Text>
-      <Text testID='breathing-session'>
-        {String(settings.gameSettings?.['breathing-garden'].sessionLength)}
-      </Text>
       <Text testID='saving'>{String(!!isSaving)}</Text>
       <Text testID='persistence-error'>{persistenceError ?? ''}</Text>
       <TouchableOpacity testID='set-volume' onPress={() => updateSettings({ soundVolume: 0.9 })}>
@@ -84,12 +81,6 @@ const TestConsumer = () => {
         onPress={() => updateSettings({ soundEnabled: false })}
       >
         <Text>set-sound-off</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        testID='set-language-us'
-        onPress={() => updateSettings({ language: 'en-US' })}
-      >
-        <Text>set-language-us</Text>
       </TouchableOpacity>
       <TouchableOpacity testID='set-hard' onPress={() => updateSettings({ difficulty: 'hard' })}>
         <Text>set-hard</Text>
@@ -150,21 +141,24 @@ const TestConsumer = () => {
   );
 };
 
+const renderSettings = async (stored: string | null = null) => {
+  storage.getItem.mockResolvedValueOnce(stored);
+  const screen = render(
+    <SettingsProvider>
+      <TestConsumer />
+    </SettingsProvider>,
+  );
+  await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
+  return screen;
+};
+
 describe('SettingsContext', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('defaults telemetryEnabled to false for fresh installs', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
+  it('defaults safety, privacy, and unfinished-game gates on fresh installs', async () => {
+    const screen = await renderSettings();
 
     expect(screen.getByTestId('telemetry').props.children).toBe('false');
     expect(screen.getByTestId('sound').props.children).toBe('false');
@@ -172,47 +166,16 @@ describe('SettingsContext', () => {
     expect(defaultSettings.showMochiInGames).toBe(false);
     expect(screen.getByTestId('pressure-free').props.children).toBe('true');
     expect(screen.getByTestId('difficulty').props.children).toBe('easy');
-    expect(screen.getByTestId('memory-pairs').props.children).toBe('2');
-    expect(screen.getByTestId('category-count').props.children).toBe('2');
-    expect(screen.getByTestId('number-picnic-max').props.children).toBe('5');
-    expect(screen.getByTestId('number-picnic-stage').props.children).toBe('1-5');
-    expect(screen.getByTestId('number-picnic-mode').props.children).toBe('make-amount');
-    expect(screen.getByTestId('number-picnic-spoken').props.children).toBe('false');
-    expect(screen.getByTestId('pattern-level').props.children).toBe('starter');
-    expect(screen.getByTestId('glitter-preset').props.children).toBe('watch');
-    expect(screen.getByTestId('glitter-ripples').props.children).toBe('true');
-    expect(screen.getByTestId('breathing-session').props.children).toBe('5');
-  });
-
-  it('hides unfinished games on fresh installs', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-
     expect(screen.getByTestId('unfinishedGames').props.children).toBe('false');
   });
 
   it('migrates legacy Number Picnic settings into stages and learning controls', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 3,
         gameSettings: { 'number-picnic': { maxQuantity: 8 } },
       }),
     );
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     expect(screen.getByTestId('number-picnic-stage').props.children).toBe('6-10');
     expect(screen.getByTestId('number-picnic-mode').props.children).toBe('make-amount');
@@ -238,7 +201,7 @@ describe('SettingsContext', () => {
   ])(
     'migrates v4 animation=%s and reduced motion=%s to %s',
     async (animationsEnabled, reducedMotionEnabled, expected) => {
-      storage.getItem.mockResolvedValueOnce(
+      const screen = await renderSettings(
         JSON.stringify({
           settingsVersion: 4,
           animationsEnabled,
@@ -247,12 +210,7 @@ describe('SettingsContext', () => {
           gameSettings: { 'breathing-garden': { sessionLength: 'open-ended', visualCue: false } },
         }),
       );
-      const screen = render(
-        <SettingsProvider>
-          <TestConsumer />
-        </SettingsProvider>,
-      );
-      await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
+
       expect(screen.getByTestId('movement')).toHaveTextContent(expected);
       expect(screen.getByTestId('gate')).toHaveTextContent('true');
       const saved = JSON.parse(storage.setItem.mock.calls.at(-1)[1]);
@@ -269,25 +227,20 @@ describe('SettingsContext', () => {
   );
 
   it('preserves explicitly stored Movement and hold gate preferences', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 5,
         movement: 'still',
         grownUpsHoldGate: false,
       }),
     );
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
+
     expect(screen.getByTestId('movement')).toHaveTextContent('still');
     expect(screen.getByTestId('gate')).toHaveTextContent('false');
   });
 
   it('sanitizes invalid persisted telemetryEnabled values back to false', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         animationsEnabled: 'false',
         soundEnabled: 'true',
@@ -300,14 +253,6 @@ describe('SettingsContext', () => {
       }),
     );
 
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-
     expect(screen.getByTestId('movement').props.children).toBe('still');
     expect(screen.getByTestId('sound').props.children).toBe('true');
     expect(screen.getByTestId('volume').props.children).toBe('1');
@@ -319,19 +264,11 @@ describe('SettingsContext', () => {
   });
 
   it('drops invalid persisted hidden game ids on load', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         hiddenGames: ['memory-snap', 'not-a-game', 42, 'bubble-pop'],
       }),
     );
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     expect(screen.getByTestId('hiddenGames').props.children).toBe('memory-snap,bubble-pop');
     const migrated = JSON.parse(storage.setItem.mock.calls[0][1]);
@@ -380,85 +317,29 @@ describe('SettingsContext', () => {
   });
 
   it('removes corrupted persisted settings', async () => {
-    storage.getItem.mockResolvedValueOnce('{bad json');
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-    render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
+    await renderSettings('{bad json');
 
-    await waitFor(() => {
-      expect(storage.removeItem).toHaveBeenCalledWith('gentleMatchSettings');
-    });
-
+    expect(storage.removeItem).toHaveBeenCalledWith('gentleMatchSettings');
     warnSpy.mockRestore();
   });
 
-  it('persists updates to storage', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-    fireEvent.press(screen.getByTestId('set-hard'));
-
-    await waitFor(() => {
-      expect(storage.setItem).toHaveBeenCalledWith('gentleMatchSettings', expect.any(String));
-    });
-
-    const saved = storage.setItem.mock.calls[0][1];
-    expect(JSON.parse(saved).difficulty).toBe('hard');
-  });
-
-  it('persists telemetryEnabled updates to storage', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-    fireEvent.press(screen.getByTestId('set-telemetry'));
-
-    await waitFor(() => {
-      expect(storage.setItem).toHaveBeenCalledWith('gentleMatchSettings', expect.any(String));
-    });
-
-    const saved = storage.setItem.mock.calls[0][1];
-    expect(JSON.parse(saved).telemetryEnabled).toBe(true);
-  });
-
-  it('persists pressureFreeMode updates to storage', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-    fireEvent.press(screen.getByTestId('set-pressure-free'));
+  it.each([
+    { button: 'set-hard', field: 'difficulty', expected: 'hard' },
+    { button: 'set-telemetry', field: 'telemetryEnabled', expected: true },
+    { button: 'set-pressure-free', field: 'pressureFreeMode', expected: true },
+  ])('persists $field updates to storage', async ({ button, field, expected }) => {
+    const screen = await renderSettings();
+    fireEvent.press(screen.getByTestId(button));
     await waitFor(() =>
       expect(storage.setItem).toHaveBeenCalledWith('gentleMatchSettings', expect.any(String)),
     );
-    expect(JSON.parse(storage.setItem.mock.calls[0][1]).pressureFreeMode).toBe(true);
+    expect(JSON.parse(storage.setItem.mock.calls[0][1])[field]).toBe(expected);
   });
 
   it('persists all Memory Snap options independently', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
+    const screen = await renderSettings();
 
     fireEvent.press(screen.getByTestId('set-memory-options'));
     await waitFor(() => expect(screen.getByTestId('memory-pairs').props.children).toBe('4'));
@@ -474,18 +355,12 @@ describe('SettingsContext', () => {
   });
 
   it('migrates a legacy Memory Snap showPreview value into previewMode', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 2,
         gameSettings: { 'memory-snap': { pairCount: 4, showPreview: true } },
       }),
     );
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     expect(screen.getByTestId('memory-pairs').props.children).toBe('4');
     expect(screen.getByTestId('memory-preview').props.children).toBe('4-seconds');
@@ -498,18 +373,12 @@ describe('SettingsContext', () => {
   });
 
   it('migrates a missing or invalid Category Match setting to the two-group starter', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 4,
         gameSettings: { 'category-match': { categoryCount: 4, showPreview: false } },
       }),
     );
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     expect(screen.getByTestId('category-count').props.children).toBe('2');
     const migrated = JSON.parse(storage.setItem.mock.calls[0][1]);
@@ -521,7 +390,7 @@ describe('SettingsContext', () => {
   });
 
   it('migrates explicit legacy choices into isolated game settings', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         difficulty: 'hard',
         showCardPreview: false,
@@ -529,13 +398,6 @@ describe('SettingsContext', () => {
         pressureFreeMode: false,
       }),
     );
-
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     expect(screen.getByTestId('pressure-free').props.children).toBe('false');
     expect(screen.getByTestId('memory-pairs').props.children).toBe('15');
@@ -552,7 +414,7 @@ describe('SettingsContext', () => {
   });
 
   it('falls back safely when versioned per-game values are invalid', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 2,
         pressureFreeMode: true,
@@ -563,105 +425,65 @@ describe('SettingsContext', () => {
       }),
     );
 
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-
     expect(screen.getByTestId('memory-pairs').props.children).toBe('2');
     expect(screen.getByTestId('pattern-level').props.children).toBe('starter');
   });
 
   it('uses current defaults when a versioned profile is missing per-game settings', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 2,
         pressureFreeMode: true,
       }),
     );
 
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-
     expect(screen.getByTestId('glitter-preset').props.children).toBe('watch');
     const saved = JSON.parse(storage.setItem.mock.calls[0][1]);
     expect(saved.gameSettings['bubble-pop']).toEqual({ motion: 'moving', density: 'sparse' });
   });
 
-  it('updates and resets one game without changing another game', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
+  it('updates and resets per-game settings without affecting other games or global difficulty', async () => {
+    const screen = await renderSettings();
 
     fireEvent.press(screen.getByTestId('set-memory-hard'));
-    await waitFor(() => expect(screen.getByTestId('memory-pairs').props.children).toBe('15'));
+    fireEvent.press(screen.getByTestId('set-glitter-ripples'));
+    fireEvent.press(screen.getByTestId('set-number-picnic-max'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('memory-pairs').props.children).toBe('15');
+      expect(screen.getByTestId('glitter-ripples').props.children).toBe('false');
+      expect(screen.getByTestId('number-picnic-max').props.children).toBe('10');
+    });
     expect(screen.getByTestId('pattern-level').props.children).toBe('starter');
+    expect(screen.getByTestId('difficulty').props.children).toBe('easy');
+
+    await waitFor(() => {
+      const saved = JSON.parse(storage.setItem.mock.calls.at(-1)[1]);
+      expect(saved.gameSettings['glitter-fall'].ripples).toBe(false);
+      expect(saved.gameSettings['number-picnic'].maxQuantity).toBe(10);
+      expect(saved.gameSettings['breathing-garden'].sessionLength).toBe(5);
+    });
 
     fireEvent.press(screen.getByTestId('reset-memory'));
-    await waitFor(() => expect(screen.getByTestId('memory-pairs').props.children).toBe('2'));
-    expect(screen.getByTestId('pattern-level').props.children).toBe('starter');
-  });
-
-  it('persists and resets Glitter Fall overrides independently', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-
-    fireEvent.press(screen.getByTestId('set-glitter-ripples'));
-    await waitFor(() => expect(screen.getByTestId('glitter-ripples').props.children).toBe('false'));
-    const saved = JSON.parse(storage.setItem.mock.calls.at(-1)[1]);
-    expect(saved.gameSettings['glitter-fall'].ripples).toBe(false);
-    expect(saved.gameSettings['breathing-garden'].sessionLength).toBe(5);
-
     fireEvent.press(screen.getByTestId('reset-glitter'));
-    await waitFor(() => expect(screen.getByTestId('glitter-ripples').props.children).toBe('true'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('memory-pairs').props.children).toBe('2');
+      expect(screen.getByTestId('glitter-ripples').props.children).toBe('true');
+    });
     expect(screen.getByTestId('glitter-preset').props.children).toBe('watch');
-  });
-
-  it('persists Number Picnic quantity without changing global difficulty', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
-
-    fireEvent.press(screen.getByTestId('set-number-picnic-max'));
-    await waitFor(() => expect(screen.getByTestId('number-picnic-max').props.children).toBe('10'));
-    expect(screen.getByTestId('difficulty').props.children).toBe('easy');
-    const saved = JSON.parse(storage.setItem.mock.calls.at(-1)[1]);
-    expect(saved.gameSettings['number-picnic'].maxQuantity).toBe(10);
+    expect(screen.getByTestId('number-picnic-max').props.children).toBe('10');
+    expect(screen.getByTestId('pattern-level').props.children).toBe('starter');
   });
 
   it('reset-all restores pressure-free starter defaults', async () => {
-    storage.getItem.mockResolvedValueOnce(
+    const screen = await renderSettings(
       JSON.stringify({
         settingsVersion: 2,
         pressureFreeMode: false,
         gameSettings: { 'memory-snap': { pairCount: 15, showPreview: false } },
       }),
     );
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
 
     fireEvent.press(screen.getByTestId('reset-all'));
     await waitFor(() => expect(screen.getByTestId('pressure-free').props.children).toBe('true'));
@@ -669,21 +491,13 @@ describe('SettingsContext', () => {
   });
 
   it('merges rapid updates and serialises delayed writes', async () => {
-    storage.getItem.mockResolvedValueOnce(
-      JSON.stringify({ ...defaultSettings, soundEnabled: true }),
-    );
     const pending: Array<{ value: string; resolve: () => void }> = [];
     storage.setItem.mockImplementation((_key: string, value: string) => {
       return new Promise<void>((resolve) => pending.push({ value, resolve }));
     });
 
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
+    const screen = await renderSettings(JSON.stringify({ ...defaultSettings, soundEnabled: true }));
 
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
     fireEvent.press(screen.getByTestId('set-volume'));
     fireEvent.press(screen.getByTestId('set-sound-off'));
 
@@ -705,18 +519,12 @@ describe('SettingsContext', () => {
   });
 
   it('recovers after a persistence failure and exposes the error', async () => {
-    storage.getItem.mockResolvedValueOnce(null);
     const failure = new Error('disk full');
     storage.setItem.mockRejectedValueOnce(failure).mockResolvedValue(undefined);
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const screen = render(
-      <SettingsProvider>
-        <TestConsumer />
-      </SettingsProvider>,
-    );
+    const screen = await renderSettings();
 
-    await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
     fireEvent.press(screen.getByTestId('set-volume'));
     await waitFor(() =>
       expect(screen.getByTestId('persistence-error').props.children).toBe('disk full'),

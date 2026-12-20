@@ -6,7 +6,6 @@ export interface DominoPoint {
 export interface DominoTile extends DominoPoint {
   yaw: number;
   color: number;
-  field?: number;
 }
 
 export type DominoStroke = DominoTile[];
@@ -18,12 +17,11 @@ export interface DominoColorSwatch {
   topFill: string;
   sideFill: string;
   stroke: string;
-  pip: string;
 }
 
 /**
  * Pebble & Paper domino palette: matte botanical painted-wood tones (terracotta clay, apricot,
- * honey, moss, sea mist, dusk slate and dusty rose) with warm oat pips — never pure white.
+ * honey, moss, sea mist, dusk slate and dusty rose).
  * Ids and order are stable so saved trails keep their colours.
  */
 export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
@@ -34,7 +32,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#E6B9A6',
     sideFill: '#BF8570',
     stroke: '#85513A',
-    pip: '#F6EEE6',
   },
   {
     id: 'apricot',
@@ -43,7 +40,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#E9C9A8',
     sideFill: '#C39A72',
     stroke: '#7E5A36',
-    pip: '#F7F0E6',
   },
   {
     id: 'butter',
@@ -52,7 +48,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#E8D6AA',
     sideFill: '#C2AB72',
     stroke: '#785D24',
-    pip: '#F8F3E6',
   },
   {
     id: 'sage',
@@ -61,7 +56,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#C1CFB5',
     sideFill: '#8FA381',
     stroke: '#4A6346',
-    pip: '#F2F4EC',
   },
   {
     id: 'sky',
@@ -70,7 +64,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#B9D0CD',
     sideFill: '#84A4A1',
     stroke: '#3D615D',
-    pip: '#EEF4F2',
   },
   {
     id: 'lavender',
@@ -79,7 +72,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#C1C5DB',
     sideFill: '#8E93B2',
     stroke: '#4D5679',
-    pip: '#F0F1F6',
   },
   {
     id: 'blush',
@@ -88,7 +80,6 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
     topFill: '#E2C1C2',
     sideFill: '#BA8F91',
     stroke: '#844B4F',
-    pip: '#F7EEEE',
   },
 ] as const;
 
@@ -109,7 +100,7 @@ export const DEFAULT_ERASER_RADIUS = 0.68;
 export const distance = (a: DominoPoint, b: DominoPoint): number =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
-export function distanceToSegment(p: DominoPoint, a: DominoPoint, b: DominoPoint): number {
+function distanceToSegment(p: DominoPoint, a: DominoPoint, b: DominoPoint): number {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const lenSq = dx * dx + dz * dz;
@@ -135,7 +126,7 @@ export function isPointNearPath(
   return false;
 }
 
-export const mix = (a: DominoPoint, b: DominoPoint, t: number): DominoPoint => ({
+const mix = (a: DominoPoint, b: DominoPoint, t: number): DominoPoint => ({
   x: a.x + (b.x - a.x) * t,
   z: a.z + (b.z - a.z) * t,
 });
@@ -188,6 +179,8 @@ export interface TrackBounds {
   halfHeight: number;
 }
 
+const key = (x: number, z: number) => Math.floor(x) * 10000 + Math.floor(z);
+
 export function track(
   raw: readonly DominoPoint[],
   board: readonly DominoTile[] = [],
@@ -203,7 +196,6 @@ export function track(
 
   const result: DominoTile[] = [];
   const occupied = new Map<number, DominoTile[]>();
-  const key = (x: number, z: number) => Math.floor(x) * 10000 + Math.floor(z);
 
   function add(tile: DominoTile) {
     const k = key(tile.x, tile.z);
@@ -299,8 +291,8 @@ export function shape(
   origin: DominoPoint = { x: 0, z: 0 },
   scale = 1,
 ): DominoPoint[] {
-  return Array.from({ length: 241 }, (_, i) => {
-    const t = (i * Math.PI) / 120;
+  return Array.from({ length: 73 }, (_, i) => {
+    const t = (i * Math.PI * 2) / 72;
     let x: number;
     let z: number;
     if (kind === 'spiral') {
@@ -331,8 +323,8 @@ export function shape(
 export function createStarterTrack(portrait: boolean, bounds?: TrackBounds): DominoTile[] {
   const spanX = bounds ? Math.min(3.1, bounds.halfWidth * 0.72) : 3.2;
   const spanZ = bounds ? Math.min(1.6, bounds.halfHeight * 0.42) : 1.4;
-  const path = Array.from({ length: 141 }, (_, i) => {
-    const t = i / 140;
+  const path = Array.from({ length: 65 }, (_, i) => {
+    const t = i / 64;
     const x = spanX * 2 * (t - 0.5);
     const z = spanZ * Math.sin(t * Math.PI * 2);
     return portrait ? { x: -z, z: x * 0.9 } : { x, z };
@@ -341,13 +333,7 @@ export function createStarterTrack(portrait: boolean, bounds?: TrackBounds): Dom
 }
 
 export function flattenStrokes(strokes: readonly DominoStroke[]): DominoTile[] {
-  const all: DominoTile[] = [];
-  for (const stroke of strokes) {
-    for (const tile of stroke) {
-      all.push(tile);
-    }
-  }
-  return all;
+  return strokes.flat();
 }
 
 export function eraseTilesNearPoints(

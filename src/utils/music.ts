@@ -6,18 +6,12 @@ import { useSettings } from '../context/SettingsContext';
 // Music tracks configuration.
 // If you rename or remove a track file, update this list; required files must exist at bundle time.
 
-const loadMusicTracks = (): Record<string, AudioSource> => {
-  const tracks: Record<string, AudioSource> = {
-    track1: require('../assets/sounds/music/track1.mp3'),
-    track2: require('../assets/sounds/music/track2.mp3'),
-    track3: require('../assets/sounds/music/track3.mp3'),
-    track4: require('../assets/sounds/music/track4.mp3'),
-  };
-  console.log(`Music: Loaded ${Object.keys(tracks).length} track(s)`);
-  return tracks;
+const musicTracks: Record<string, AudioSource> = {
+  track1: require('../assets/sounds/music/track1.mp3'),
+  track2: require('../assets/sounds/music/track2.mp3'),
+  track3: require('../assets/sounds/music/track3.mp3'),
+  track4: require('../assets/sounds/music/track4.mp3'),
 };
-
-const musicTracks = loadMusicTracks();
 type TrackName = keyof typeof musicTracks;
 
 interface MusicState {
@@ -25,9 +19,8 @@ interface MusicState {
   currentTrack: TrackName | null;
 }
 
-const getRandomTrack = (): TrackName | null => {
+const getRandomTrack = (): TrackName => {
   const tracks = Object.keys(musicTracks) as TrackName[];
-  if (tracks.length === 0) return null;
   return tracks[Math.floor(Math.random() * tracks.length)];
 };
 
@@ -159,13 +152,7 @@ export const useBackgroundMusic = () => {
 
     if (!settingsRef.current.soundEnabled || isExplicitlyInactive(appStateRef.current)) return;
 
-    if (Object.keys(musicTracks).length === 0) {
-      console.log('Music: No tracks available to play.');
-      return;
-    }
-
     const track = musicState.currentTrack ?? getRandomTrack();
-    if (!track) return;
 
     if (musicState.currentTrack && playerRef.current) {
       try {

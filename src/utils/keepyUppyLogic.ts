@@ -24,7 +24,7 @@ export const GROUND_HEIGHT = 50;
 
 const GRAVITY = 200;
 const AIR_DRAG = 0.993;
-const BALLOON_RADIUS = 34;
+export const BALLOON_RADIUS = 34;
 const BOUNCE = 0.62;
 
 let nextBalloonId = 0;
@@ -32,15 +32,11 @@ let nextBalloonId = 0;
 /**
  * Build a balloon colour palette adapted for the current theme.
  * Returns colors that are guaranteed to contrast with the board background.
- * In dark mode, slightly adjusts saturation to maintain visibility.
  */
-export const resolveBalloonPalette = (colors: ThemeColors, _resolvedMode?: string): string[] => {
+export const resolveBalloonPalette = (colors: ThemeColors): string[] => {
   // The dedicated balloon palette is designed to contrast with both light and dark backgrounds
   // We filter out any colors that happen to match the background colors exactly
   const forbidden = new Set([colors.primary, colors.success, colors.cardBack]);
-
-  // For dark mode, we could adjust brightness here if needed
-  // Currently the palette works well in both modes as-is
   return BALLOON_PALETTE.filter((c) => !forbidden.has(c));
 };
 
@@ -89,16 +85,15 @@ export interface CreateBalloonOptions {
   colors?: ThemeColors;
   rng?: () => number;
   overrideColor?: string;
-  resolvedMode?: string;
 }
 
 export const createBalloon = (
   bounds: KeepyUppyBounds,
   options: CreateBalloonOptions = {},
 ): KeepyUppyBalloon => {
-  const { colors = PASTEL_COLORS, rng = Math.random, overrideColor, resolvedMode } = options;
+  const { colors = PASTEL_COLORS, rng = Math.random, overrideColor } = options;
   const radius = BALLOON_RADIUS;
-  const palette = resolveBalloonPalette(colors, resolvedMode);
+  const palette = resolveBalloonPalette(colors);
   const color = overrideColor ?? pickBalloonColor(palette, [], rng);
   const { left, right, top, bottom } = balloonLimits(radius, bounds);
 
@@ -117,7 +112,6 @@ export const createBalloon = (
 export interface AddBalloonOptions {
   colors?: ThemeColors;
   rng?: () => number;
-  resolvedMode?: string;
   balloon?: KeepyUppyBalloon;
 }
 
@@ -126,15 +120,14 @@ export const addBalloon = (
   bounds: KeepyUppyBounds,
   options: AddBalloonOptions = {},
 ): KeepyUppyBalloon[] => {
-  const { colors = PASTEL_COLORS, rng = Math.random, resolvedMode } = options;
+  const { colors = PASTEL_COLORS, rng = Math.random } = options;
   if (balloons.length >= MAX_BALLOONS) {
     return balloons;
   }
-  const palette = resolveBalloonPalette(colors, resolvedMode);
+  const palette = resolveBalloonPalette(colors);
   const used = balloons.map((b) => b.color);
   const color = pickBalloonColor(palette, used, rng);
-  const balloon =
-    options.balloon ?? createBalloon(bounds, { colors, rng, overrideColor: color, resolvedMode });
+  const balloon = options.balloon ?? createBalloon(bounds, { colors, rng, overrideColor: color });
 
   const distanceToNearest = (x: number) =>
     Math.min(...balloons.map((other) => Math.hypot(x - other.x, balloon.y - other.y)));

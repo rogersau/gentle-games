@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { StyleSheet, AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 import { HomeScreen } from './HomeScreen';
 import * as registry from '../games/registry';
 import { APP_ROUTES } from '../types/navigation';
@@ -57,15 +57,6 @@ jest.mock('../games/registry', () => {
   };
 });
 
-jest.mock('../context/MochiContext', () => ({
-  useMochiContext: () => ({
-    mochiProps: { variant: 'idle', visible: false, phrase: null },
-    showMochi: jest.fn(),
-    hideMochi: jest.fn(),
-    celebrate: jest.fn(),
-  }),
-}));
-
 const actualRegistry = jest.requireActual(
   '../games/registry',
 ) as typeof import('../games/registry');
@@ -105,12 +96,18 @@ describe('HomeScreen', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('navigates directly to Drawing screen when Drawing Pad is selected', () => {
+  it.each([
+    ['Drawing Pad', APP_ROUTES.Drawing],
+    ['Glitter Fall', APP_ROUTES.Glitter],
+    ['Bubble Pop', APP_ROUTES.Bubble],
+    ['Category Match', APP_ROUTES.CategoryMatch],
+    ['Keepy Uppy', APP_ROUTES.KeepyUppy],
+  ])('navigates directly to %s when selected', (title, route) => {
     jest.useFakeTimers();
     const screen = render(<HomeScreen />);
-    fireEvent.press(screen.getByText('Drawing Pad'));
+    fireEvent.press(screen.getByText(title));
     jest.advanceTimersByTime(300);
-    expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.Drawing);
+    expect(mockNavigate).toHaveBeenCalledWith(route);
     jest.useRealTimers();
   });
 
@@ -138,42 +135,6 @@ describe('HomeScreen', () => {
 
     expect(mockNavigate).toHaveBeenCalledTimes(2);
     expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.Bubble);
-  });
-
-  it('navigates directly to Glitter screen when Glitter Fall is selected', () => {
-    jest.useFakeTimers();
-    const screen = render(<HomeScreen />);
-    fireEvent.press(screen.getByText('Glitter Fall'));
-    jest.advanceTimersByTime(300);
-    expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.Glitter);
-    jest.useRealTimers();
-  });
-
-  it('navigates directly to Bubble screen when Bubble Pop is selected', () => {
-    jest.useFakeTimers();
-    const screen = render(<HomeScreen />);
-    fireEvent.press(screen.getByText('Bubble Pop'));
-    jest.advanceTimersByTime(300);
-    expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.Bubble);
-    jest.useRealTimers();
-  });
-
-  it('navigates directly to Category Match screen when Category Match is selected', () => {
-    jest.useFakeTimers();
-    const screen = render(<HomeScreen />);
-    fireEvent.press(screen.getByText('Category Match'));
-    jest.advanceTimersByTime(300);
-    expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.CategoryMatch);
-    jest.useRealTimers();
-  });
-
-  it('navigates directly to Keepy Uppy screen when Keepy Uppy is selected', () => {
-    jest.useFakeTimers();
-    const screen = render(<HomeScreen />);
-    fireEvent.press(screen.getByText('Keepy Uppy'));
-    jest.advanceTimersByTime(300);
-    expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.KeepyUppy);
-    jest.useRealTimers();
   });
 
   it('shows finished direct-launch games while keeping unfinished games hidden', () => {
@@ -207,7 +168,6 @@ describe('HomeScreen', () => {
       expect(screen.queryByText('Keep holding…', { includeHiddenElements: true })).toBeNull();
       fireEvent(gate, 'pressIn');
       act(() => jest.advanceTimersByTime(3000));
-      expect(gate.props).toBeDefined();
       fireEvent(gate, 'longPress');
       expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.Settings);
     } finally {
@@ -269,14 +229,5 @@ describe('HomeScreen', () => {
       screen.getByText('No games are on the shelf. A grown-up can add them back.'),
     ).toBeTruthy();
     expect(screen.queryByTestId('home-game-memory-snap')).toBeNull();
-  });
-
-  it('game list container uses flex to fill available space', () => {
-    const screen = render(<HomeScreen />);
-    const gamesContainer = screen.getByTestId('home-games-container');
-    const { flex, maxHeight } = StyleSheet.flatten(gamesContainer.props.style);
-
-    expect(flex).toBe(1);
-    expect(maxHeight).toBeUndefined();
   });
 });

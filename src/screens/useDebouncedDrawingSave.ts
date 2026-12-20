@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import type { NavigationAction } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { HistoryEntry } from '../components/DrawingCanvas';
 import { serializeDrawingHistory } from '../utils/drawingPersistence';
@@ -95,4 +96,34 @@ export const useDebouncedDrawingSave = <T = HistoryEntry>({
     scheduleSave,
     flushPendingSave,
   };
+};
+
+interface SaveOnExitNavigation {
+  addListener: (
+    event: 'beforeRemove',
+    callback: (e: { preventDefault: () => void; data: { action: NavigationAction } }) => void,
+  ) => () => void;
+  dispatch: (action: NavigationAction) => void;
+}
+
+export const useSaveOnExit = (
+  navigation: SaveOnExitNavigation,
+  flushLatestHistory: () => Promise<void>,
+): void => {
+  const allowNextBeforeRemoveRef = useRef(false);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', async (e) => {
+      if (allowNextBeforeRemoveRef.current) {
+        allowNextBeforeRemoveRef.current = false;
+        return;
+      }
+
+      e.preventDefault();
+      await flushLatestHistory();
+      allowNextBeforeRemoveRef.current = true;
+      navigation.dispatch(e.data.action);
+    });
+    return unsubscribe;
+  }, [flushLatestHistory, navigation]);
 };

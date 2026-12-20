@@ -98,14 +98,3 @@ export function validateTranslation(
 
   return value;
 }
-
-/**
- * Safe translation getter that returns null if key is invalid
- */
-export function getTranslationSafe(
-  key: string,
-  translations: TranslationResources = enAU,
-): string | null {
-  const value = resolveTranslationValue(key, translations);
-  return typeof value === 'string' ? value : null;
-}

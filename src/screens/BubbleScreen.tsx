@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { BubbleField } from '../components/BubbleField';
 import { ThemeColors } from '../types';
 import { useSettings } from '../context/SettingsContext';
-import { useMochi } from '../hooks/useMochi';
 import { playBubblePopSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { AppButton } from '../ui/components';
@@ -14,8 +13,6 @@ import { Radius, Space, TypeStyle } from '../ui/tokens';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { getGameSettings } from '../games/settings';
-
-const MILESTONES = [10, 25, 50];
 
 export const BubbleScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -30,7 +27,7 @@ export const BubbleScreen: React.FC = () => {
   }, [navigation]);
   const { settings } = useSettings();
   const { colors } = useThemeColors();
-  const { showPressureMetrics, showMilestoneCelebrations } = getGamePresentationPolicy(settings);
+  const { showPressureMetrics } = getGamePresentationPolicy(settings);
   const { t } = useTranslation();
   const motionEnabled = !useReducedMotion();
   const bubbleSettings = getGameSettings(settings, 'bubble-pop');
@@ -40,9 +37,6 @@ export const BubbleScreen: React.FC = () => {
   }, [bubbleSettings.motion]);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [poppedCount, setPoppedCount] = useState(0);
-  const popCountRef = useRef(0);
-  const lastPhraseIndexRef = useRef(-1);
-  const { showMochi } = useMochi();
   const { viewport, onLayout } = useMeasuredGameViewport();
 
   const boardSize = useMemo(() => {
@@ -54,31 +48,10 @@ export const BubbleScreen: React.FC = () => {
     });
   }, [viewport, showPressureMetrics]);
 
-  const pickPhrase = (phrases: string[], lastIndex: number): { phrase: string; index: number } => {
-    let idx: number;
-    do {
-      idx = Math.floor(Math.random() * phrases.length);
-    } while (idx === lastIndex && phrases.length > 1);
-    return { phrase: phrases[idx], index: idx };
-  };
-
   const handleBubblePop = useCallback(() => {
     setPoppedCount((count) => count + 1);
-    popCountRef.current += 1;
-    if (
-      MILESTONES.includes(popCountRef.current) &&
-      settings.showMochiInGames &&
-      showMilestoneCelebrations
-    ) {
-      const { phrase, index } = pickPhrase(
-        t('mascot.bubblePhrases', { returnObjects: true }) as string[],
-        lastPhraseIndexRef.current,
-      );
-      lastPhraseIndexRef.current = index;
-      showMochi(phrase, 'happy');
-    }
     void playBubblePopSound(settings);
-  }, [settings, showMilestoneCelebrations, showMochi, t]);
+  }, [settings]);
 
   return (
     <GameShell

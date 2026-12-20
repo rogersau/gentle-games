@@ -23,11 +23,11 @@ export type DrawingHistoryBudget = {
   maxCoordinate: number;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const isFiniteNumber = (value: unknown): value is number =>
+export const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
-const isPoint = (value: unknown): value is Point =>
+export const isValidPoint = (value: unknown): value is Point =>
   isRecord(value) &&
   isFiniteNumber(value.x) &&
   isFiniteNumber(value.y) &&
@@ -42,7 +42,7 @@ const isHistoryEntry = (value: unknown): value is HistoryEntry => {
   if (value.kind === 'stroke')
     return (
       Array.isArray(value.points) &&
-      value.points.every(isPoint) &&
+      value.points.every(isValidPoint) &&
       typeof value.color === 'string' &&
       isFiniteNumber(value.width) &&
       value.width > 0 &&
@@ -56,7 +56,7 @@ const isHistoryEntry = (value: unknown): value is HistoryEntry => {
   if (value.kind === 'erase')
     return (
       Array.isArray(value.points) &&
-      value.points.every(isPoint) &&
+      value.points.every(isValidPoint) &&
       isFiniteNumber(value.width) &&
       value.width > 0
     );
@@ -155,7 +155,7 @@ export const compactDrawingHistory = (
   requestedBudget: DrawingHistoryBudget = DRAWING_HISTORY_BUDGET,
 ): HistoryEntry[] => {
   const budget = clampBudget(requestedBudget);
-  let groups = actionGroups(history).map((group) =>
+  const groups = actionGroups(history).map((group) =>
     group.map((entry) => compactEntryPoints(entry, budget.maxPointsPerEntry)),
   );
   while (groups.length > budget.maxActions) groups.shift();
@@ -183,15 +183,37 @@ export const compactDrawingHistory = (
   return compacted;
 };
 
+/** Convert an array of points into a smooth SVG quadratic path through midpoints. */
+export const pointsToSmoothPath = (points: readonly Point[]): string => {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  if (points.length === 2) {
+    return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`;
+  }
+
+  let path = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const midX = (points[i].x + points[i + 1].x) / 2;
+    const midY = (points[i].y + points[i + 1].y) / 2;
+    path += ` Q ${points[i].x} ${points[i].y} ${midX} ${midY}`;
+  }
+  const last = points[points.length - 1];
+  path += ` L ${last.x} ${last.y}`;
+  return path;
+};
+
 /** JSON byte estimate that works in React Native and Jest without Buffer. */
-export const serializedDrawingHistoryBytes = (history: HistoryEntry[]): number => {
-  const serialized = JSON.stringify(history);
+export const serializedJsonBytes = (value: unknown): number => {
+  const serialized = JSON.stringify(value);
   try {
     return encodeURIComponent(serialized).replace(/%[0-9A-F]{2}|./g, 'x').length;
   } catch {
     return serialized.length;
   }
 };
+
+export const serializedDrawingHistoryBytes = (history: HistoryEntry[]): number =>
+  serializedJsonBytes(history);
 export class DrawingPersistenceError extends Error {
   readonly code = 'size';
   constructor(message = 'Drawing is too large to save') {

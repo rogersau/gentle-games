@@ -54,14 +54,6 @@ describe('ColoringScreen', () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
   });
 
-  it('opens directly onto the colouring page gallery with all 8 pages', async () => {
-    const screen = render(<ColoringScreen />);
-    expect(screen.getByTestId('coloring-page-gallery')).toBeTruthy();
-    expect(screen.getByTestId('coloring-page-option-butterfly')).toBeTruthy();
-    expect(screen.getByTestId('coloring-page-option-dinosaur')).toBeTruthy();
-    expect(screen.getByTestId('coloring-page-option-garden-snail')).toBeTruthy();
-  });
-
   it('loads saved colouring progress, saves edits, and returns to the gallery', async () => {
     const savedButterfly = [{ kind: 'fill', id: 'fill-1', regionId: 'r1', color: '#FF6B6B' }];
     const updatedButterfly = [

@@ -59,6 +59,41 @@ const isEditableTarget = (target?: EventTarget | null) => {
 
 const shouldBlockDefault = (event: GuardEvent) => !isEditableTarget(event.target);
 
+const preventBrowserUi = (event: GuardEvent) => {
+  if (!shouldBlockDefault(event)) {
+    return;
+  }
+
+  event.preventDefault();
+};
+
+const preventMultiTouchZoom = (event: GuardEvent) => {
+  if ((event.touches?.length ?? 0) < 2) {
+    return;
+  }
+
+  event.preventDefault();
+};
+
+const preventBrowserDrag = (event: GuardEvent) => {
+  // These surfaces already use touch-action: none and implement their own
+  // drag. Cancel the browser's gesture on the first move so it cannot
+  // suppress the click from a separate touch immediately after the drag.
+  if (hasClosest(event.target) && event.target.closest(GAME_DRAG_SELECTOR)) {
+    event.preventDefault();
+    return;
+  }
+  preventMultiTouchZoom(event);
+};
+
+const preventTrackpadZoom = (event: GuardEvent) => {
+  if (!event.ctrlKey) {
+    return;
+  }
+
+  event.preventDefault();
+};
+
 export const installPwaInteractionGuards = (
   platformOS: string = Platform.OS,
   browser?: BrowserLike,
@@ -86,41 +121,6 @@ export const installPwaInteractionGuards = (
     cleanups.push(() => {
       activeDocument.removeEventListener(eventName, listener, options);
     });
-  };
-
-  const preventBrowserUi = (event: GuardEvent) => {
-    if (!shouldBlockDefault(event)) {
-      return;
-    }
-
-    event.preventDefault();
-  };
-
-  const preventMultiTouchZoom = (event: GuardEvent) => {
-    if ((event.touches?.length ?? 0) < 2) {
-      return;
-    }
-
-    event.preventDefault();
-  };
-
-  const preventBrowserDrag = (event: GuardEvent) => {
-    // These surfaces already use touch-action: none and implement their own
-    // drag. Cancel the browser's gesture on the first move so it cannot
-    // suppress the click from a separate touch immediately after the drag.
-    if (hasClosest(event.target) && event.target.closest(GAME_DRAG_SELECTOR)) {
-      event.preventDefault();
-      return;
-    }
-    preventMultiTouchZoom(event);
-  };
-
-  const preventTrackpadZoom = (event: GuardEvent) => {
-    if (!event.ctrlKey) {
-      return;
-    }
-
-    event.preventDefault();
   };
 
   addListener('contextmenu', preventBrowserUi);

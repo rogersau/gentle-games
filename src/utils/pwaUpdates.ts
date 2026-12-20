@@ -113,21 +113,34 @@ export const applyPwaUpdate = async (
       return true;
     }
 
-    return await new Promise<boolean>((resolve) => {
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(fallbackTimer);
-        navigator.serviceWorker.removeEventListener?.('controllerchange', finish);
-        reload();
-        resolve(true);
-      };
-
-      const fallbackTimer = setTimeout(finish, RELOAD_FALLBACK_MS);
-      navigator.serviceWorker.addEventListener?.('controllerchange', finish);
-      waiting.postMessage({ type: UPDATE_MESSAGE_TYPE });
-    });
+    const timers: { fallback?: ReturnType<typeof setTimeout>; listener?: () => void } = {};
+    try {
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          timers.fallback = setTimeout(() => resolve(), RELOAD_FALLBACK_MS);
+        }),
+        new Promise<void>((resolve) => {
+          const handleControllerChange = () => {
+            timers.listener = undefined;
+            navigator.serviceWorker.removeEventListener?.(
+              'controllerchange',
+              handleControllerChange,
+            );
+            resolve();
+          };
+          timers.listener = handleControllerChange;
+          navigator.serviceWorker.addEventListener?.('controllerchange', handleControllerChange);
+          waiting.postMessage({ type: UPDATE_MESSAGE_TYPE });
+        }),
+      ]);
+    } finally {
+      if (timers.fallback !== undefined) clearTimeout(timers.fallback);
+      if (timers.listener) {
+        navigator.serviceWorker.removeEventListener?.('controllerchange', timers.listener);
+      }
+    }
+    reload();
+    return true;
   } catch {
     return false;
   }

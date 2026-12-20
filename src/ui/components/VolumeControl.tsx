@@ -3,35 +3,30 @@ import { Platform, StyleSheet, View, Text, TouchableOpacity, Pressable } from 'r
 import { useThemeColors } from '../../utils/theme';
 import { Space, Radius, TypeStyle, HitTarget, Lip } from '../tokens';
 import { ThemeColors } from '../../types';
-import { ResolvedThemeMode } from '../../utils/theme';
 import { useTranslation } from 'react-i18next';
+
+const STEPS = 10;
+const STEP_VALUES = Array.from({ length: STEPS }, (_, i) => (i + 1) / STEPS);
 
 interface VolumeControlProps {
   value: number;
   onValueChange: (value: number) => void;
-  steps?: number;
 }
 
-export const VolumeControl: React.FC<VolumeControlProps> = ({
-  value,
-  onValueChange,
-  steps = 10,
-}) => {
-  const { colors, resolvedMode } = useThemeColors();
+export const VolumeControl: React.FC<VolumeControlProps> = ({ value, onValueChange }) => {
+  const { colors } = useThemeColors();
   const { t } = useTranslation();
-  const styles = useMemo(() => createStyles(colors, resolvedMode), [colors, resolvedMode]);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [trackWidth, setTrackWidth] = useState(0);
   const percent = Math.round(value * 100);
 
-  const stepValues = Array.from({ length: steps }, (_, i) => (i + 1) / steps);
-
   const decrease = () => {
-    const newVal = Math.max(0, Math.round((value - 1 / steps) * steps) / steps);
+    const newVal = Math.max(0, Math.round((value - 1 / STEPS) * STEPS) / STEPS);
     onValueChange(newVal);
   };
 
   const increase = () => {
-    const newVal = Math.min(1, Math.round((value + 1 / steps) * steps) / steps);
+    const newVal = Math.min(1, Math.round((value + 1 / STEPS) * STEPS) / STEPS);
     onValueChange(newVal);
   };
   const webKeyboard = Platform.OS === 'web' && {
@@ -88,8 +83,8 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
             x = nativeEvent.clientX - bounds.left;
           }
           if (width <= 0 || !Number.isFinite(x)) return;
-          const step = Math.max(0, Math.min(steps, Math.round((x / width) * steps)));
-          onValueChange(step / steps);
+          const step = Math.max(0, Math.min(STEPS, Math.round((x / width) * STEPS)));
+          onValueChange(step / STEPS);
         }}
         accessibilityRole='adjustable'
         accessibilityLabel={t('settings.volume.current', { percent })}
@@ -104,7 +99,7 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
           if (event.nativeEvent.actionName === 'decrement') decrease();
         }}
       >
-        {stepValues.map((step) => (
+        {STEP_VALUES.map((step) => (
           <View
             key={step}
             style={[styles.segment, value >= step && styles.segmentFilled]}
@@ -127,7 +122,7 @@ export const VolumeControl: React.FC<VolumeControlProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
+const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: {
       flexDirection: 'row',

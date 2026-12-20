@@ -12,8 +12,6 @@ interface GameCardProps {
   description: string;
   onPress: () => void;
   artworkSize?: number;
-  /** Show the description under the title. Off by default: Home tiles stay calm and short. */
-  showDescription?: boolean;
   style?: ViewStyle;
   accessibilityState?: AccessibilityState;
   disabled?: boolean;
@@ -30,7 +28,6 @@ export const GameCard: React.FC<GameCardProps> = ({
   description,
   onPress,
   artworkSize = 90,
-  showDescription = false,
   style,
   accessibilityState,
   disabled,
@@ -66,11 +63,6 @@ export const GameCard: React.FC<GameCardProps> = ({
       <GameArtwork gameId={gameId} size={artworkSize} />
       <View style={styles.textBlock}>
         <Text style={[TypeStyle.label, styles.title, { color: colors.text }]}>{title}</Text>
-        {showDescription ? (
-          <Text style={[TypeStyle.helper, styles.description, { color: colors.textLight }]}>
-            {description}
-          </Text>
-        ) : null}
       </View>
     </Pressable>
   );
@@ -94,6 +86,5 @@ const styles = StyleSheet.create({
     gap: Space.xxs,
   },
   title: { textAlign: 'center' },
-  description: { textAlign: 'center' },
   disabled: { opacity: 0.55 },
 });

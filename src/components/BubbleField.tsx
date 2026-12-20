@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Text as SvgText } from 'react-native-svg';
+import { useTranslation } from 'react-i18next';
 import { ThemeColors } from '../types';
 import {
   Bubble,
@@ -22,9 +23,9 @@ import {
   stepBubbles,
 } from '../utils/bubbleLogic';
 import { useThemeColors } from '../utils/theme';
-import { useTranslation } from 'react-i18next';
 import { HitTarget, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
 import { FontFamily } from '../ui/fonts';
+import { crescentPath } from '../ui/svgGeometry';
 
 interface PopIndicator {
   id: string;
@@ -43,18 +44,10 @@ interface BubbleFieldProps {
   spawnIntervalMs?: number;
   onBubblePop?: () => void;
   motionEnabled?: boolean;
-  /** Force the stationary, keyboard/switch-friendly interaction mode. */
   accessibleMode?: boolean;
-  /** Whether the containing route is currently focused. */
   isFocused?: boolean;
-  /** Screens with their own motion control can hide the in-board switch. */
   showModeToggle?: boolean;
 }
-
-const POP_INDICATOR_DECAY_PER_SECOND = 3;
-const POP_INDICATOR_FLOAT_PER_SECOND = 28;
-const SNAPSHOT_INTERVAL_MS = 1000 / 30;
-const TAP_SLOP = 20;
 
 interface BubbleTouch {
   id: string;
@@ -62,45 +55,37 @@ interface BubbleTouch {
   pageY: number;
 }
 
-interface BubbleFieldSnapshot {
-  bubbles: Bubble[];
-  popIndicators: PopIndicator[];
-}
-
-const pointOnCircle = (cx: number, cy: number, r: number, degrees: number) => {
-  const radians = (degrees * Math.PI) / 180;
-  return `${cx + Math.cos(radians) * r} ${cy + Math.sin(radians) * r}`;
-};
-
-/**
- * A soft gouache crescent hugging the inside of a bubble: an arc between two angles, closed by
- * a flatter arc so both tips taper to nothing (screen angles, clockwise from 3 o'clock).
- */
-const crescentPath = (
-  cx: number,
-  cy: number,
-  r: number,
-  returnRadius: number,
-  startDegrees: number,
-  endDegrees: number,
-): string => {
-  const start = pointOnCircle(cx, cy, r, startDegrees);
-  const end = pointOnCircle(cx, cy, r, endDegrees);
-  return `M ${start} A ${r} ${r} 0 0 1 ${end} A ${returnRadius} ${returnRadius} 0 0 0 ${start} Z`;
-};
-
-const createBasinBackdrop = (width: number, height: number) => ({
-  lowWash: `M 0 ${height * 0.78} Q ${width * 0.28} ${height * 0.72} ${width * 0.52} ${height * 0.77} T ${width} ${height * 0.74} L ${width} ${height} L 0 ${height} Z`,
-  deepWash: `M 0 ${height * 0.9} Q ${width * 0.34} ${height * 0.85} ${width * 0.62} ${height * 0.9} T ${width} ${height * 0.88} L ${width} ${height} L 0 ${height} Z`,
-  mists: [
-    { cx: width * 0.2, cy: height * 0.18, rx: width * 0.16, ry: height * 0.05, opacity: 0.18 },
-    { cx: width * 0.78, cy: height * 0.34, rx: width * 0.13, ry: height * 0.04, opacity: 0.14 },
-    { cx: width * 0.4, cy: height * 0.58, rx: width * 0.18, ry: height * 0.045, opacity: 0.12 },
-  ],
+const POP_DECAY_PER_S = 3;
+const POP_FLOAT_PER_S = 28;
+const SNAPSHOT_INTERVAL_MS = 1000 / 30;
+const TAP_SLOP_SQ = 20 ** 2;
+const FLECK_RAD = (292 * Math.PI) / 180;
+const FLECK_COS = Math.cos(FLECK_RAD);
+const FLECK_SIN = Math.sin(FLECK_RAD);
+const POP_MIST_DIRS = Array.from({ length: 6 }, (_, step) => {
+  const angle = (step * Math.PI) / 3 + Math.PI / 6;
+  return { cos: Math.cos(angle), sin: Math.sin(angle) };
 });
 
-const haveSameIds = <T extends { id: string }>(left: T[], right: T[]): boolean =>
-  left.length === right.length && left.every((item, index) => item.id === right[index]?.id);
+const isBackgrounded = (state: string) => state === 'background' || state === 'inactive';
+const haveSameIds = <T extends { id: string }>(ids: string[], items: T[]) =>
+  ids.length === items.length && ids.every((id, index) => id === items[index].id);
+
+const createBasinBackdrop = (w: number, h: number) => ({
+  lowWash: `M 0 ${h * 0.78} Q ${w * 0.28} ${h * 0.72} ${w * 0.52} ${h * 0.77} T ${w} ${h * 0.74} L ${w} ${h} L 0 ${h} Z`,
+  deepWash: `M 0 ${h * 0.9} Q ${w * 0.34} ${h * 0.85} ${w * 0.62} ${h * 0.9} T ${w} ${h * 0.88} L ${w} ${h} L 0 ${h} Z`,
+  mists: [
+    [0.2, 0.18, 0.16, 0.05, 0.18],
+    [0.78, 0.34, 0.13, 0.04, 0.14],
+    [0.4, 0.58, 0.18, 0.045, 0.12],
+  ].map(([cx, cy, rx, ry, opacity]) => ({
+    cx: w * cx,
+    cy: h * cy,
+    rx: w * rx,
+    ry: h * ry,
+    opacity,
+  })),
+});
 
 export const BubbleField: React.FC<BubbleFieldProps> = ({
   width,
@@ -117,7 +102,6 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
   const { colors } = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { t } = useTranslation();
-  const mist = colors.surface ?? colors.cardFront;
   const sheen = colors.surface ?? colors.cardFront;
   const basinShade = colors.dusk ?? colors.lavender ?? colors.sunken;
   const popInk = colors.textLight ?? colors.text;
@@ -126,126 +110,92 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
   const [manualAccessibleMode, setManualAccessibleMode] = useState(false);
   const isAccessibleMode =
     accessibleMode === true || manualAccessibleMode || screenReaderEnabled || !motionEnabled;
+
   const replenishBubbles = useCallback(
     (bubbles: Bubble[], lastPop?: Bubble) => {
       const limit = isAccessibleMode
         ? Math.min(minActiveBubbles, maxActiveBubbles)
         : maxActiveBubbles;
-      const nextBubbles = ensureMinimumBubbles(bubbles, minActiveBubbles, width, height, limit);
-      return isAccessibleMode
-        ? positionStillBubbles(nextBubbles, width, height, lastPop)
-        : nextBubbles;
+      const next = ensureMinimumBubbles(bubbles, minActiveBubbles, width, height, limit);
+      return isAccessibleMode ? positionStillBubbles(next, width, height, lastPop) : next;
     },
     [height, isAccessibleMode, maxActiveBubbles, minActiveBubbles, width],
   );
-  const [snapshot, setSnapshot] = useState<BubbleFieldSnapshot>(() => ({
-    bubbles: replenishBubbles([]),
-    popIndicators: [],
-  }));
 
+  const [snapshot, setSnapshot] = useState<{ bubbles: Bubble[]; popIndicators: PopIndicator[] }>(
+    () => ({ bubbles: replenishBubbles([]), popIndicators: [] }),
+  );
   const frameRef = useRef<number | null>(null);
-  const lastFrameTimeRef = useRef<number>(0);
-  const spawnAccumulatorRef = useRef<number>(0);
-  const widthRef = useRef<number>(width);
-  const heightRef = useRef<number>(height);
-  const bubblesRef = useRef<Bubble[]>(snapshot.bubbles);
+  const lastFrameTimeRef = useRef(0);
+  const spawnAccumulatorRef = useRef(0);
+  const widthRef = useRef(width);
+  const heightRef = useRef(height);
+  const bubblesRef = useRef(snapshot.bubbles);
   const visibleBubblesRef = useRef(snapshot.bubbles);
   const touchRef = useRef<BubbleTouch | null>(null);
-  const popIndicatorsRef = useRef<PopIndicator[]>(snapshot.popIndicators);
-  const nextPopIndicatorIdRef = useRef(1);
-  const renderedBubbleIdsRef = useRef(snapshot.bubbles.map((bubble) => bubble.id));
-  const renderedPopIndicatorIdsRef = useRef<string[]>([]);
-  const lastSnapshotTimeRef = useRef<number>(0);
+  const popIndicatorsRef = useRef(snapshot.popIndicators);
+  const nextPopIdRef = useRef(1);
+  const renderedBubbleIdsRef = useRef(snapshot.bubbles.map((b) => b.id));
+  const renderedPopIdsRef = useRef<string[]>([]);
+  const lastSnapshotTimeRef = useRef(0);
   const appStateRef = useRef(AppState.currentState);
   const [appState, setAppState] = useState(AppState.currentState);
-  const [accessibilityAnnouncement, setAccessibilityAnnouncement] = useState('');
-  const [stillPop, setStillPop] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    radius: number;
-    color: string;
-  } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [stillPop, setStillPop] = useState<Omit<PopIndicator, 'life'> | null>(null);
   const stillPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearStillPopTimer = useCallback(() => {
+    if (stillPopTimerRef.current !== null) clearTimeout(stillPopTimerRef.current);
+    stillPopTimerRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!isAccessibleMode) {
-      if (stillPopTimerRef.current !== null) {
-        clearTimeout(stillPopTimerRef.current);
-        stillPopTimerRef.current = null;
-      }
+      clearStillPopTimer();
       setStillPop(null);
     }
-  }, [isAccessibleMode]);
-
-  useEffect(
-    () => () => {
-      if (stillPopTimerRef.current !== null) {
-        clearTimeout(stillPopTimerRef.current);
-        stillPopTimerRef.current = null;
-      }
-    },
-    [],
-  );
-
+  }, [clearStillPopTimer, isAccessibleMode]);
+  useEffect(() => clearStillPopTimer, [clearStillPopTimer]);
   useLayoutEffect(() => {
     visibleBubblesRef.current = snapshot.bubbles;
   }, [snapshot.bubbles]);
 
   useEffect(() => {
-    // React Native Web currently reports screen-reader support as enabled for
-    // every browser, so using that value would make moving mode impossible.
-    // Web players can still choose the explicit stationary button mode below.
+    // React Native Web reports screen-reader support as enabled for all browsers;
+    // web players can still opt into stationary buttons via the toggle below.
     if (Platform.OS === 'web') {
       setScreenReaderEnabled(false);
       return;
     }
-
     let mounted = true;
     void AccessibilityInfo.isScreenReaderEnabled()
       .then((enabled) => {
-        if (mounted) setScreenReaderEnabled(enabled);
+        if (mounted && enabled) setScreenReaderEnabled(true);
       })
-      .catch(() => {
-        // Some web/test environments do not expose a screen-reader preference.
-      });
-
-    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', (enabled) => {
-      setScreenReaderEnabled(enabled);
-    });
-
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReaderEnabled);
     return () => {
       mounted = false;
-      subscription?.remove();
+      sub?.remove();
     };
   }, []);
 
   const publishSnapshot = useCallback(
-    (
-      nextBubbles: Bubble[],
-      nextPopIndicators: PopIndicator[],
-      forceRender = false,
-      frameTime?: number,
-    ) => {
+    (nextBubbles: Bubble[], nextPops: PopIndicator[], force = false, frameTime?: number) => {
       bubblesRef.current = nextBubbles;
-      popIndicatorsRef.current = nextPopIndicators;
-      const bubblesChanged = !haveSameIds(
-        renderedBubbleIdsRef.current.map((id) => ({ id })),
-        nextBubbles,
-      );
-      const indicatorsChanged = !haveSameIds(
-        renderedPopIndicatorIdsRef.current.map((id) => ({ id })),
-        nextPopIndicators,
-      );
-      const snapshotDue =
+      popIndicatorsRef.current = nextPops;
+      const due =
         frameTime !== undefined && frameTime - lastSnapshotTimeRef.current >= SNAPSHOT_INTERVAL_MS;
-      if (forceRender || bubblesChanged || indicatorsChanged || snapshotDue) {
-        renderedBubbleIdsRef.current = nextBubbles.map((bubble) => bubble.id);
-        renderedPopIndicatorIdsRef.current = nextPopIndicators.map((indicator) => indicator.id);
-        if (frameTime !== undefined) {
-          lastSnapshotTimeRef.current = frameTime;
-        }
-        setSnapshot({ bubbles: nextBubbles, popIndicators: nextPopIndicators });
+      if (
+        force ||
+        due ||
+        !haveSameIds(renderedBubbleIdsRef.current, nextBubbles) ||
+        !haveSameIds(renderedPopIdsRef.current, nextPops)
+      ) {
+        renderedBubbleIdsRef.current = nextBubbles.map((b) => b.id);
+        renderedPopIdsRef.current = nextPops.map((p) => p.id);
+        if (frameTime !== undefined) lastSnapshotTimeRef.current = frameTime;
+        setSnapshot({ bubbles: nextBubbles, popIndicators: nextPops });
       }
     },
     [],
@@ -263,35 +213,29 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
   }, [height, isAccessibleMode, publishSnapshot, replenishBubbles, width]);
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      appStateRef.current = nextState;
+    const sub = AppState.addEventListener('change', (next) => {
+      appStateRef.current = next;
       touchRef.current = null;
       lastFrameTimeRef.current = 0;
-      setAppState(nextState);
+      setAppState(next);
     });
-    return () => subscription?.remove?.();
+    return () => sub?.remove?.();
   }, []);
 
   useEffect(() => {
-    if (
-      !motionEnabled ||
-      isAccessibleMode ||
-      !isFocused ||
-      appState === 'background' ||
-      appState === 'inactive'
-    )
-      return;
+    if (!motionEnabled || isAccessibleMode || !isFocused || isBackgrounded(appState)) return;
     let cancelled = false;
     const tick = (now: number) => {
-      if (cancelled || appStateRef.current === 'background' || appStateRef.current === 'inactive')
-        return;
+      if (cancelled || isBackgrounded(appStateRef.current)) return;
       if (!lastFrameTimeRef.current) lastFrameTimeRef.current = now;
       const elapsedMs = Math.min(now - lastFrameTimeRef.current, 50);
+      const dt = elapsedMs / 1000;
       lastFrameTimeRef.current = now;
       spawnAccumulatorRef.current += elapsedMs;
       const spawnCount = Math.floor(spawnAccumulatorRef.current / spawnIntervalMs);
       if (spawnCount > 0) spawnAccumulatorRef.current -= spawnCount * spawnIntervalMs;
-      let nextBubbles = stepBubbles(bubblesRef.current, elapsedMs / 1000, heightRef.current);
+
+      let nextBubbles = stepBubbles(bubblesRef.current, dt, heightRef.current);
       if (spawnCount > 0 && nextBubbles.length < maxActiveBubbles) {
         nextBubbles = spawnBubbles(
           nextBubbles,
@@ -307,14 +251,10 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
         heightRef.current,
         maxActiveBubbles,
       );
-      const nextPopIndicators = popIndicatorsRef.current
-        .map((indicator) => ({
-          ...indicator,
-          y: indicator.y - (elapsedMs / 1000) * POP_INDICATOR_FLOAT_PER_SECOND,
-          life: indicator.life - (elapsedMs / 1000) * POP_INDICATOR_DECAY_PER_SECOND,
-        }))
-        .filter((indicator) => indicator.life > 0);
-      publishSnapshot(nextBubbles, nextPopIndicators, false, now);
+      const nextPops = popIndicatorsRef.current
+        .map((p) => ({ ...p, y: p.y - dt * POP_FLOAT_PER_S, life: p.life - dt * POP_DECAY_PER_S }))
+        .filter((p) => p.life > 0);
+      publishSnapshot(nextBubbles, nextPops, false, now);
       frameRef.current = requestAnimationFrame(tick);
     };
     lastFrameTimeRef.current = 0;
@@ -322,10 +262,8 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
     return () => {
       cancelled = true;
       touchRef.current = null;
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
       lastFrameTimeRef.current = 0;
       lastSnapshotTimeRef.current = 0;
     };
@@ -335,103 +273,90 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
     isFocused,
     maxActiveBubbles,
     minActiveBubbles,
+    motionEnabled,
     publishSnapshot,
     spawnIntervalMs,
-    motionEnabled,
   ]);
 
   const popBubble = useCallback(
     (bubbleId: string) => {
-      if (
-        !isFocused ||
-        appStateRef.current === 'background' ||
-        appStateRef.current === 'inactive'
-      ) {
-        return;
-      }
-      const poppedIndex = bubblesRef.current.findIndex((bubble) => bubble.id === bubbleId);
-      const poppedBubble = bubblesRef.current[poppedIndex];
-      if (!poppedBubble) return;
-
+      if (!isFocused || isBackgrounded(appStateRef.current)) return;
+      const idx = bubblesRef.current.findIndex((b) => b.id === bubbleId);
+      const popped = bubblesRef.current[idx];
+      if (!popped) return;
       const nextBubbles = replenishBubbles(
-        bubblesRef.current.filter((bubble) => bubble.id !== bubbleId),
-        poppedBubble,
+        bubblesRef.current.filter((b) => b.id !== bubbleId),
+        popped,
       );
+      // Keep the replacement in the same button slot so keyboard focus stays put.
       if (isAccessibleMode && nextBubbles.length === bubblesRef.current.length) {
-        // Keep the replacement in the same button so repeated keyboard presses retain focus.
         const replacement = nextBubbles.pop();
-        if (replacement) nextBubbles.splice(poppedIndex, 0, replacement);
+        if (replacement) nextBubbles.splice(idx, 0, replacement);
       }
-      const nextPopIndicators =
+      const { id, x, y, radius, color } = popped;
+      const nextPops =
         motionEnabled && !isAccessibleMode
           ? [
               ...popIndicatorsRef.current,
-              {
-                id: 'pop-' + nextPopIndicatorIdRef.current++,
-                x: poppedBubble.x,
-                y: poppedBubble.y,
-                radius: poppedBubble.radius,
-                color: poppedBubble.color,
-                life: 1,
-              },
+              { id: 'pop-' + nextPopIdRef.current++, x, y, radius, color, life: 1 },
             ]
           : [];
-
-      publishSnapshot(nextBubbles, nextPopIndicators, true);
+      publishSnapshot(nextBubbles, nextPops, true);
       if (isAccessibleMode) {
-        if (stillPopTimerRef.current !== null) clearTimeout(stillPopTimerRef.current);
-        setStillPop({
-          id: poppedBubble.id,
-          x: poppedBubble.x,
-          y: poppedBubble.y,
-          radius: poppedBubble.radius,
-          color: poppedBubble.color,
-        });
+        clearStillPopTimer();
+        setStillPop({ id, x, y, radius, color });
         stillPopTimerRef.current = setTimeout(() => {
           stillPopTimerRef.current = null;
           setStillPop(null);
         }, 260);
-        setAccessibilityAnnouncement(t('games.bubblePop.newBubbleAnnouncement'));
+        setAnnouncement(t('games.bubblePop.newBubbleAnnouncement'));
       }
       onBubblePop?.();
     },
-    [isAccessibleMode, isFocused, motionEnabled, onBubblePop, publishSnapshot, replenishBubbles, t],
+    [
+      clearStillPopTimer,
+      isAccessibleMode,
+      isFocused,
+      motionEnabled,
+      onBubblePop,
+      publishSnapshot,
+      replenishBubbles,
+      t,
+    ],
   );
 
   const panResponder = useMemo(() => {
-    const getTouchedBubble = ({ nativeEvent }: GestureResponderEvent) =>
+    const findBubble = ({ nativeEvent }: GestureResponderEvent) =>
       findBubbleAtPoint(
         visibleBubblesRef.current,
         { x: nativeEvent.locationX, y: nativeEvent.locationY },
         widthRef.current,
         heightRef.current,
       );
-    const withinTapSlop = ({ nativeEvent }: GestureResponderEvent, touch: BubbleTouch) =>
+    const inSlop = ({ nativeEvent }: GestureResponderEvent, touch: BubbleTouch) =>
       (nativeEvent.pageX - touch.pageX) ** 2 + (nativeEvent.pageY - touch.pageY) ** 2 <=
-      TAP_SLOP ** 2;
-
+      TAP_SLOP_SQ;
     return PanResponder.create({
-      onStartShouldSetPanResponder: (event) => isFocused && getTouchedBubble(event) !== undefined,
-      onPanResponderGrant: (event) => {
-        const bubble = getTouchedBubble(event);
-        const { pageX, pageY } = event.nativeEvent;
+      onStartShouldSetPanResponder: (e) => isFocused && findBubble(e) !== undefined,
+      onPanResponderGrant: (e) => {
+        const bubble = findBubble(e);
+        const { pageX, pageY } = e.nativeEvent;
         touchRef.current = bubble ? { id: bubble.id, pageX, pageY } : null;
       },
       onPanResponderStart: (_, gesture) => {
         if (gesture.numberActiveTouches > 1) touchRef.current = null;
       },
-      onPanResponderMove: (event) => {
-        if (touchRef.current && !withinTapSlop(event, touchRef.current)) touchRef.current = null;
+      onPanResponderMove: (e) => {
+        if (touchRef.current && !inSlop(e, touchRef.current)) touchRef.current = null;
       },
-      onPanResponderRelease: (event) => {
+      onPanResponderRelease: (e) => {
         const touch = touchRef.current;
         touchRef.current = null;
-        if (touch && withinTapSlop(event, touch)) popBubble(touch.id);
+        if (touch && inSlop(e, touch)) popBubble(touch.id);
       },
       onPanResponderTerminate: () => {
         touchRef.current = null;
       },
-      // Let the surrounding scroll view take over on a swipe.
       onShouldBlockNativeResponder: () => false,
     });
   }, [isFocused, popBubble]);
@@ -443,96 +368,76 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
       accessibilityLabel={isAccessibleMode ? undefined : t('games.bubblePop.accessibility')}
     >
       <Svg width={width} height={height}>
-        {/* Calm sea-glass basin: a few faint paper mists and a low tonal wash (no circles). */}
-        <Path d={backdrop.lowWash} fill={mist} opacity={0.16} />
+        <Path d={backdrop.lowWash} fill={sheen} opacity={0.16} />
         <Path d={backdrop.deepWash} fill={basinShade} opacity={0.45} />
-        {backdrop.mists.map((m, index) => (
-          <Ellipse
-            key={`mist-${index}`}
-            cx={m.cx}
-            cy={m.cy}
-            rx={m.rx}
-            ry={m.ry}
-            fill={mist}
-            opacity={m.opacity}
-          />
+        {backdrop.mists.map((m, i) => (
+          <Ellipse key={`mist-${i}`} {...m} fill={sheen} />
         ))}
-        {snapshot.bubbles.map((bubble) => {
-          const { x, y, radius: r } = bubble;
+        {snapshot.bubbles.map(({ id, x, y, radius: r, color, opacity }) => {
+          const fleckR = Math.max(1.4, r * 0.07);
           return (
-            <React.Fragment key={bubble.id}>
-              {/* Airy translucent gouache wash with a soft tinted rim — never a grey outline. */}
+            <React.Fragment key={id}>
               <Circle
                 cx={x}
                 cy={y}
                 r={r}
-                fill={bubble.color}
-                fillOpacity={Math.min(0.52, Math.max(0.34, bubble.opacity * 0.75))}
-                stroke={bubble.color}
+                fill={color}
+                fillOpacity={Math.min(0.52, Math.max(0.34, opacity * 0.75))}
+                stroke={color}
                 strokeOpacity={0.85}
                 strokeWidth={2}
               />
-              {/* Lower-right inner bloom: the pigment pools where the film is thickest. */}
-              <Path
-                d={crescentPath(x, y, r * 0.9, r * 1.3, 18, 122)}
-                fill={bubble.color}
-                opacity={0.5}
-              />
-              {/* Curved matte paper sheen along the upper-left curve, plus one oat fleck. */}
+              <Path d={crescentPath(x, y, r * 0.9, r * 1.3, 18, 122)} fill={color} opacity={0.5} />
               <Path
                 d={crescentPath(x, y, r * 0.72, r * 1.6, 192, 268)}
                 fill={sheen}
                 opacity={0.55}
               />
               <Ellipse
-                cx={x + Math.cos((292 * Math.PI) / 180) * r * 0.6}
-                cy={y + Math.sin((292 * Math.PI) / 180) * r * 0.6}
-                rx={Math.max(1.4, r * 0.07)}
-                ry={Math.max(1.4, r * 0.07)}
+                cx={x + FLECK_COS * r * 0.6}
+                cy={y + FLECK_SIN * r * 0.6}
+                rx={fleckR}
+                ry={fleckR}
                 fill={sheen}
                 opacity={0.5}
               />
             </React.Fragment>
           );
         })}
-        {snapshot.popIndicators.map((indicator) => {
-          const spread = 1 - indicator.life;
+        {snapshot.popIndicators.map(({ id, x, y, radius, color, life }) => {
+          const spread = 1 - life;
+          const dist = radius * 0.7 + spread * 18;
+          const size = Math.max(1.5, 3.2 * life);
           return (
-            <React.Fragment key={indicator.id}>
-              {/* A calm watercolour ring that widens and fades. */}
+            <React.Fragment key={id}>
               <Circle
-                cx={indicator.x}
-                cy={indicator.y}
-                r={Math.max(10, indicator.radius * 0.65) + spread * 16}
+                cx={x}
+                cy={y}
+                r={Math.max(10, radius * 0.65) + spread * 16}
                 fill='none'
-                stroke={indicator.color}
+                stroke={color}
                 strokeWidth={2}
-                opacity={indicator.life * 0.6}
+                opacity={life * 0.6}
               />
-              {[0, 1, 2, 3, 4, 5].map((step) => {
-                const angle = (step * Math.PI) / 3 + Math.PI / 6;
-                const dist = indicator.radius * 0.7 + spread * 18;
-                const size = Math.max(1.5, 3.2 * indicator.life);
-                return (
-                  <Ellipse
-                    key={`${indicator.id}-mist-${step}`}
-                    cx={indicator.x + Math.cos(angle) * dist}
-                    cy={indicator.y + Math.sin(angle) * dist}
-                    rx={size}
-                    ry={size * 0.8}
-                    fill={indicator.color}
-                    opacity={indicator.life * 0.55}
-                  />
-                );
-              })}
+              {POP_MIST_DIRS.map(({ cos, sin }, step) => (
+                <Ellipse
+                  key={`${id}-m-${step}`}
+                  cx={x + cos * dist}
+                  cy={y + sin * dist}
+                  rx={size}
+                  ry={size * 0.8}
+                  fill={color}
+                  opacity={life * 0.55}
+                />
+              ))}
               <SvgText
-                x={indicator.x}
-                y={indicator.y - 2}
+                x={x}
+                y={y - 2}
                 fill={popInk}
                 fontSize={16}
                 fontFamily={FontFamily.semiBold}
                 textAnchor='middle'
-                opacity={indicator.life * 0.8}
+                opacity={life * 0.8}
               >
                 {t('games.bubblePop.pop')}
               </SvgText>
@@ -551,13 +456,14 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
           />
         ) : null}
       </Svg>
+
       {isAccessibleMode ? (
         <View
-          style={styles.accessibleLayer}
+          style={StyleSheet.absoluteFill}
           accessibilityLabel={t('games.bubblePop.accessibility')}
         >
           {snapshot.bubbles.map((bubble, index) => {
-            const targetSize = Math.min(width, height, getBubbleHitRadius(bubble.radius) * 2);
+            const size = Math.min(width, height, getBubbleHitRadius(bubble.radius) * 2);
             return (
               <Pressable
                 key={index}
@@ -565,11 +471,11 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
                 style={[
                   styles.bubbleButton,
                   {
-                    width: targetSize,
-                    height: targetSize,
-                    left: bubble.x - targetSize / 2,
-                    top: bubble.y - targetSize / 2,
-                    borderRadius: targetSize / 2,
+                    width: size,
+                    height: size,
+                    left: bubble.x - size / 2,
+                    top: bubble.y - size / 2,
+                    borderRadius: size / 2,
                   },
                 ]}
                 accessibilityRole='button'
@@ -585,14 +491,19 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
             style={styles.announcement}
             accessibilityRole='text'
             accessibilityLiveRegion='polite'
-            accessibilityLabel={accessibilityAnnouncement}
+            accessibilityLabel={announcement}
           >
-            <Text>{accessibilityAnnouncement}</Text>
+            <Text>{announcement}</Text>
           </View>
         </View>
       ) : (
-        <View testID='bubble-touch-layer' style={styles.touchLayer} {...panResponder.panHandlers} />
+        <View
+          testID='bubble-touch-layer'
+          style={StyleSheet.absoluteFill}
+          {...panResponder.panHandlers}
+        />
       )}
+
       {showModeToggle && motionEnabled && !screenReaderEnabled && accessibleMode !== true ? (
         <Pressable
           testID='bubble-accessible-mode-toggle'
@@ -626,33 +537,10 @@ const createStyles = (colors: ThemeColors) =>
       position: 'relative',
       borderRadius: Radius.well,
       overflow: 'hidden',
-      // Pale sea-glass basin (Bubble Pop's tint), falling back to the plain well.
       backgroundColor: colors.sea ?? colors.sky ?? colors.sunken ?? colors.surfaceGame,
     },
-    touchLayer: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
-    accessibleLayer: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
-    bubbleButton: {
-      position: 'absolute',
-      backgroundColor: 'transparent',
-    },
-    announcement: {
-      position: 'absolute',
-      width: 1,
-      height: 1,
-      opacity: 0,
-    },
+    bubbleButton: { position: 'absolute', backgroundColor: 'transparent' },
+    announcement: { position: 'absolute', width: 1, height: 1, opacity: 0 },
     modeToggle: {
       position: 'absolute',
       top: 8,

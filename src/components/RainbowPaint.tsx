@@ -1,5 +1,6 @@
 import React, { memo, useMemo } from 'react';
 import { Circle, G, Path } from 'react-native-svg';
+import { parseHexColor, toHex } from '../utils/drawingColors';
 import type { Point } from './DrawingCanvas';
 
 export const DRAWING_RAINBOW_STROKE_WIDTH = 10;
@@ -24,17 +25,9 @@ export const RAINBOW_STOPS = [
 
 export const RAINBOW_OFFSET_STEP = 1 / RAINBOW_STOPS.length;
 
-const PARSED_STOPS: ReadonlyArray<readonly [number, number, number]> = RAINBOW_STOPS.map((hex) => [
-  Number.parseInt(hex.slice(1, 3), 16),
-  Number.parseInt(hex.slice(3, 5), 16),
-  Number.parseInt(hex.slice(5, 7), 16),
-]);
-
-const toHex = (value: number): string =>
-  Math.max(0, Math.min(255, Math.round(value)))
-    .toString(16)
-    .padStart(2, '0')
-    .toUpperCase();
+const PARSED_STOPS: ReadonlyArray<readonly [number, number, number]> = RAINBOW_STOPS.map(
+  (hex) => parseHexColor(hex) ?? [0, 0, 0],
+);
 
 const wrap01 = (value: number): number => {
   if (!Number.isFinite(value)) return 0;
@@ -66,45 +59,70 @@ export interface RainbowStrokeSegment {
 const fmt = (value: number): string => Number(value.toFixed(2)).toString();
 
 const appendQuadraticSamples = (
-  out: Point[],
-  p0: Point,
-  control: Point,
-  p2: Point,
+  coords: number[],
+  p0x: number,
+  p0y: number,
+  cx: number,
+  cy: number,
+  p2x: number,
+  p2y: number,
   sampleStep: number,
-) => {
-  const approxLength =
-    Math.hypot(control.x - p0.x, control.y - p0.y) + Math.hypot(p2.x - control.x, p2.y - control.y);
+): number => {
+  const approxLength = Math.hypot(cx - p0x, cy - p0y) + Math.hypot(p2x - cx, p2y - cy);
   const steps = Math.max(1, Math.min(16, Math.ceil(approxLength / sampleStep)));
+  let prevX = p0x;
+  let prevY = p0y;
+  let addedLength = 0;
   for (let step = 1; step <= steps; step += 1) {
     const t = step / steps;
     const inv = 1 - t;
-    out.push({
-      x: inv * inv * p0.x + 2 * inv * t * control.x + t * t * p2.x,
-      y: inv * inv * p0.y + 2 * inv * t * control.y + t * t * p2.y,
-    });
+    const x = inv * inv * p0x + 2 * inv * t * cx + t * t * p2x;
+    const y = inv * inv * p0y + 2 * inv * t * cy + t * t * p2y;
+    addedLength += Math.hypot(x - prevX, y - prevY);
+    coords.push(x, y);
+    prevX = x;
+    prevY = y;
   }
+  return addedLength;
 };
 
-/** Flatten a stroke using the same midpoint quadratic spline as standard drawing paths. */
-const flattenSmoothStroke = (points: readonly Point[], sampleStep: number): Point[] => {
-  if (points.length <= 2) return [...points];
-
-  const flattened: Point[] = [points[0]];
-  let currentStart = points[0];
+/**
+ * Flatten a stroke using the same midpoint quadratic spline as standard drawing paths
+ * into packed `[x0, y0, x1, y1, ...]` coordinates while measuring arc length in one pass.
+ */
+const flattenSmoothCoords = (
+  points: readonly Point[],
+  sampleStep: number,
+): { coords: number[]; totalLength: number } => {
+  const first = points[0];
+  const last = points[points.length - 1];
+  const coords = [first.x, first.y];
+  let totalLength = 0;
+  let prevX = first.x;
+  let prevY = first.y;
 
   for (let i = 1; i < points.length - 1; i += 1) {
     const control = points[i];
     const next = points[i + 1];
-    const mid: Point = {
-      x: (control.x + next.x) / 2,
-      y: (control.y + next.y) / 2,
-    };
-    appendQuadraticSamples(flattened, currentStart, control, mid, sampleStep);
-    currentStart = mid;
+    const midX = (control.x + next.x) / 2;
+    const midY = (control.y + next.y) / 2;
+    totalLength += appendQuadraticSamples(
+      coords,
+      prevX,
+      prevY,
+      control.x,
+      control.y,
+      midX,
+      midY,
+      sampleStep,
+    );
+    prevX = midX;
+    prevY = midY;
   }
 
-  flattened.push(points[points.length - 1]);
-  return flattened;
+  totalLength += Math.hypot(last.x - prevX, last.y - prevY);
+  coords.push(last.x, last.y);
+  return { coords, totalLength };
 };
 
 /**
@@ -122,60 +140,64 @@ export function buildRainbowStrokeSegments(
   const safeCycle = Math.max(1, cycleLength);
   const safeMaxSegments = Math.max(1, Math.floor(maxSegments));
   const sampleStep = Math.max(4, safeCycle / 60);
-  const polyline = flattenSmoothStroke(points, sampleStep);
 
-  let totalLength = 0;
-  for (let i = 1; i < polyline.length; i += 1) {
-    totalLength += Math.hypot(polyline[i].x - polyline[i - 1].x, polyline[i].y - polyline[i - 1].y);
+  let coords: number[] | null = null;
+  let totalLength: number;
+  if (points.length === 2) {
+    totalLength = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+  } else {
+    ({ coords, totalLength } = flattenSmoothCoords(points, sampleStep));
   }
   if (totalLength < 1e-4) return [];
 
   const chunkLength = Math.max(safeCycle / 24, totalLength / safeMaxSegments);
   const segments: RainbowStrokeSegment[] = [];
+  const pointCount = coords ? coords.length / 2 : 2;
+  const xAt = (idx: number) => (coords ? coords[idx * 2] : points[idx].x);
+  const yAt = (idx: number) => (coords ? coords[idx * 2 + 1] : points[idx].y);
 
   let chunkStartDist = 0;
-  let chunkPoints: Point[] = [polyline[0]];
   let currentDist = 0;
   let nextSplitDist = chunkLength;
+  let chunkD = `M ${fmt(xAt(0))} ${fmt(yAt(0))}`;
+  let chunkHasEdge = false;
 
   const flushChunk = (endDist: number) => {
-    if (chunkPoints.length < 2) return;
+    if (!chunkHasEdge) return;
     const midDist = (chunkStartDist + endDist) / 2;
-    const color = getRainbowColorAt(startOffset + midDist / safeCycle);
-    let d = `M ${fmt(chunkPoints[0].x)} ${fmt(chunkPoints[0].y)}`;
-    for (let i = 1; i < chunkPoints.length; i += 1) {
-      d += ` L ${fmt(chunkPoints[i].x)} ${fmt(chunkPoints[i].y)}`;
-    }
-    segments.push({ d, color });
+    segments.push({ d: chunkD, color: getRainbowColorAt(startOffset + midDist / safeCycle) });
+    chunkHasEdge = false;
   };
 
-  for (let i = 1; i < polyline.length; i += 1) {
-    let a = polyline[i - 1];
-    const b = polyline[i];
-    let edgeLen = Math.hypot(b.x - a.x, b.y - a.y);
+  for (let i = 1; i < pointCount; i += 1) {
+    let ax = xAt(i - 1);
+    let ay = yAt(i - 1);
+    const bx = xAt(i);
+    const by = yAt(i);
+    let edgeLen = Math.hypot(bx - ax, by - ay);
     if (edgeLen < 1e-6) continue;
 
     while (currentDist + edgeLen >= nextSplitDist && segments.length < safeMaxSegments - 1) {
-      const remain = nextSplitDist - currentDist;
-      const ratio = Math.max(0, Math.min(1, remain / edgeLen));
-      const splitPoint: Point = {
-        x: a.x + (b.x - a.x) * ratio,
-        y: a.y + (b.y - a.y) * ratio,
-      };
-      chunkPoints.push(splitPoint);
+      const ratio = Math.max(0, Math.min(1, (nextSplitDist - currentDist) / edgeLen));
+      const sx = ax + (bx - ax) * ratio;
+      const sy = ay + (by - ay) * ratio;
+      chunkD += ` L ${fmt(sx)} ${fmt(sy)}`;
+      chunkHasEdge = true;
       flushChunk(nextSplitDist);
 
       chunkStartDist = nextSplitDist;
-      chunkPoints = [splitPoint];
+      chunkD = `M ${fmt(sx)} ${fmt(sy)}`;
       currentDist = nextSplitDist;
       nextSplitDist += chunkLength;
-      a = splitPoint;
-      edgeLen = Math.hypot(b.x - a.x, b.y - a.y);
+      ax = sx;
+      ay = sy;
+      edgeLen = Math.hypot(bx - ax, by - ay);
       if (edgeLen < 1e-6) break;
     }
 
     if (edgeLen >= 1e-6) {
-      chunkPoints.push(b);
+      chunkD += ` L ${fmt(bx)} ${fmt(by)}`;
+      chunkHasEdge = true;
       currentDist += edgeLen;
     }
   }

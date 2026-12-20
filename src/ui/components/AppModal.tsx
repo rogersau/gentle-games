@@ -21,14 +21,12 @@ interface AppModalProps {
   placement?: 'center' | 'bottom';
   onClose: () => void;
   title?: string;
-  headerContent?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   /** Additional style for the content area */
   contentStyle?: ViewStyle;
   /** Whether to show the close button */
   showClose?: boolean;
-  closeLabel?: string;
   /** Whether tapping backdrop should dismiss modal */
   dismissOnBackdropPress?: boolean;
   /** Disable modal controls while an action is being completed */
@@ -41,12 +39,10 @@ export const AppModal: React.FC<AppModalProps> = ({
   placement = 'center',
   onClose,
   title,
-  headerContent,
   children,
   footer,
   contentStyle,
   showClose = true,
-  closeLabel,
   dismissOnBackdropPress = true,
   disabled = false,
   accessibilityState,
@@ -56,8 +52,6 @@ export const AppModal: React.FC<AppModalProps> = ({
   const lipColor = colors.lip ?? colors.border;
   const { t } = useTranslation();
   const animationsEnabled = useAnimationEnabled();
-
-  const displayedCloseLabel = closeLabel ?? t('common.close');
 
   // Do not leave an invisible portal/focus trap waiting for a CSS animation-end event.
   if (!visible) return null;
@@ -98,7 +92,6 @@ export const AppModal: React.FC<AppModalProps> = ({
               {title}
             </Text>
           )}
-          {headerContent}
           <ScrollView
             style={styles.body}
             contentContainerStyle={styles.bodyContent}
@@ -118,11 +111,11 @@ export const AppModal: React.FC<AppModalProps> = ({
               ]}
               onPress={onClose}
               disabled={disabled}
-              accessibilityLabel={displayedCloseLabel}
+              accessibilityLabel={t('common.close')}
               accessibilityRole='button'
               accessibilityState={{ ...accessibilityState, disabled }}
             >
-              <Text style={styles.closeText}>{displayedCloseLabel}</Text>
+              <Text style={styles.closeText}>{t('common.close')}</Text>
             </Pressable>
           )}
         </View>

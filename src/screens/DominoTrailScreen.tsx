@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import Svg, { Path } from 'react-native-svg';
@@ -17,7 +17,6 @@ import { ControlIcon } from '../ui/components/ControlIcon';
 import { GameShell } from '../ui/components/GameShell';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { HitTarget, Lip, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
-import type { ThemeColors } from '../types';
 import {
   createStarterTrack,
   DOMINO_PALETTE,
@@ -38,9 +37,24 @@ import { playDominoClack } from '../utils/dominoTrail/sound';
 
 const MAX_UNDO_STEPS = 25;
 const SAVE_DEBOUNCE_MS = 300;
-
-// Rainbow brush preview: slices of the painted-wood palette (clay, honey, moss, sea, dusk).
 const RAINBOW_PREVIEW = [0, 2, 3, 4, 5].map((index) => DOMINO_PALETTE[index].fill);
+
+const SWATCHES: Array<{
+  id: string;
+  index: number;
+  nameKey: string;
+  fill?: string;
+  stroke?: string;
+}> = [
+  { id: 'rainbow', index: RAINBOW_COLOR_INDEX, nameKey: 'games.dominoTrail.colors.rainbow' },
+  ...DOMINO_PALETTE.map(({ id, nameKey, fill, stroke }, index) => ({
+    id,
+    index,
+    nameKey,
+    fill,
+    stroke,
+  })),
+];
 
 const STAMP_ICON_PATHS: Record<DominoStamp, string> = {
   spiral:
@@ -55,11 +69,10 @@ export const DominoTrailScreen: React.FC = () => {
   const navigation = useNavigation();
   const { t } = useTranslation();
   const { colors } = useThemeColors();
-  const themed = useMemo(() => createThemedStyles(colors), [colors]);
   const { settings } = useSettings();
   const reducedMotion = useReducedMotion();
   const { viewport, onLayout } = useMeasuredGameViewport();
-  const translate = t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  const tr = t as unknown as (key: string) => string;
 
   const boardRef = useRef<DominoTrailBoardRef>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,27 +96,33 @@ export const DominoTrailScreen: React.FC = () => {
 
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
-
   const isPortrait = viewport.height >= viewport.width;
 
-  const boardSize = useMemo(() => {
-    const verticalReserve = mode === 'build' ? 248 : 136;
-    return calculateGameBoardSize(viewport, {
-      horizontalPadding: Space.md * 2 + Space.base * 2 + 6,
-      verticalReserve,
-      compactMinHeight: 220,
-      maxHeightRatio: mode === 'build' ? 0.56 : 0.72,
-    });
-  }, [viewport, mode]);
+  const boardSize = useMemo(
+    () =>
+      calculateGameBoardSize(viewport, {
+        horizontalPadding: Space.md * 2 + Space.base * 2 + 6,
+        verticalReserve: mode === 'build' ? 248 : 136,
+        compactMinHeight: 220,
+        maxHeightRatio: mode === 'build' ? 0.56 : 0.72,
+      }),
+    [viewport, mode],
+  );
+  const baseBounds = useMemo(
+    () => createBoardViewport(boardSize.width, boardSize.height).bounds,
+    [boardSize.width, boardSize.height],
+  );
+  const starterStrokes = useCallback(() => {
+    const tiles = createStarterTrack(isPortrait, baseBounds);
+    return tiles.length > 0 ? [tiles] : [];
+  }, [baseBounds, isPortrait]);
 
   const flushPendingSave = useCallback(async () => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    if (!pendingSaveRef.current) return;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
     const toSave = pendingSaveRef.current;
     pendingSaveRef.current = null;
+    if (!toSave) return;
     try {
       await saveDominoStrokes(toSave);
     } catch (error) {
@@ -112,14 +131,10 @@ export const DominoTrailScreen: React.FC = () => {
   }, []);
 
   const scheduleSave = useCallback(
-    (nextStrokes: DominoStroke[]) => {
-      pendingSaveRef.current = nextStrokes;
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-      }
-      saveTimerRef.current = setTimeout(() => {
-        void flushPendingSave();
-      }, SAVE_DEBOUNCE_MS);
+    (next: DominoStroke[]) => {
+      pendingSaveRef.current = next;
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => void flushPendingSave(), SAVE_DEBOUNCE_MS);
     },
     [flushPendingSave],
   );
@@ -127,66 +142,46 @@ export const DominoTrailScreen: React.FC = () => {
   useEffect(() => {
     if (hasLoadedRef.current) return;
     hasLoadedRef.current = true;
-
     let active = true;
-    const loadInitial = async () => {
-      const saved = await loadDominoStrokes();
+    void loadDominoStrokes().then((saved) => {
       if (!active) return;
-
-      if (saved !== null) {
-        setStrokes(saved);
-      } else {
-        const vp = createBoardViewport(boardSize.width, boardSize.height);
-        const starterTiles = createStarterTrack(isPortrait, vp.bounds);
-        setStrokes(starterTiles.length > 0 ? [starterTiles] : []);
-      }
+      setStrokes(saved ?? starterStrokes());
       setIsLoading(false);
-    };
-
-    void loadInitial();
+    });
     return () => {
       active = false;
     };
-  }, [boardSize.height, boardSize.width, isPortrait]);
+  }, [starterStrokes]);
 
-  useEffect(() => {
-    return () => {
-      void flushPendingSave();
-    };
-  }, [flushPendingSave]);
+  useEffect(() => () => void flushPendingSave(), [flushPendingSave]);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => false);
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', async (event) => {
-      if (allowNextBeforeRemoveRef.current) {
-        allowNextBeforeRemoveRef.current = false;
-        return;
-      }
-      event.preventDefault();
-      await flushPendingSave();
-      allowNextBeforeRemoveRef.current = true;
-      navigation.dispatch(event.data.action);
-    });
-    return unsubscribe;
-  }, [flushPendingSave, navigation]);
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', async (event) => {
+        if (allowNextBeforeRemoveRef.current) {
+          allowNextBeforeRemoveRef.current = false;
+          return;
+        }
+        event.preventDefault();
+        await flushPendingSave();
+        allowNextBeforeRemoveRef.current = true;
+        navigation.dispatch(event.data.action);
+      }),
+    [flushPendingSave, navigation],
+  );
 
   const applyStrokesChange = useCallback(
-    (nextStrokes: DominoStroke[]) => {
+    (next: DominoStroke[]) => {
       setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_STEPS - 1)), strokesRef.current]);
-      setStrokes(nextStrokes);
-      scheduleSave(nextStrokes);
+      setStrokes(next);
+      scheduleSave(next);
     },
     [scheduleSave],
   );
 
   const handleCommitStroke = useCallback(
     (tiles: DominoTile[]) => {
-      if (tiles.length === 0) return;
-      applyStrokesChange([...strokesRef.current, tiles]);
+      if (tiles.length > 0) applyStrokesChange([...strokesRef.current, tiles]);
     },
     [applyStrokesChange],
   );
@@ -198,9 +193,7 @@ export const DominoTrailScreen: React.FC = () => {
         eraserPoints,
         radius,
       );
-      if (removedCount > 0) {
-        applyStrokesChange(nextStrokes);
-      }
+      if (removedCount > 0) applyStrokesChange(nextStrokes);
     },
     [applyStrokesChange],
   );
@@ -217,71 +210,42 @@ export const DominoTrailScreen: React.FC = () => {
 
   const handleStamp = useCallback(
     (stampKind: DominoStamp) => {
-      const bounds =
-        boardRef.current?.getViewportBounds() ??
-        createBoardViewport(boardSize.width, boardSize.height).bounds;
-      const minHalf = Math.min(bounds.halfWidth, bounds.halfHeight);
+      const minHalf = Math.min(baseBounds.halfWidth, baseBounds.halfHeight);
       const scale = Math.max(0.55, Math.min(1.0, (minHalf * 0.84) / 3.4));
-      const pts = shape(stampKind, { x: 0, z: 0 }, scale);
-      const tiles = track(pts, [], selectedColor, bounds, MAX_DOMINO_COUNT);
+      const tiles = track(
+        shape(stampKind, { x: 0, z: 0 }, scale),
+        [],
+        selectedColor,
+        baseBounds,
+        MAX_DOMINO_COUNT,
+      );
       if (tiles.length > 0) {
         applyStrokesChange([tiles]);
         playDominoClack(settings, true);
       }
     },
-    [applyStrokesChange, boardSize.height, boardSize.width, selectedColor, settings],
+    [applyStrokesChange, baseBounds, selectedColor, settings],
   );
 
-  const handleLoadStarter = useCallback(() => {
-    const bounds =
-      boardRef.current?.getViewportBounds() ??
-      createBoardViewport(boardSize.width, boardSize.height).bounds;
-    const starterTiles = createStarterTrack(isPortrait, bounds);
-    applyStrokesChange(starterTiles.length > 0 ? [starterTiles] : []);
-    setMode('build');
-  }, [applyStrokesChange, boardSize.height, boardSize.width, isPortrait]);
-
-  const handleClearBoard = useCallback(() => {
-    if (strokesRef.current.length === 0) return;
-    applyStrokesChange([]);
-    setConfirmClear(false);
-  }, [applyStrokesChange]);
-
-  const handlePush = useCallback(() => {
-    if (mode !== 'play') {
-      setMode('play');
-    }
-    boardRef.current?.pushNext();
-  }, [mode]);
-
-  const handleReset = useCallback(() => {
-    boardRef.current?.resetDominoes();
-  }, []);
-
-  const handleColorSelect = useCallback((colorIndex: number) => {
-    setSelectedColor(colorIndex);
-    setTool('draw');
-  }, []);
-
   const handleDominoHit = useCallback(
-    (placing: boolean) => {
-      playDominoClack(settings, placing);
-    },
+    (placing: boolean) => playDominoClack(settings, placing),
     [settings],
   );
 
-  const handleBack = useCallback(async () => {
-    await flushPendingSave();
-    navigation.goBack();
-  }, [flushPendingSave, navigation]);
-
   const hasTiles = strokes.length > 0;
-  const canUndo = undoStack.length > 0;
+  const sheetStyle = { backgroundColor: colors.surface, borderColor: colors.line };
+  const slowButtonProps = {
+    variant: (slowMode ? 'secondary' : 'ghost') as 'secondary' | 'ghost',
+    label: tr(slowMode ? 'games.dominoTrail.slowOn' : 'games.dominoTrail.slowOff'),
+    accessibilityRole: 'switch' as const,
+    accessibilityState: { checked: slowMode },
+    'aria-checked': slowMode,
+  };
 
   if (isLoading) {
     return (
       <AppScreen>
-        <View style={styles.loadingContainer}>
+        <View style={styles.center}>
           <Text style={[TypeStyle.body, { color: colors.text }]}>{t('common.loading')}</Text>
         </View>
       </AppScreen>
@@ -292,19 +256,22 @@ export const DominoTrailScreen: React.FC = () => {
     <GameShell
       onLayout={onLayout}
       testID='domino-trail-screen'
-      title={translate('games.dominoTrail.title')}
-      onHome={() => void handleBack()}
+      title={tr('games.dominoTrail.title')}
+      onHome={() => void flushPendingSave().then(() => navigation.goBack())}
       onMoreClose={() => setConfirmClear(false)}
       stageStyle={styles.stage}
       actions={
-        <View style={styles.actionRow} testID='domino-trail-actions'>
+        <View style={styles.row} testID='domino-trail-actions'>
           <AppButton
             size='sm'
             icon='play'
-            label={translate('games.dominoTrail.push')}
-            accessibilityHint={translate('games.dominoTrail.pushHint')}
+            label={tr('games.dominoTrail.push')}
+            accessibilityHint={tr('games.dominoTrail.pushHint')}
             disabled={!hasTiles || (simSummary.hasFallen && !simSummary.hasUpright)}
-            onPress={handlePush}
+            onPress={() => {
+              if (mode !== 'play') setMode('play');
+              boardRef.current?.pushNext();
+            }}
             testID='domino-push-button'
           />
           {mode === 'play' ? (
@@ -313,22 +280,16 @@ export const DominoTrailScreen: React.FC = () => {
                 size='sm'
                 variant='secondary'
                 icon='repeat'
-                label={translate('games.dominoTrail.reset')}
-                accessibilityHint={translate('games.dominoTrail.resetHint')}
+                label={tr('games.dominoTrail.reset')}
+                accessibilityHint={tr('games.dominoTrail.resetHint')}
                 disabled={!simSummary.hasFallen}
-                onPress={handleReset}
+                onPress={() => boardRef.current?.resetDominoes()}
                 testID='domino-reset-button'
               />
               <AppButton
                 size='sm'
-                variant={slowMode ? 'secondary' : 'ghost'}
-                label={translate(
-                  slowMode ? 'games.dominoTrail.slowOn' : 'games.dominoTrail.slowOff',
-                )}
-                accessibilityRole='switch'
-                accessibilityState={{ checked: slowMode }}
-                aria-checked={slowMode}
-                accessibilityHint={translate('games.dominoTrail.slowHint')}
+                {...slowButtonProps}
+                accessibilityHint={tr('games.dominoTrail.slowHint')}
                 onPress={() => setSlowMode((prev) => !prev)}
                 testID='domino-slow-button'
               />
@@ -338,9 +299,9 @@ export const DominoTrailScreen: React.FC = () => {
               size='sm'
               variant='ghost'
               icon='undo'
-              label={translate('games.dominoTrail.undo')}
-              accessibilityHint={translate('games.dominoTrail.undoHint')}
-              disabled={!canUndo}
+              label={tr('games.dominoTrail.undo')}
+              accessibilityHint={tr('games.dominoTrail.undoHint')}
+              disabled={undoStack.length === 0}
               onPress={handleUndo}
               testID='domino-undo-button'
             />
@@ -351,10 +312,10 @@ export const DominoTrailScreen: React.FC = () => {
         confirmClear ? (
           <>
             <Text accessibilityRole='header' style={[TypeStyle.title, { color: colors.text }]}>
-              {translate('games.dominoTrail.clearTitle')}
+              {tr('games.dominoTrail.clearTitle')}
             </Text>
             <Text style={[TypeStyle.body, { color: colors.text }]}>
-              {translate('games.dominoTrail.clearConfirmMessage')}
+              {tr('games.dominoTrail.clearConfirmMessage')}
             </Text>
             <AppButton
               icon='back'
@@ -365,10 +326,11 @@ export const DominoTrailScreen: React.FC = () => {
             />
             <AppButton
               icon='bin'
-              label={translate('games.dominoTrail.clearConfirm')}
+              label={tr('games.dominoTrail.clearConfirm')}
               variant='danger'
               onPress={() => {
-                handleClearBoard();
+                if (strokesRef.current.length > 0) applyStrokesChange([]);
+                setConfirmClear(false);
                 close();
               }}
               testID='domino-clear-accept'
@@ -377,11 +339,7 @@ export const DominoTrailScreen: React.FC = () => {
         ) : (
           <>
             <AppButton
-              variant={slowMode ? 'secondary' : 'ghost'}
-              label={translate(slowMode ? 'games.dominoTrail.slowOn' : 'games.dominoTrail.slowOff')}
-              accessibilityRole='switch'
-              accessibilityState={{ checked: slowMode }}
-              aria-checked={slowMode}
+              {...slowButtonProps}
               onPress={() => {
                 setSlowMode((prev) => !prev);
                 close();
@@ -391,9 +349,10 @@ export const DominoTrailScreen: React.FC = () => {
             <AppButton
               icon='repeat'
               variant='ghost'
-              label={translate('games.dominoTrail.starterTrack')}
+              label={tr('games.dominoTrail.starterTrack')}
               onPress={() => {
-                handleLoadStarter();
+                applyStrokesChange(starterStrokes());
+                setMode('build');
                 close();
               }}
               testID='domino-starter-button'
@@ -401,7 +360,7 @@ export const DominoTrailScreen: React.FC = () => {
             <AppButton
               icon='bin'
               variant='danger'
-              label={translate('games.dominoTrail.clear')}
+              label={tr('games.dominoTrail.clear')}
               disabled={!hasTiles}
               onPress={() => setConfirmClear(true)}
               testID='domino-clear-button'
@@ -414,18 +373,11 @@ export const DominoTrailScreen: React.FC = () => {
         <SegmentedControl<DominoMode>
           value={mode}
           onValueChange={setMode}
-          options={[
-            {
-              value: 'build',
-              label: translate('games.dominoTrail.modes.build'),
-              testID: 'domino-mode-build',
-            },
-            {
-              value: 'play',
-              label: translate('games.dominoTrail.modes.play'),
-              testID: 'domino-mode-play',
-            },
-          ]}
+          options={(['build', 'play'] as const).map((value) => ({
+            value,
+            label: tr(`games.dominoTrail.modes.${value}`),
+            testID: `domino-mode-${value}`,
+          }))}
         />
       </View>
 
@@ -443,106 +395,97 @@ export const DominoTrailScreen: React.FC = () => {
         onErasePath={handleErasePath}
         onSimulationStateChange={setSimSummary}
         onDominoHit={handleDominoHit}
-        accessibilityLabel={translate('games.dominoTrail.boardAccessibility')}
+        accessibilityLabel={tr('games.dominoTrail.boardAccessibility')}
       />
 
       {mode === 'build' && (
         <View style={styles.buildToolbar} testID='domino-build-toolbar'>
-          <View style={[styles.paletteRow, themed.tray]}>
-            {/* Rainbow brush swatch */}
-            <Pressable
-              onPress={() => handleColorSelect(RAINBOW_COLOR_INDEX)}
-              accessibilityRole='radio'
-              accessibilityLabel={translate('games.dominoTrail.colors.rainbow')}
-              accessibilityState={{
-                checked: tool === 'draw' && selectedColor === RAINBOW_COLOR_INDEX,
-              }}
-              testID='domino-color-rainbow'
-              style={[
-                styles.swatchButton,
-                tool === 'draw' && selectedColor === RAINBOW_COLOR_INDEX && themed.swatchSelected,
-              ]}
-            >
-              <View style={[styles.swatchFace, themed.swatchFace]} accessible={false}>
-                {RAINBOW_PREVIEW.map((fill) => (
-                  <View key={fill} style={[styles.rainbowSlice, { backgroundColor: fill }]} />
-                ))}
-              </View>
-            </Pressable>
-
-            {DOMINO_PALETTE.map((swatch, index) => {
-              const isSelected = tool === 'draw' && selectedColor === index;
+          <View style={[styles.row, styles.paletteRow, { backgroundColor: colors.sunken }]}>
+            {SWATCHES.map((swatch) => {
+              const isSelected = tool === 'draw' && selectedColor === swatch.index;
               return (
                 <Pressable
                   key={swatch.id}
-                  onPress={() => handleColorSelect(index)}
+                  onPress={() => {
+                    setSelectedColor(swatch.index);
+                    setTool('draw');
+                  }}
                   accessibilityRole='radio'
-                  accessibilityLabel={translate(swatch.nameKey)}
+                  accessibilityLabel={tr(swatch.nameKey)}
                   accessibilityState={{ checked: isSelected }}
                   testID={`domino-color-${swatch.id}`}
-                  style={[styles.swatchButton, isSelected && themed.swatchSelected]}
+                  style={[styles.swatchButton, isSelected && { borderColor: colors.text }]}
                 >
                   <View
                     accessible={false}
                     style={[
                       styles.swatchFace,
-                      { backgroundColor: swatch.fill, borderColor: swatch.stroke },
+                      swatch.fill
+                        ? { backgroundColor: swatch.fill, borderColor: swatch.stroke }
+                        : { borderColor: colors.line },
                     ]}
-                  />
+                  >
+                    {!swatch.fill &&
+                      RAINBOW_PREVIEW.map((fill) => (
+                        <View key={fill} style={[styles.rainbowSlice, { backgroundColor: fill }]} />
+                      ))}
+                  </View>
                 </Pressable>
               );
             })}
-
-            {/* Eraser tool toggle */}
             <Pressable
               onPress={() => setTool((prev) => (prev === 'erase' ? 'draw' : 'erase'))}
               accessibilityRole='switch'
-              accessibilityLabel={translate('games.dominoTrail.eraser')}
-              accessibilityHint={translate('games.dominoTrail.eraserHint')}
+              accessibilityLabel={tr('games.dominoTrail.eraser')}
+              accessibilityHint={tr('games.dominoTrail.eraserHint')}
               accessibilityState={{ checked: tool === 'erase' }}
               testID='domino-eraser-button'
               style={({ pressed }) => [
                 styles.eraserButton,
-                themed.sheet,
-                tonalLip(colors.lip ?? colors.border, pressed),
-                tool === 'erase' && themed.eraserActive,
+                sheetStyle,
+                tonalLip(colors.lip, pressed),
+                tool === 'erase' && {
+                  backgroundColor: colors.clay,
+                  borderColor: colors.clayInk,
+                  borderBottomColor: colors.clayInk,
+                },
               ]}
             >
               <ControlIcon
                 name='eraser'
                 size={20}
-                color={tool === 'erase' ? (colors.clayInk ?? colors.peachInk) : colors.text}
+                color={tool === 'erase' ? colors.clayInk : colors.text}
               />
             </Pressable>
           </View>
 
-          <View style={styles.stampsRow} testID='domino-stamps-row'>
+          <View style={styles.row} testID='domino-stamps-row'>
             {DOMINO_STAMPS.map((stampKind) => (
               <Pressable
                 key={stampKind}
                 onPress={() => handleStamp(stampKind)}
                 accessibilityRole='button'
-                accessibilityLabel={translate(`games.dominoTrail.stamps.${stampKind}`)}
-                accessibilityHint={translate('games.dominoTrail.stampHint')}
+                accessibilityLabel={tr(`games.dominoTrail.stamps.${stampKind}`)}
+                accessibilityHint={tr('games.dominoTrail.stampHint')}
                 testID={`domino-stamp-${stampKind}`}
                 style={({ pressed }) => [
                   styles.stampButton,
-                  themed.sheet,
-                  tonalLip(colors.lip ?? colors.border, pressed),
+                  sheetStyle,
+                  tonalLip(colors.lip, pressed),
                 ]}
               >
                 <Svg width={18} height={18} viewBox='0 0 24 24' accessible={false}>
                   <Path
                     d={STAMP_ICON_PATHS[stampKind]}
                     fill='none'
-                    stroke={colors.duskInk ?? colors.skyInk}
+                    stroke={colors.duskInk}
                     strokeWidth='2'
                     strokeLinecap='round'
                     strokeLinejoin='round'
                   />
                 </Svg>
                 <Text style={[TypeStyle.buttonSm, { color: colors.text }]}>
-                  {translate(`games.dominoTrail.stamps.${stampKind}`)}
+                  {tr(`games.dominoTrail.stamps.${stampKind}`)}
                 </Text>
               </Pressable>
             ))}
@@ -553,55 +496,19 @@ export const DominoTrailScreen: React.FC = () => {
   );
 };
 
-// Pebble & Paper toolbar: a sunken tray of painted-wood swatches, paper chips with a
-// solid tonal lip, and a constant-width selection ring so nothing grows or jumps.
-const createThemedStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
-    tray: { backgroundColor: colors.sunken ?? colors.surfaceGame },
-    sheet: {
-      backgroundColor: colors.surface,
-      borderColor: colors.line ?? colors.border,
-    },
-    swatchSelected: { borderColor: colors.text },
-    swatchFace: { borderColor: colors.line ?? colors.border },
-    eraserActive: {
-      backgroundColor: colors.clay ?? colors.peach,
-      borderColor: colors.clayInk ?? colors.peachInk,
-      borderBottomColor: colors.clayInk ?? colors.peachInk,
-    },
-  });
-
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stage: {
-    gap: Space.sm,
-    padding: Space.sm,
-  },
-  modeRow: {
-    width: '100%',
-    maxWidth: 340,
-  },
-  actionRow: {
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  stage: { gap: Space.sm, padding: Space.sm },
+  modeRow: { width: '100%', maxWidth: 340 },
+  row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
     gap: Space.sm,
   },
-  buildToolbar: {
-    width: '100%',
-    gap: Space.sm,
-    alignItems: 'center',
-  },
+  buildToolbar: { width: '100%', gap: Space.sm, alignItems: 'center' },
   paletteRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
     gap: Space.xs,
     paddingHorizontal: Space.sm,
     paddingVertical: Space.xs,
@@ -623,10 +530,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     overflow: 'hidden',
   },
-  rainbowSlice: {
-    flex: 1,
-    height: '100%',
-  },
+  rainbowSlice: { flex: 1, height: '100%' },
   eraserButton: {
     width: HitTarget.min,
     height: HitTarget.min,
@@ -635,13 +539,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: Lip.width,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  stampsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Space.sm,
   },
   stampButton: {
     flexDirection: 'row',

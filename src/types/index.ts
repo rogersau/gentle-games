@@ -35,7 +35,6 @@ export interface ThemeColors {
   borderSubtle: string;
   overlay: string;
   accent: string;
-  danger: string;
   sunken: string;
   line: string;
   outline: string;
@@ -101,26 +100,6 @@ export interface Settings {
 }
 
 export type BreathingGardenPhase = 'inhale' | 'exhale';
-
-export interface PatternTrainRound {
-  sequence: string[];
-  display: string[];
-  choices: string[];
-  answer: string;
-  patternLabel: string;
-}
-
-export interface TrainCarriageType {
-  emoji: string;
-  isMissing: boolean;
-}
-
-export interface TrainPatternType {
-  carriages: TrainCarriageType[];
-  answer: string;
-  choices: string[];
-  patternLabel: string;
-}
 
 export type NumberPicnicStage = '1-3' | '1-5' | '6-10';
 
@@ -241,7 +220,7 @@ export const ANIMALS = [
   { emoji: '🐿️', name: 'chipmunk', color: '#D2691E' },
 ];
 
-export const CATEGORY_MATCH_FOOD: CategoryMatchItem[] = [
+const CATEGORY_MATCH_FOOD: CategoryMatchItem[] = [
   { id: 'apple', emoji: '🍎', name: 'apple', color: '#FFB6C1', category: 'food' },
   { id: 'banana', emoji: '🍌', name: 'banana', color: '#FFFACD', category: 'food' },
   { id: 'carrot', emoji: '🥕', name: 'carrot', color: '#FFA07A', category: 'food' },
@@ -252,7 +231,7 @@ export const CATEGORY_MATCH_FOOD: CategoryMatchItem[] = [
   { id: 'pear', emoji: '🍐', name: 'pear', color: '#B6C883', category: 'food' },
 ];
 
-export const CATEGORY_MATCH_TOYS: CategoryMatchItem[] = [
+const CATEGORY_MATCH_TOYS: CategoryMatchItem[] = [
   { id: 'teddy', emoji: '🧸', name: 'teddy', color: '#DEB887', category: 'toys' },
   { id: 'ball', emoji: '⚽', name: 'ball', color: '#F5F5F5', category: 'toys' },
   { id: 'puzzle', emoji: '🧩', name: 'puzzle', color: '#FFDAB9', category: 'toys' },
@@ -263,7 +242,7 @@ export const CATEGORY_MATCH_TOYS: CategoryMatchItem[] = [
   { id: 'rubber-duck', emoji: '🐤', name: 'rubber-duck', color: '#ECCA75', category: 'toys' },
 ];
 
-export const CATEGORY_MATCH_CLOTHES: CategoryMatchItem[] = [
+const CATEGORY_MATCH_CLOTHES: CategoryMatchItem[] = [
   { id: 'shirt', emoji: '👕', name: 'shirt', color: '#87CEEB', category: 'clothes' },
   { id: 'sock', emoji: '🧦', name: 'sock', color: '#F0F8FF', category: 'clothes' },
   { id: 'hat', emoji: '🧢', name: 'hat', color: '#98FB98', category: 'clothes' },
@@ -283,9 +262,6 @@ export const CATEGORY_MATCH_CATEGORIES_3: CategoryMatchCategoryConfig[] = [
   ...CATEGORY_MATCH_CATEGORIES_2,
   { id: 'clothes', example: CATEGORY_MATCH_CLOTHES[0] },
 ];
-
-// The starter rule is deliberately limited to two concrete, familiar groups.
-export const CATEGORY_MATCH_CATEGORIES = CATEGORY_MATCH_CATEGORIES_2;
 
 // Memory Snap's non-animal pool contains familiar places, objects, food, and nature.
 const familiarObjects = [
@@ -343,49 +319,62 @@ type PictureItem = (typeof familiarObjects)[number];
 
 function sortingGroup(
   category: CategoryMatchCategory,
-  pictures: PictureItem[],
+  names: string[],
+  pool: PictureItem[] = familiarObjects,
 ): CategoryMatchItem[] {
-  return pictures.map((picture) => ({ ...picture, id: picture.name, category }));
+  return pool
+    .filter((picture) => names.includes(picture.name))
+    .map((picture) => ({ ...picture, id: picture.name, category }));
 }
 
-const vehicles = sortingGroup(
-  'vehicles',
-  familiarObjects.filter((picture) =>
-    ['car', 'bus', 'tractor', 'bike', 'boat', 'airplane', 'helicopter'].includes(picture.name),
-  ),
-);
-const buildings = sortingGroup(
-  'buildings',
-  familiarObjects.filter((picture) =>
-    ['house', 'school', 'castle', 'hospital', 'home-garden', 'hut'].includes(picture.name),
-  ),
-);
-const instruments = sortingGroup(
-  'instruments',
-  familiarObjects.filter((picture) =>
-    ['guitar', 'drum', 'tambourine', 'xylophone', 'trumpet', 'accordion'].includes(picture.name),
-  ),
-);
+const vehicles = sortingGroup('vehicles', [
+  'car',
+  'bus',
+  'tractor',
+  'bike',
+  'boat',
+  'airplane',
+  'helicopter',
+]);
+const buildings = sortingGroup('buildings', [
+  'house',
+  'school',
+  'castle',
+  'hospital',
+  'home-garden',
+  'hut',
+]);
+const instruments = sortingGroup('instruments', [
+  'guitar',
+  'drum',
+  'tambourine',
+  'xylophone',
+  'trumpet',
+  'accordion',
+]);
 const animals = sortingGroup(
   'animals',
-  ANIMALS.filter((picture) =>
-    ['bunny', 'koala', 'fox', 'frog', 'giraffe', 'turtle', 'owl', 'butterfly'].includes(
-      picture.name,
-    ),
-  ),
+  ['bunny', 'koala', 'fox', 'frog', 'giraffe', 'turtle', 'owl', 'butterfly'],
+  ANIMALS,
 );
-const plants = sortingGroup(
-  'plants',
-  familiarObjects.filter((picture) =>
-    ['flower', 'clover', 'leaf', 'seedling', 'pine-cone', 'acorn', 'daisy'].includes(picture.name),
-  ),
-);
-const sky = sortingGroup(
-  'sky',
-  familiarObjects.filter((picture) =>
-    ['moon', 'sun', 'cloud', 'rainbow', 'lightning', 'snowflake', 'star'].includes(picture.name),
-  ),
-);
+const plants = sortingGroup('plants', [
+  'flower',
+  'clover',
+  'leaf',
+  'seedling',
+  'pine-cone',
+  'acorn',
+  'daisy',
+]);
+const sky = sortingGroup('sky', [
+  'moon',
+  'sun',
+  'cloud',
+  'rainbow',
+  'lightning',
+  'snowflake',
+  'star',
+]);
 
 export const CATEGORY_MATCH_PACKS: Record<CategoryMatchPack, CategoryMatchCategoryConfig[]> = {
   everyday: CATEGORY_MATCH_CATEGORIES_3,
@@ -459,28 +448,66 @@ export const tintInkKey = (tint: PebbleTint): `${PebbleTint}Ink` => `${tint}Ink`
 // Matte, warm and calm. No pure white or pure black anywhere. Every ink/fill pair is
 // verified in src/ui/contrast.test.ts (>= 4.5:1 text, >= 3:1 controls). See DESIGN.md.
 
+type DerivedColorKeys =
+  | 'surfaceElevated'
+  | 'sunken'
+  | 'border'
+  | 'sky'
+  | 'skyInk'
+  | 'lavender'
+  | 'lavenderInk'
+  | 'sage'
+  | 'sageInk'
+  | 'peach'
+  | 'peachInk'
+  | 'butter'
+  | 'primary'
+  | 'secondary'
+  | 'accent'
+  | 'matched'
+  | 'cardBack'
+  | 'cardFront';
+
+// Derive legacy aliases once from the Pebble & Paper semantic tokens:
+// sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey.
+const createPalette = (base: Omit<ThemeColors, DerivedColorKeys>): ThemeColors => ({
+  ...base,
+  surfaceElevated: base.surface,
+  sunken: base.surfaceGame,
+  border: base.line,
+  sky: base.sea,
+  skyInk: base.seaInk,
+  lavender: base.dusk,
+  lavenderInk: base.duskInk,
+  sage: base.moss,
+  sageInk: base.mossInk,
+  peach: base.clay,
+  peachInk: base.clayInk,
+  butter: base.honey,
+  primary: base.action,
+  secondary: base.clay,
+  accent: base.dusk,
+  matched: base.moss,
+  cardBack: base.dusk,
+  cardFront: base.surface,
+});
+
 /** Oat — warm daylight. The default light palette. */
-export const OAT_COLORS: ThemeColors = {
-  // Paper layers
+export const OAT_COLORS: ThemeColors = createPalette({
   background: '#EFEAE1',
   surface: '#F8F5EF',
-  surfaceElevated: '#F8F5EF',
   surfaceGame: '#E5DFD3',
-  sunken: '#E5DFD3',
   line: '#DAD2C4',
-  border: '#DAD2C4',
   borderSubtle: '#E3DCD0',
   lip: '#D6CDBD',
   outline: '#827A6D',
-  // Ink
   text: '#3A3F3B',
   textLight: '#5C615B',
-  // Action pill
   action: '#B9C7AC',
   actionInk: '#2E3A2B',
   actionLip: '#9DAD8F',
   focus: '#6E80A8',
-  // Botanical tints and paired inks
+  success: '#C6D2BA',
   moss: '#DCE3D3',
   mossInk: '#4A6346',
   sea: '#D5E2E0',
@@ -493,53 +520,27 @@ export const OAT_COLORS: ThemeColors = {
   honeyInk: '#785D24',
   rose: '#ECD9D8',
   roseInk: '#844B4F',
-  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
-  sky: '#D5E2E0',
-  skyInk: '#3D615D',
-  lavender: '#DDDFEA',
-  lavenderInk: '#4D5679',
-  sage: '#DCE3D3',
-  sageInk: '#4A6346',
-  peach: '#EDD9CC',
-  peachInk: '#85513A',
-  butter: '#EFE2C3',
-  // Mochi
   mochi: '#D9BFAE',
   mochiHighlight: '#EAD8CB',
-  // Legacy semantic roles
-  primary: '#B9C7AC',
-  secondary: '#EDD9CC',
-  accent: '#DDDFEA',
-  success: '#C6D2BA',
-  matched: '#DCE3D3',
-  danger: '#EDD9CC',
-  cardBack: '#DDDFEA',
-  cardFront: '#F8F5EF',
   overlay: 'rgba(58, 63, 59, 0.36)',
-};
+});
 
 /** Dusk — evening light that stays dim. The dark palette. */
-export const DUSK_COLORS: ThemeColors = {
-  // Paper layers
+export const DUSK_COLORS: ThemeColors = createPalette({
   background: '#1F2328',
   surface: '#2A2F35',
-  surfaceElevated: '#2A2F35',
   surfaceGame: '#181B1F',
-  sunken: '#181B1F',
   line: '#3A4048',
-  border: '#3A4048',
   borderSubtle: '#30353C',
   lip: '#14171A',
   outline: '#8A857D',
-  // Ink
   text: '#E4DFD6',
   textLight: '#A8A39A',
-  // Action pill
   action: '#93A684',
   actionInk: '#1B2418',
   actionLip: '#6E8061',
   focus: '#9FB0D8',
-  // Botanical tints and paired inks
+  success: '#7F936F',
   moss: '#323E2F',
   mossInk: '#C1D3B6',
   sea: '#2C3D3C',
@@ -552,53 +553,27 @@ export const DUSK_COLORS: ThemeColors = {
   honeyInk: '#E4D2A2',
   rose: '#463439',
   roseInk: '#E5BEC1',
-  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
-  sky: '#2C3D3C',
-  skyInk: '#B3D2CD',
-  lavender: '#333950',
-  lavenderInk: '#C3CAE6',
-  sage: '#323E2F',
-  sageInk: '#C1D3B6',
-  peach: '#47362D',
-  peachInk: '#E6C2AD',
-  butter: '#47402F',
-  // Mochi
   mochi: '#8C7B70',
   mochiHighlight: '#A39184',
-  // Legacy semantic roles
-  primary: '#93A684',
-  secondary: '#47362D',
-  accent: '#333950',
-  success: '#7F936F',
-  matched: '#323E2F',
-  danger: '#47362D',
-  cardBack: '#333950',
-  cardFront: '#2A2F35',
   overlay: 'rgba(16, 18, 20, 0.6)',
-};
+});
 
 /** Sea Glass — cool, quiet and airy. */
-export const SEAGLASS_COLORS: ThemeColors = {
-  // Paper layers
+export const SEAGLASS_COLORS: ThemeColors = createPalette({
   background: '#E3EBE9',
   surface: '#F0F5F3',
-  surfaceElevated: '#F0F5F3',
   surfaceGame: '#D5E0DD',
-  sunken: '#D5E0DD',
   line: '#C8D6D2',
-  border: '#C8D6D2',
   borderSubtle: '#D3DFDB',
   lip: '#C0CFCA',
   outline: '#6C7D7A',
-  // Ink
   text: '#30403F',
   textLight: '#506160',
-  // Action pill
   action: '#AFCBC4',
   actionInk: '#203A36',
   actionLip: '#90B0A8',
   focus: '#5F76A5',
-  // Botanical tints and paired inks
+  success: '#BCD3BF',
   moss: '#D6E4D6',
   mossInk: '#3F6447',
   sea: '#CFE3E1',
@@ -611,53 +586,27 @@ export const SEAGLASS_COLORS: ThemeColors = {
   honeyInk: '#6C5D2C',
   rose: '#E7DADD',
   roseInk: '#7B4C57',
-  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
-  sky: '#CFE3E1',
-  skyInk: '#335F5B',
-  lavender: '#D7DDEB',
-  lavenderInk: '#475680',
-  sage: '#D6E4D6',
-  sageInk: '#3F6447',
-  peach: '#E8DBD3',
-  peachInk: '#7A5242',
-  butter: '#E9E3CB',
-  // Mochi
   mochi: '#BFD0D6',
   mochiHighlight: '#D7E3E7',
-  // Legacy semantic roles
-  primary: '#AFCBC4',
-  secondary: '#E8DBD3',
-  accent: '#D7DDEB',
-  success: '#BCD3BF',
-  matched: '#D6E4D6',
-  danger: '#E8DBD3',
-  cardBack: '#D7DDEB',
-  cardFront: '#F0F5F3',
   overlay: 'rgba(48, 64, 63, 0.36)',
-};
+});
 
 /** Stone — low colour, for colour-sensitive play. */
-export const STONE_COLORS: ThemeColors = {
-  // Paper layers
+export const STONE_COLORS: ThemeColors = createPalette({
   background: '#E9E7E3',
   surface: '#F4F3F0',
-  surfaceElevated: '#F4F3F0',
   surfaceGame: '#DEDBD5',
-  sunken: '#DEDBD5',
   line: '#D1CDC6',
-  border: '#D1CDC6',
   borderSubtle: '#DCD9D3',
   lip: '#CBC7BF',
   outline: '#7A7874',
-  // Ink
   text: '#3A3A39',
   textLight: '#5D5C59',
-  // Action pill
   action: '#CFCCC4',
   actionInk: '#2E2E2D',
   actionLip: '#B3AFA6',
   focus: '#6B707E',
-  // Botanical tints and paired inks
+  success: '#CDD0C6',
   moss: '#DEE0D9',
   mossInk: '#4D5449',
   sea: '#DBDFDE',
@@ -670,30 +619,10 @@ export const STONE_COLORS: ThemeColors = {
   honeyInk: '#5B5546',
   rose: '#E3DCDB',
   roseInk: '#5D5151',
-  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
-  sky: '#DBDFDE',
-  skyInk: '#4A5553',
-  lavender: '#DCDDE2',
-  lavenderInk: '#4E505B',
-  sage: '#DEE0D9',
-  sageInk: '#4D5449',
-  peach: '#E3DDD9',
-  peachInk: '#5D544F',
-  butter: '#E4E0D5',
-  // Mochi
   mochi: '#CDC8C1',
   mochiHighlight: '#DFDBD5',
-  // Legacy semantic roles
-  primary: '#CFCCC4',
-  secondary: '#E3DDD9',
-  accent: '#DCDDE2',
-  success: '#CDD0C6',
-  matched: '#DEE0D9',
-  danger: '#E3DDD9',
-  cardBack: '#DCDDE2',
-  cardFront: '#F4F3F0',
   overlay: 'rgba(58, 58, 57, 0.36)',
-};
+});
 /** Backwards-compatible alias for the default light palette (Oat). */
 export const PASTEL_COLORS: ThemeColors = OAT_COLORS;
 

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { AccessibilityInfo, Animated } from 'react-native';
-import { useAnimationEnabled, useFadeIn, useGentleBounce, useScalePress } from './animations';
+import { AccessibilityInfo, Animated, EmitterSubscription } from 'react-native';
+import { useAnimationEnabled, useScalePress } from './animations';
 
 let mockSettings = {
   movement: 'lively' as 'lively' | 'gentle' | 'still',
@@ -18,21 +18,11 @@ describe('ui animations hooks', () => {
     mockSettings = { movement: 'lively' };
 
     jest.spyOn(Animated, 'timing').mockImplementation(
-      () =>
-        ({
-          start: (callback?: () => void) => callback?.(),
-          stop: jest.fn(),
-          reset: jest.fn(),
-        }) as any,
-    );
-
-    jest.spyOn(Animated, 'sequence').mockImplementation(
-      () =>
-        ({
-          start: (callback?: () => void) => callback?.(),
-          stop: jest.fn(),
-          reset: jest.fn(),
-        }) as any,
+      (): Animated.CompositeAnimation => ({
+        start: (callback?: Animated.EndCallback) => callback?.({ finished: true }),
+        stop: jest.fn(),
+        reset: jest.fn(),
+      }),
     );
   });
 
@@ -51,7 +41,7 @@ describe('ui animations hooks', () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
     jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation((_, callback) => {
       onChange = callback as unknown as (enabled: boolean) => void;
-      return { remove: jest.fn() } as any;
+      return { remove: jest.fn() } as unknown as EmitterSubscription;
     });
 
     const { result } = renderHook(() => useAnimationEnabled());
@@ -65,56 +55,6 @@ describe('ui animations hooks', () => {
 
     act(() => onChange?.(false));
     expect(result.current).toBe(true);
-  });
-
-  it('fadeIn sets opacity immediately when animations are disabled', () => {
-    mockSettings.movement = 'still';
-    const setValueSpy = jest.spyOn(Animated.Value.prototype, 'setValue');
-    const { result } = renderHook(() => useFadeIn());
-
-    act(() => {
-      result.current.fadeIn();
-    });
-
-    expect(setValueSpy).toHaveBeenCalledWith(1);
-    expect(Animated.timing).not.toHaveBeenCalled();
-  });
-
-  it('fadeIn starts timing animation when enabled', () => {
-    const { result } = renderHook(() => useFadeIn(450));
-
-    act(() => {
-      result.current.fadeIn();
-    });
-
-    expect(Animated.timing).toHaveBeenCalledWith(
-      expect.any(Animated.Value),
-      expect.objectContaining({
-        toValue: 1,
-        duration: 450,
-      }),
-    );
-  });
-
-  it('gentle bounce does nothing when disabled', () => {
-    mockSettings.movement = 'still';
-    const { result } = renderHook(() => useGentleBounce());
-
-    act(() => {
-      result.current.bounce();
-    });
-
-    expect(Animated.sequence).not.toHaveBeenCalled();
-  });
-
-  it('gentle bounce runs sequence when enabled', () => {
-    const { result } = renderHook(() => useGentleBounce());
-
-    act(() => {
-      result.current.bounce();
-    });
-
-    expect(Animated.sequence).toHaveBeenCalledTimes(1);
   });
 
   it('scale press creates press-in and press-out timings', () => {

@@ -15,7 +15,7 @@ import type { DominoBody } from './physics';
  * Camera ray pointing toward viewer is (0, TILT_Y, LIFT_Y).
  */
 export const PROJECTION_TILT_Y = 0.82;
-export const PROJECTION_LIFT_Y = 0.72;
+const PROJECTION_LIFT_Y = 0.72;
 const SHADOW_OFFSET_X = 0.24;
 const SHADOW_OFFSET_Z = 0.22;
 const WORLD_SHORT_SPAN = 9.4;
@@ -34,12 +34,12 @@ export interface BoardViewport {
   bounds: TrackBounds;
 }
 
-export interface ScreenPoint {
+interface ScreenPoint {
   x: number;
   y: number;
 }
 
-export interface Vec3 {
+interface Vec3 {
   x: number;
   y: number;
   z: number;
@@ -102,59 +102,57 @@ export function fitBoardViewport(
   const baseMinZ = -base.originY / (base.scale * PROJECTION_TILT_Y);
   const baseMaxZ = (base.height - base.originY) / (base.scale * PROJECTION_TILT_Y);
 
-  let contentMinX = Infinity;
-  let contentMaxX = -Infinity;
-  let contentMinZ = Infinity;
-  let contentMaxZ = -Infinity;
+  let minPx = Infinity,
+    maxPx = -Infinity,
+    minPz = Infinity,
+    maxPz = -Infinity;
   for (const pt of points) {
-    if (pt.x < contentMinX) contentMinX = pt.x;
-    if (pt.x > contentMaxX) contentMaxX = pt.x;
-    if (pt.z < contentMinZ) contentMinZ = pt.z;
-    if (pt.z > contentMaxZ) contentMaxZ = pt.z;
+    minPx = Math.min(minPx, pt.x);
+    maxPx = Math.max(maxPx, pt.x);
+    minPz = Math.min(minPz, pt.z);
+    maxPz = Math.max(maxPz, pt.z);
   }
 
-  const contentSpanX = contentMaxX - contentMinX;
-  const contentSpanZ = contentMaxZ - contentMinZ;
-  const padX = Math.min(MAX_FIT_PAD, Math.max(EDGE_GROW_PAD_X, contentSpanX * 0.16));
+  const padX = Math.min(MAX_FIT_PAD, Math.max(EDGE_GROW_PAD_X, (maxPx - minPx) * 0.16));
+  const padBottom = Math.min(MAX_FIT_PAD, Math.max(EDGE_GROW_PAD_BOTTOM, (maxPz - minPz) * 0.16));
   const padTop = Math.min(
     MAX_FIT_PAD + 0.6,
-    Math.max(EDGE_GROW_PAD_TOP, contentSpanZ * 0.16 + 0.6),
+    Math.max(EDGE_GROW_PAD_TOP, (maxPz - minPz) * 0.16 + 0.6),
   );
-  const padBottom = Math.min(MAX_FIT_PAD, Math.max(EDGE_GROW_PAD_BOTTOM, contentSpanZ * 0.16));
 
-  const minX = Math.max(-MAX_VIEWPORT_HALF_EXTENT, Math.min(baseMinX, contentMinX - padX));
-  const maxX = Math.min(MAX_VIEWPORT_HALF_EXTENT, Math.max(baseMaxX, contentMaxX + padX));
-  const minZ = Math.max(-MAX_VIEWPORT_HALF_EXTENT, Math.min(baseMinZ, contentMinZ - padTop));
-  const maxZ = Math.min(MAX_VIEWPORT_HALF_EXTENT, Math.max(baseMaxZ, contentMaxZ + padBottom));
+  const minX = Math.max(-MAX_VIEWPORT_HALF_EXTENT, Math.min(baseMinX, minPx - padX));
+  const maxX = Math.min(MAX_VIEWPORT_HALF_EXTENT, Math.max(baseMaxX, maxPx + padX));
+  const minZ = Math.max(-MAX_VIEWPORT_HALF_EXTENT, Math.min(baseMinZ, minPz - padTop));
+  const maxZ = Math.min(MAX_VIEWPORT_HALF_EXTENT, Math.max(baseMaxZ, maxPz + padBottom));
 
   if (minX === baseMinX && maxX === baseMaxX && minZ === baseMinZ && maxZ === baseMaxZ) {
     return base;
   }
 
-  const scaleX = base.width / Math.max(1e-4, maxX - minX);
-  const scaleY = base.height / Math.max(1e-4, (maxZ - minZ) * PROJECTION_TILT_Y);
-  const scale = Math.min(base.scale, scaleX, scaleY);
-  const centerX = (minX + maxX) / 2;
-  const centerZ = (minZ + maxZ) / 2;
-  const originX = base.width / 2 - centerX * scale;
-  const originY = base.height / 2 - centerZ * PROJECTION_TILT_Y * scale;
-  const halfWidth = Math.max(base.bounds.halfWidth, base.width / (2 * scale) - 0.72);
-  const halfHeight = Math.max(
-    base.bounds.halfHeight,
-    base.height / (2 * scale * PROJECTION_TILT_Y) - 1.0,
+  const scale = Math.min(
+    base.scale,
+    base.width / Math.max(1e-4, maxX - minX),
+    base.height / Math.max(1e-4, (maxZ - minZ) * PROJECTION_TILT_Y),
   );
-
   return {
     width: base.width,
     height: base.height,
-    originX,
-    originY,
+    originX: base.width / 2 - ((minX + maxX) / 2) * scale,
+    originY: base.height / 2 - ((minZ + maxZ) / 2) * PROJECTION_TILT_Y * scale,
     scale,
-    bounds: { halfWidth, halfHeight },
+    bounds: {
+      halfWidth: Math.max(base.bounds.halfWidth, base.width / (2 * scale) - 0.72),
+      halfHeight: Math.max(
+        base.bounds.halfHeight,
+        base.height / (2 * scale * PROJECTION_TILT_Y) - 1.0,
+      ),
+    },
   };
 }
 
-/** Smoothly interpolate camera scale and focal center between two board viewports. */
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Smoothly interpolate camera origin, scale, and bounds between two board viewports. */
 export function lerpBoardViewport(
   current: BoardViewport,
   target: BoardViewport,
@@ -164,26 +162,15 @@ export function lerpBoardViewport(
   if (alpha <= 0) return current;
   if (alpha >= 1) return target;
 
-  const curCx = (current.width / 2 - current.originX) / current.scale;
-  const curCz = (current.height / 2 - current.originY) / (current.scale * PROJECTION_TILT_Y);
-  const tgtCx = (target.width / 2 - target.originX) / target.scale;
-  const tgtCz = (target.height / 2 - target.originY) / (target.scale * PROJECTION_TILT_Y);
-
-  const scale = current.scale + (target.scale - current.scale) * alpha;
-  const cx = curCx + (tgtCx - curCx) * alpha;
-  const cz = curCz + (tgtCz - curCz) * alpha;
-
   return {
     width: target.width,
     height: target.height,
-    originX: target.width / 2 - cx * scale,
-    originY: target.height / 2 - cz * PROJECTION_TILT_Y * scale,
-    scale,
+    originX: lerp(current.originX, target.originX, alpha),
+    originY: lerp(current.originY, target.originY, alpha),
+    scale: lerp(current.scale, target.scale, alpha),
     bounds: {
-      halfWidth:
-        current.bounds.halfWidth + (target.bounds.halfWidth - current.bounds.halfWidth) * alpha,
-      halfHeight:
-        current.bounds.halfHeight + (target.bounds.halfHeight - current.bounds.halfHeight) * alpha,
+      halfWidth: lerp(current.bounds.halfWidth, target.bounds.halfWidth, alpha),
+      halfHeight: lerp(current.bounds.halfHeight, target.bounds.halfHeight, alpha),
     },
   };
 }
@@ -225,34 +212,37 @@ function dotCamera(n: Vec3): number {
   return n.y * PROJECTION_TILT_Y + n.z * PROJECTION_LIFT_Y;
 }
 
-/**
- * Computes the 2D convex hull of a small set of screen points (Monotone Chain)
- * so ground shadows remain clean regardless of yaw or tilt angle.
- */
-function convexHull(points: readonly ScreenPoint[]): ScreenPoint[] {
-  if (points.length <= 3) return [...points];
-  const sorted = [...points].sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
-  const cross = (o: ScreenPoint, a: ScreenPoint, b: ScreenPoint) =>
-    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+const neg = (v: Vec3): Vec3 => ({ x: -v.x, y: -v.y, z: -v.z });
 
-  const lower: ScreenPoint[] = [];
-  for (const p of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
-      lower.pop();
-    }
-    lower.push(p);
-  }
-  const upper: ScreenPoint[] = [];
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const p = sorted[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
-      upper.pop();
-    }
-    upper.push(p);
-  }
-  lower.pop();
-  upper.pop();
-  return [...lower, ...upper];
+/**
+ * Computes the exact 6-vertex projected shadow silhouette (Minkowski hexagon of the
+ * box's 3 edge vectors on y = 0) with no 8-corner hull sorting.
+ */
+function buildShadowPolygon(
+  s0: ScreenPoint,
+  sR: ScreenPoint,
+  sF: ScreenPoint,
+  sU: ScreenPoint,
+  center: ScreenPoint,
+): ScreenPoint[] {
+  const halfVec = (end: ScreenPoint): ScreenPoint => {
+    const x = (end.x - s0.x) * 0.5;
+    const y = (end.y - s0.y) * 0.5;
+    return y < 0 || (y === 0 && x < 0) ? { x: -x, y: -y } : { x, y };
+  };
+  const [e0, e1, e2] = [halfVec(sR), halfVec(sF), halfVec(sU)].sort(
+    (a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x),
+  );
+  const sx = center.x - e0.x - e1.x - e2.x;
+  const sy = center.y - e0.y - e1.y - e2.y;
+  return [
+    { x: sx, y: sy },
+    { x: sx + 2 * e0.x, y: sy + 2 * e0.y },
+    { x: sx + 2 * (e0.x + e1.x), y: sy + 2 * (e0.y + e1.y) },
+    { x: sx + 2 * (e0.x + e1.x + e2.x), y: sy + 2 * (e0.y + e1.y + e2.y) },
+    { x: sx + 2 * (e1.x + e2.x), y: sy + 2 * (e1.y + e2.y) },
+    { x: sx + 2 * e2.x, y: sy + 2 * e2.y },
+  ];
 }
 
 /**
@@ -262,13 +252,10 @@ export function projectDominoBody(body: DominoBody, vp: BoardViewport): Projecte
   const { tile, angle, sign } = body;
   const swatch = getDominoSwatch(tile.color);
 
-  const sinYaw = Math.sin(tile.yaw);
-  const cosYaw = Math.cos(tile.yaw);
-  const fx = sinYaw;
-  const fz = cosYaw;
-  const rx = cosYaw;
-  const rz = -sinYaw;
-
+  const fx = Math.sin(tile.yaw);
+  const fz = Math.cos(tile.yaw);
+  const rx = fz;
+  const rz = -fx;
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
   const halfW = DOMINO_WIDTH / 2;
@@ -278,140 +265,77 @@ export function projectDominoBody(body: DominoBody, vp: BoardViewport): Projecte
   const corner3D = (r: number, f: number, u: number): Vec3 => {
     const lf = f - pivotF;
     const fRot = pivotF + lf * cosA + sign * u * sinA;
-    const uRot = -sign * lf * sinA + u * cosA;
     return {
       x: tile.x + rx * r + fx * fRot,
-      y: Math.max(0, uRot),
+      y: Math.max(0, -sign * lf * sinA + u * cosA),
       z: tile.z + rz * r + fz * fRot,
     };
   };
 
-  // 8 box corners in 3D world space
-  const b00 = corner3D(-halfW, -halfT, 0);
-  const b10 = corner3D(halfW, -halfT, 0);
-  const b11 = corner3D(halfW, halfT, 0);
-  const b01 = corner3D(-halfW, halfT, 0);
+  // 8 box corners: bottom [0..3] then top [4..7]
+  const corners = [
+    corner3D(-halfW, -halfT, 0),
+    corner3D(halfW, -halfT, 0),
+    corner3D(halfW, halfT, 0),
+    corner3D(-halfW, halfT, 0),
+    corner3D(-halfW, -halfT, DOMINO_HEIGHT),
+    corner3D(halfW, -halfT, DOMINO_HEIGHT),
+    corner3D(halfW, halfT, DOMINO_HEIGHT),
+    corner3D(-halfW, halfT, DOMINO_HEIGHT),
+  ];
+  const s = corners.map((c) => projectPoint3D(c, vp));
 
-  const t00 = corner3D(-halfW, -halfT, DOMINO_HEIGHT);
-  const t10 = corner3D(halfW, -halfT, DOMINO_HEIGHT);
-  const t11 = corner3D(halfW, halfT, DOMINO_HEIGHT);
-  const t01 = corner3D(-halfW, halfT, DOMINO_HEIGHT);
-
-  const all3D = [b00, b10, b11, b01, t00, t10, t11, t01];
-
-  // Screen projection of all 8 corners
-  const sB00 = projectPoint3D(b00, vp);
-  const sB10 = projectPoint3D(b10, vp);
-  const sB11 = projectPoint3D(b11, vp);
-  const sB01 = projectPoint3D(b01, vp);
-  const sT00 = projectPoint3D(t00, vp);
-  const sT10 = projectPoint3D(t10, vp);
-  const sT11 = projectPoint3D(t11, vp);
-  const sT01 = projectPoint3D(t01, vp);
-
-  // Soft cast shadow on tabletop plane (y = 0)
-  const shadowScreenPts = all3D.map((c) =>
-    projectPoint3D(
-      {
-        x: c.x + c.y * SHADOW_OFFSET_X,
-        y: 0,
-        z: c.z + c.y * SHADOW_OFFSET_Z,
-      },
-      vp,
-    ),
+  const center3D = corner3D(0, 0, DOMINO_HEIGHT * 0.5);
+  const shadowOf = (c: Vec3) =>
+    projectPoint3D({ x: c.x + c.y * SHADOW_OFFSET_X, y: 0, z: c.z + c.y * SHADOW_OFFSET_Z }, vp);
+  const shadowPts = buildShadowPolygon(
+    shadowOf(corners[0]),
+    shadowOf(corners[1]),
+    shadowOf(corners[3]),
+    shadowOf(corners[4]),
+    shadowOf(center3D),
   );
-  const shadowHull = convexHull(shadowScreenPts);
 
-  // Rotated local axes (outward normals for the 6 box faces)
-  // Forward normal (+F rotated by angle)
-  const nFwd: Vec3 = {
-    x: fx * cosA,
-    y: -sign * sinA,
-    z: fz * cosA,
-  };
-  const nBack: Vec3 = { x: -nFwd.x, y: -nFwd.y, z: -nFwd.z };
-  // Up normal (+U rotated by angle)
-  const nTop: Vec3 = {
-    x: fx * sign * sinA,
-    y: cosA,
-    z: fz * sign * sinA,
-  };
-  const nBottom: Vec3 = { x: -nTop.x, y: -nTop.y, z: -nTop.z };
-  // Right / Left normals (unchanged by pitch rotation)
+  // Outward face normals and table-driven projection (sides, broad faces, bottom, top)
+  const nFwd: Vec3 = { x: fx * cosA, y: -sign * sinA, z: fz * cosA };
+  const nTop: Vec3 = { x: fx * sign * sinA, y: cosA, z: fz * sign * sinA };
   const nRight: Vec3 = { x: rx, y: 0, z: rz };
-  const nLeft: Vec3 = { x: -rx, y: 0, z: -rz };
+  const faceDefs: readonly [
+    ProjectedFace['kind'],
+    Vec3,
+    readonly [number, number, number, number],
+    string,
+    number?,
+  ][] = [
+    ['side', nRight, [1, 2, 6, 5], swatch.sideFill],
+    ['side', neg(nRight), [3, 0, 4, 7], swatch.sideFill],
+    ['broad', nFwd, [3, 2, 6, 7], swatch.fill, halfT],
+    ['broad', neg(nFwd), [1, 0, 4, 5], swatch.fill, -halfT],
+    ['side', neg(nTop), [0, 1, 2, 3], swatch.sideFill],
+    ['top', nTop, [4, 5, 6, 7], swatch.topFill],
+  ];
 
   const faces: ProjectedFace[] = [];
-
-  const pushBroadFace = (normal: Vec3, quad: readonly ScreenPoint[], midA: Vec3, midB: Vec3) => {
-    if (dotCamera(normal) <= 0.001) return;
-    const pA = projectPoint3D(midA, vp);
-    const pB = projectPoint3D(midB, vp);
-    faces.push({
-      kind: 'broad',
-      points: formatPoints(quad),
-      fill: swatch.fill,
+  for (const [kind, normal, indices, fill, dividerF] of faceDefs) {
+    if (dotCamera(normal) <= 0.001) continue;
+    const face: ProjectedFace = {
+      kind,
+      points: formatPoints(indices.map((i) => s[i])),
+      fill,
       stroke: swatch.stroke,
-      divider: { x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y },
-    });
-  };
-
-  // Draw side faces first, then broad face, then top cap for clean stroke joins
-  if (dotCamera(nRight) > 0.001) {
-    faces.push({
-      kind: 'side',
-      points: formatPoints([sB10, sB11, sT11, sT10]),
-      fill: swatch.sideFill,
-      stroke: swatch.stroke,
-    });
+    };
+    if (dividerF !== undefined) {
+      const pA = projectPoint3D(corner3D(-halfW * 0.65, dividerF, DOMINO_HEIGHT * 0.5), vp);
+      const pB = projectPoint3D(corner3D(halfW * 0.65, dividerF, DOMINO_HEIGHT * 0.5), vp);
+      face.divider = { x1: pA.x, y1: pA.y, x2: pB.x, y2: pB.y };
+    }
+    faces.push(face);
   }
-  if (dotCamera(nLeft) > 0.001) {
-    faces.push({
-      kind: 'side',
-      points: formatPoints([sB01, sB00, sT00, sT01]),
-      fill: swatch.sideFill,
-      stroke: swatch.stroke,
-    });
-  }
-
-  pushBroadFace(
-    nFwd,
-    [sB01, sB11, sT11, sT01],
-    corner3D(-halfW * 0.65, halfT, DOMINO_HEIGHT * 0.5),
-    corner3D(halfW * 0.65, halfT, DOMINO_HEIGHT * 0.5),
-  );
-  pushBroadFace(
-    nBack,
-    [sB10, sB00, sT00, sT10],
-    corner3D(-halfW * 0.65, -halfT, DOMINO_HEIGHT * 0.5),
-    corner3D(halfW * 0.65, -halfT, DOMINO_HEIGHT * 0.5),
-  );
-
-  if (dotCamera(nBottom) > 0.001) {
-    faces.push({
-      kind: 'side',
-      points: formatPoints([sB00, sB10, sB11, sB01]),
-      fill: swatch.sideFill,
-      stroke: swatch.stroke,
-    });
-  }
-  if (dotCamera(nTop) > 0.001) {
-    faces.push({
-      kind: 'top',
-      points: formatPoints([sT00, sT10, sT11, sT01]),
-      fill: swatch.topFill,
-      stroke: swatch.stroke,
-    });
-  }
-
-  // Exact back-to-front painter's depth along the camera viewing ray
-  const center3D = corner3D(0, 0, DOMINO_HEIGHT * 0.5);
-  const depth = dotCamera(center3D);
 
   return {
     id: body.id,
-    depth,
-    shadowPoints: formatPoints(shadowHull),
+    depth: dotCamera(center3D),
+    shadowPoints: formatPoints(shadowPts),
     faces,
   };
 }
@@ -421,4 +345,49 @@ export function projectAllDominoes(
   vp: BoardViewport,
 ): ProjectedDomino[] {
   return bodies.map((body) => projectDominoBody(body, vp)).sort((a, b) => a.depth - b.depth);
+}
+
+export interface DominoProjectionCache {
+  viewport: BoardViewport | null;
+  isDark: boolean;
+  entries: Map<
+    number,
+    { tile: DominoBody['tile']; angle: number; sign: 1 | -1; projected: ProjectedDomino }
+  >;
+}
+
+export const createDominoProjectionCache = (): DominoProjectionCache => ({
+  viewport: null,
+  isDark: false,
+  entries: new Map(),
+});
+
+/** Reuses cached projections for tiles whose tile, angle, and fall direction are unchanged. */
+export function projectDominoesCached(
+  bodies: readonly DominoBody[],
+  vp: BoardViewport,
+  isDark: boolean,
+  cache: DominoProjectionCache,
+): ProjectedDomino[] {
+  if (cache.viewport !== vp || cache.isDark !== isDark) {
+    cache.viewport = vp;
+    cache.isDark = isDark;
+    cache.entries.clear();
+  }
+  return bodies
+    .map((body) => {
+      const hit = cache.entries.get(body.id);
+      if (hit && hit.tile === body.tile && hit.angle === body.angle && hit.sign === body.sign) {
+        return hit.projected;
+      }
+      const projected = projectDominoBody(body, vp);
+      cache.entries.set(body.id, {
+        tile: body.tile,
+        angle: body.angle,
+        sign: body.sign,
+        projected,
+      });
+      return projected;
+    })
+    .sort((a, b) => a.depth - b.depth);
 }

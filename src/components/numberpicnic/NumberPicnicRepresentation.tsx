@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { NumberPicnicRepresentation as Representation, ThemeColors } from '../../types';
 import { Space, TypeStyle } from '../../ui/tokens';
@@ -10,7 +10,6 @@ interface NumberPicnicRepresentationProps {
   accessibilityLabel?: string;
   showNumeral?: boolean;
   horizontal?: boolean;
-  style?: ViewStyle;
   testID?: string;
 }
 
@@ -19,7 +18,6 @@ export const NumberPicnicRepresentation: React.FC<NumberPicnicRepresentationProp
   accessibilityLabel,
   showNumeral = true,
   horizontal = false,
-  style,
   testID,
 }) => {
   const { colors } = useThemeColors();
@@ -36,7 +34,7 @@ export const NumberPicnicRepresentation: React.FC<NumberPicnicRepresentationProp
 
   return (
     <View
-      style={[styles.container, horizontal && styles.horizontal, style]}
+      style={[styles.container, horizontal && styles.horizontal]}
       accessible={Boolean(accessibilityLabel)}
       accessibilityElementsHidden={!accessibilityLabel}
       importantForAccessibility={accessibilityLabel ? 'auto' : 'no-hide-descendants'}

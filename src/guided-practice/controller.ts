@@ -1,36 +1,30 @@
-export type GuidedRoundPhase = 'independent' | 'hinted' | 'modelled' | 'corrected' | 'skipped';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type GuidedSupportLevel = 'independent' | 'hinted' | 'modelled';
+type GuidedRoundPhase = 'independent' | 'hinted' | 'modelled' | 'corrected' | 'skipped';
 
 export interface GuidedRoundState {
   phase: GuidedRoundPhase;
   incorrectAttempts: number;
-  instructionReplayCount: number;
   exampleNumber: number;
 }
 
-export interface GuidedRoundOptions {
+interface GuidedRoundOptions {
   hintAfter?: number;
   modelAfter?: number;
-  recordProgress?: boolean;
-  onRecordSupport?: (supportLevel: GuidedSupportLevel) => void;
 }
 
-export interface GuidedRoundController {
+interface GuidedRoundController {
   getState: () => GuidedRoundState;
   attempt: (isCorrect: boolean) => GuidedRoundState;
   showHint: () => GuidedRoundState;
-  replayInstructions: () => GuidedRoundState;
   skip: () => GuidedRoundState;
   startNextExample: () => GuidedRoundState;
-  registerCancellation: (cancel: () => void) => () => void;
   dispose: () => void;
 }
 
 const initialState = (exampleNumber = 1): GuidedRoundState => ({
   phase: 'independent',
   incorrectAttempts: 0,
-  instructionReplayCount: 0,
   exampleNumber,
 });
 
@@ -41,18 +35,12 @@ export function createGuidedRoundController(
   const modelAfter = Math.max(hintAfter + 1, Math.floor(options.modelAfter ?? 2));
   let state = initialState();
   let disposed = false;
-  const cancellations = new Set<() => void>();
-
-  const supportLevel = (): GuidedSupportLevel =>
-    state.phase === 'modelled' ? 'modelled' : state.phase === 'hinted' ? 'hinted' : 'independent';
 
   const attempt = (isCorrect: boolean): GuidedRoundState => {
     if (disposed || state.phase === 'corrected' || state.phase === 'skipped') return state;
 
     if (isCorrect) {
-      const completedWith = supportLevel();
       state = { ...state, phase: 'corrected' };
-      if (options.recordProgress) options.onRecordSupport?.(completedWith);
       return state;
     }
 
@@ -74,12 +62,6 @@ export function createGuidedRoundController(
       if (!disposed && state.phase === 'independent') state = { ...state, phase: 'hinted' };
       return state;
     },
-    replayInstructions: () => {
-      if (!disposed && state.phase !== 'corrected' && state.phase !== 'skipped') {
-        state = { ...state, instructionReplayCount: state.instructionReplayCount + 1 };
-      }
-      return state;
-    },
     skip: () => {
       if (!disposed && state.phase !== 'corrected') state = { ...state, phase: 'skipped' };
       return state;
@@ -90,19 +72,49 @@ export function createGuidedRoundController(
       }
       return state;
     },
-    registerCancellation: (cancel) => {
-      if (disposed) {
-        cancel();
-        return () => undefined;
-      }
-      cancellations.add(cancel);
-      return () => cancellations.delete(cancel);
-    },
     dispose: () => {
-      if (disposed) return;
       disposed = true;
-      cancellations.forEach((cancel) => cancel());
-      cancellations.clear();
     },
   };
+}
+
+export function useGuidedRound(options: GuidedRoundOptions = {}) {
+  const optionsRef = useRef({ hintAfter: options.hintAfter, modelAfter: options.modelAfter });
+  optionsRef.current = { hintAfter: options.hintAfter, modelAfter: options.modelAfter };
+
+  const controllerRef = useRef<GuidedRoundController | null>(null);
+  if (controllerRef.current === null) {
+    controllerRef.current = createGuidedRoundController(optionsRef.current);
+  }
+
+  const [guidedRound, setGuidedRound] = useState<GuidedRoundState>(() =>
+    controllerRef.current!.getState(),
+  );
+
+  useEffect(() => () => controllerRef.current?.dispose(), []);
+
+  const sync = useCallback((next: GuidedRoundState) => {
+    setGuidedRound((prev) => (prev === next ? prev : next));
+    return next;
+  }, []);
+
+  const getState = useCallback(() => controllerRef.current!.getState(), []);
+  const attempt = useCallback(
+    (isCorrect: boolean) => sync(controllerRef.current!.attempt(isCorrect)),
+    [sync],
+  );
+  const showHint = useCallback(() => sync(controllerRef.current!.showHint()), [sync]);
+  const skip = useCallback(() => sync(controllerRef.current!.skip()), [sync]);
+  const startNextExample = useCallback(
+    () => sync(controllerRef.current!.startNextExample()),
+    [sync],
+  );
+  const reset = useCallback(() => {
+    controllerRef.current?.dispose();
+    const nextController = createGuidedRoundController(optionsRef.current);
+    controllerRef.current = nextController;
+    return sync(nextController.getState());
+  }, [sync]);
+
+  return { guidedRound, getState, attempt, showHint, skip, startNextExample, reset };
 }

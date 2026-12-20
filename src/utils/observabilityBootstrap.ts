@@ -7,23 +7,15 @@ export async function reconcileObservability(telemetryEnabled: boolean): Promise
     reconcileAnalyticsConsent(telemetryEnabled),
   ]);
 
-  const failures = results.reduce<string[]>((messages, result, index) => {
-    if (result.status !== 'rejected') {
-      return messages;
-    }
-
-    const source = index === 0 ? 'Sentry' : 'Analytics';
+  const sources = ['Sentry', 'Analytics'];
+  const failures = results.flatMap((result, index) => {
+    if (result.status !== 'rejected') return [];
+    const label = `${sources[index]} unavailable`;
     const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
-
-    messages.push(`${source} unavailable`);
-
-    if (reason && reason !== source) {
-      messages[messages.length - 1] =
-        `${source} unavailable${reason === `${source} unavailable` ? '' : `: ${reason}`}`;
-    }
-
-    return messages;
-  }, []);
+    return !reason || reason === sources[index] || reason === label
+      ? [label]
+      : [`${label}: ${reason}`];
+  });
 
   if (failures.length > 0) {
     throw new Error(`Observability reconciliation failed: ${failures.join('; ')}`);

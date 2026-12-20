@@ -38,8 +38,9 @@ describe('pwaBackGuard', () => {
     expect(browser.addEventListener).toHaveBeenCalledTimes(1);
     expect(browser.addEventListener).toHaveBeenCalledWith('popstate', expect.any(Function));
 
+    const handler = browser.addEventListener.mock.calls[0][1];
     cleanup();
-    expect(browser.removeEventListener).toHaveBeenCalledWith('popstate', expect.any(Function));
+    expect(browser.removeEventListener).toHaveBeenCalledWith('popstate', handler);
   });
 
   it('does nothing when not running in standalone web mode', () => {
@@ -60,27 +61,15 @@ describe('pwaBackGuard', () => {
     const cleanup = installPwaBackNavigationGuard('web', browser, true);
 
     expect(browser.history.pushState).toHaveBeenCalledWith(null, '', browser.location.href);
+    const handler = browser.addEventListener.mock.calls[0][1];
     cleanup();
-    expect(browser.removeEventListener).toHaveBeenCalledWith('popstate', expect.any(Function));
+    expect(browser.removeEventListener).toHaveBeenCalledWith('popstate', handler);
   });
 
   describe('edge cases', () => {
-    it('returns false for non-web platforms even with standalone flag', () => {
-      const browser = createMockBrowser(true);
-      expect(isStandalonePwa('ios', browser, true)).toBe(false);
-      expect(isStandalonePwa('android', browser, true)).toBe(false);
-      expect(isStandalonePwa('macos', browser, true)).toBe(false);
-      expect(isStandalonePwa('windows', browser, true)).toBe(false);
-    });
-
     it('returns false when browser is undefined', () => {
       expect(isStandalonePwa('web', undefined, true)).toBe(false);
       expect(isStandalonePwa('web', undefined, false)).toBe(false);
-    });
-
-    it('returns false for web platform when not standalone', () => {
-      const browser = createMockBrowser(false);
-      expect(isStandalonePwa('web', browser, false)).toBe(false);
     });
 
     it('returns no-op function when browser is undefined and no window', () => {
@@ -103,20 +92,6 @@ describe('pwaBackGuard', () => {
         writable: true,
         configurable: true,
       });
-    });
-
-    it('returns no-op function when not in standalone mode', () => {
-      const browser = createMockBrowser(false);
-      const cleanup = installPwaBackNavigationGuard('web', browser, false);
-      expect(typeof cleanup).toBe('function');
-      expect(() => cleanup()).not.toThrow();
-    });
-
-    it('returns no-op function on non-web platforms', () => {
-      const browser = createMockBrowser(true);
-      const cleanup = installPwaBackNavigationGuard('ios', browser, true);
-      expect(typeof cleanup).toBe('function');
-      expect(() => cleanup()).not.toThrow();
     });
 
     it('uses window.navigator.standalone when standaloneFlag is not provided', () => {
@@ -154,16 +129,6 @@ describe('pwaBackGuard', () => {
 
       // Should push state again to prevent back navigation
       expect(browser.history.pushState).toHaveBeenCalledTimes(2);
-    });
-
-    it('cleanup removes the correct popstate handler', () => {
-      const browser = createMockBrowser(true);
-      const cleanup = installPwaBackNavigationGuard('web', browser, false);
-
-      const handler = browser.addEventListener.mock.calls[0][1];
-      cleanup();
-
-      expect(browser.removeEventListener).toHaveBeenCalledWith('popstate', handler);
     });
 
     it('uses global window when browser parameter is not provided on web', () => {

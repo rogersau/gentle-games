@@ -66,11 +66,11 @@ export const GLITTER_PARTICLE_COUNTS: Record<GlitterParticleDensity, number> = {
   dense: 68,
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
 export const resolveGlitterSettings = (value: unknown): GlitterFallSettings => {
-  const candidate = isObject(value) ? value : {};
+  const candidate = isRecord(value) ? value : {};
   const preset =
     candidate.preset === 'settle' ||
     candidate.preset === 'watch' ||

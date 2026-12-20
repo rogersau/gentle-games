@@ -1,4 +1,5 @@
-import { createGuidedRoundController } from './controller';
+import { act, renderHook } from '@testing-library/react-native';
+import { createGuidedRoundController, useGuidedRound } from './controller';
 
 describe('guided round controller', () => {
   it('progresses from an independent attempt through hinting and modelling', () => {
@@ -23,10 +24,9 @@ describe('guided round controller', () => {
     });
   });
 
-  it('supports instruction replay and an explicit skip', () => {
+  it('supports an explicit skip', () => {
     const controller = createGuidedRoundController();
 
-    expect(controller.replayInstructions().instructionReplayCount).toBe(1);
     expect(controller.skip().phase).toBe('skipped');
     expect(controller.startNextExample().phase).toBe('independent');
   });
@@ -38,28 +38,54 @@ describe('guided round controller', () => {
     expect(controller.showHint().phase).toBe('hinted');
   });
 
-  it('records support only when local progress recording is enabled', () => {
-    const onRecordSupport = jest.fn();
-    const privateController = createGuidedRoundController({ onRecordSupport });
-    privateController.attempt(true);
-    expect(onRecordSupport).not.toHaveBeenCalled();
-
-    const recordingController = createGuidedRoundController({
-      recordProgress: true,
-      onRecordSupport,
-    });
-    recordingController.attempt(false);
-    recordingController.attempt(true);
-    expect(onRecordSupport).toHaveBeenCalledWith('hinted');
-  });
-
-  it('cancels registered delayed work on teardown and ignores later actions', () => {
-    const cancel = jest.fn();
+  it('ignores later actions after dispose', () => {
     const controller = createGuidedRoundController();
-    controller.registerCancellation(cancel);
     controller.dispose();
 
-    expect(cancel).toHaveBeenCalledTimes(1);
     expect(controller.attempt(false).phase).toBe('independent');
+    expect(controller.showHint().phase).toBe('independent');
+    expect(controller.skip().phase).toBe('independent');
+  });
+});
+
+describe('useGuidedRound', () => {
+  it('syncs guided transitions, supports reset, and disposes on unmount', () => {
+    const { result, unmount } = renderHook(() => useGuidedRound({ hintAfter: 1, modelAfter: 2 }));
+
+    expect(result.current.guidedRound.phase).toBe('independent');
+    act(() => {
+      result.current.showHint();
+    });
+    expect(result.current.guidedRound).toMatchObject({ phase: 'hinted', incorrectAttempts: 0 });
+
+    act(() => {
+      result.current.attempt(false);
+      result.current.attempt(false);
+    });
+    expect(result.current.guidedRound.phase).toBe('modelled');
+
+    act(() => {
+      result.current.attempt(true);
+      result.current.startNextExample();
+    });
+    expect(result.current.guidedRound).toMatchObject({
+      phase: 'independent',
+      exampleNumber: 2,
+      incorrectAttempts: 0,
+    });
+
+    act(() => {
+      result.current.skip();
+      result.current.reset();
+    });
+    expect(result.current.guidedRound).toMatchObject({
+      phase: 'independent',
+      exampleNumber: 1,
+      incorrectAttempts: 0,
+    });
+
+    const staleAttempt = result.current.attempt;
+    unmount();
+    expect(staleAttempt(false).phase).toBe('independent');
   });
 });

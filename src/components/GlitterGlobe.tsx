@@ -2,16 +2,16 @@ import React, {
   forwardRef,
   useCallback,
   useEffect,
-  useImperativeHandle,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Path, Polygon, Rect } from 'react-native-svg';
-import { useThemeColors } from '../utils/theme';
 import { useTranslation } from 'react-i18next';
+import { useThemeColors } from '../utils/theme';
 import {
   GLITTER_GLOBE_PADDING,
   useGlitterParticles,
@@ -24,6 +24,7 @@ import {
   resolveGlitterSettings,
   GlitterFallSettings,
 } from '../games/glitterSettings';
+import { crescentPath, pointOnCircle } from '../ui/svgGeometry';
 
 export interface GlitterGlobeRef {
   addGlitter: (count?: number) => boolean;
@@ -52,189 +53,131 @@ const WAKE_INTERVAL_MS = 45;
 
 const randomInRange = (min: number, max: number) => min + Math.random() * (max - min);
 
-// A gentle four-point storybook sparkle with a soft, wide waist (like the Glitter Fall icon).
-const getStarPoints = (
-  centerX: number,
-  centerY: number,
-  outerRadius: number,
-  innerRadius: number,
-): string => {
-  const points: string[] = [];
-  for (let i = 0; i < 8; i++) {
-    const angle = (Math.PI / 4) * i - Math.PI / 2;
-    const radius = i % 2 === 0 ? outerRadius : innerRadius;
-    const x = centerX + Math.cos(angle) * radius;
-    const y = centerY + Math.sin(angle) * radius;
-    points.push(`${x},${y}`);
-  }
-  return points.join(' ');
-};
+// Precomputed unit vectors for a 4-point storybook sparkle (4 outer + 4 inner vertices).
+const SPARKLE_UNIT_POINTS = Array.from({ length: 8 }, (_, i) => {
+  const angle = (Math.PI / 4) * i - Math.PI / 2;
+  return { cos: Math.cos(angle), sin: Math.sin(angle), outer: i % 2 === 0 };
+});
 
-const pointOnCircle = (cx: number, cy: number, r: number, degrees: number) => {
-  const radians = (degrees * Math.PI) / 180;
-  return `${cx + Math.cos(radians) * r} ${cy + Math.sin(radians) * r}`;
-};
-
-/** A tapered matte crescent hugging the inside of the glass (screen angles, clockwise). */
-const crescentPath = (
-  cx: number,
-  cy: number,
-  r: number,
-  returnRadius: number,
-  startDegrees: number,
-  endDegrees: number,
-) => {
-  const start = pointOnCircle(cx, cy, r, startDegrees);
-  const end = pointOnCircle(cx, cy, r, endDegrees);
-  return `M ${start} A ${r} ${r} 0 0 1 ${end} A ${returnRadius} ${returnRadius} 0 0 0 ${start} Z`;
-};
+const getStarPoints = (cx: number, cy: number, outerR: number, innerR: number) =>
+  SPARKLE_UNIT_POINTS.map(({ cos, sin, outer }) => {
+    const r = outer ? outerR : innerR;
+    return `${cx + cos * r},${cy + sin * r}`;
+  }).join(' ');
 
 const ringPath = (cx: number, cy: number, r: number) =>
   `M ${cx - r} ${cy} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0 Z`;
 
-/**
- * Storybook calm-down jar chrome, all drawn as paths so it never reads as glitter: a wooden
- * cradle hugging the lower curve with a flat foot, and a rounded cork resting on the top.
- * Everything stays inside the globe padding (or just over the rim) so the round touch region
- * is unchanged.
- */
+// Storybook calm-down jar chrome as <Path>s so tests never confuse chrome with glitter pieces.
 const createJarChrome = (cx: number, cy: number, r: number, padding: number) => {
   const band = Math.max(4, padding - 2);
   const outer = r + band;
   const inner = r + 0.5;
-  const cradle = [
-    `M ${pointOnCircle(cx, cy, outer, 24)}`,
-    `A ${outer} ${outer} 0 0 1 ${pointOnCircle(cx, cy, outer, 156)}`,
-    `L ${pointOnCircle(cx, cy, inner, 156)}`,
-    `A ${inner} ${inner} 0 0 0 ${pointOnCircle(cx, cy, inner, 24)}`,
-    'Z',
-  ].join(' ');
-  const footHalf = r * 0.58;
-  const footTop = cy + r - band * 0.6;
-  const footBottom = cy + r + band;
-  const footRound = Math.min(6, (footBottom - footTop) / 2);
-  const foot = [
-    `M ${cx - footHalf} ${footBottom - footRound}`,
-    `L ${cx - footHalf} ${footTop + footRound}`,
-    `Q ${cx - footHalf} ${footTop} ${cx - footHalf + footRound} ${footTop}`,
-    `L ${cx + footHalf - footRound} ${footTop}`,
-    `Q ${cx + footHalf} ${footTop} ${cx + footHalf} ${footTop + footRound}`,
-    `L ${cx + footHalf} ${footBottom - footRound}`,
-    `Q ${cx + footHalf} ${footBottom} ${cx + footHalf - footRound} ${footBottom}`,
-    `L ${cx - footHalf + footRound} ${footBottom}`,
-    `Q ${cx - footHalf} ${footBottom} ${cx - footHalf} ${footBottom - footRound}`,
-    'Z',
-  ].join(' ');
-  const footLip = `M ${cx - footHalf + footRound} ${footBottom - 3} L ${cx + footHalf - footRound} ${footBottom - 3} Q ${cx + footHalf - 1} ${footBottom - 3} ${cx + footHalf - footRound * 0.4} ${footBottom - 0.5} L ${cx - footHalf + footRound * 0.4} ${footBottom - 0.5} Q ${cx - footHalf + 1} ${footBottom - 3} ${cx - footHalf + footRound} ${footBottom - 3} Z`;
+  const fw = r * 0.58;
+  const fy = cy + r - band * 0.6;
+  const fb = cy + r + band;
+  const fr = Math.min(6, (fb - fy) / 2);
+  const fx = cx - fw;
+  const cw = r * 0.24;
+  const ct = cy - r - band;
+  const cb = cy - r + Math.max(6, r * 0.07);
+  const cr = Math.min(7, (cb - ct) / 2);
+  const ch = cb - ct;
+  const sy = cy - r * 0.74;
+  const dy = cy + r * 0.38;
 
-  const corkHalf = r * 0.24;
-  const corkTop = cy - r - band;
-  const corkBottom = cy - r + Math.max(6, r * 0.07);
-  const corkRound = Math.min(7, (corkBottom - corkTop) / 2);
-  const cork = [
-    `M ${cx - corkHalf * 0.92} ${corkBottom}`,
-    `L ${cx - corkHalf} ${corkTop + corkRound}`,
-    `Q ${cx - corkHalf} ${corkTop} ${cx - corkHalf + corkRound} ${corkTop}`,
-    `Q ${cx} ${corkTop - 1.5} ${cx + corkHalf - corkRound} ${corkTop}`,
-    `Q ${cx + corkHalf} ${corkTop} ${cx + corkHalf} ${corkTop + corkRound}`,
-    `L ${cx + corkHalf * 0.92} ${corkBottom}`,
-    `Q ${cx} ${corkBottom + 2} ${cx - corkHalf * 0.92} ${corkBottom}`,
-    'Z',
-  ].join(' ');
-  const corkShade = `M ${cx - corkHalf * 0.95} ${corkBottom - 4} L ${cx + corkHalf * 0.95} ${corkBottom - 4} L ${cx + corkHalf * 0.92} ${corkBottom} Q ${cx} ${corkBottom + 2} ${cx - corkHalf * 0.92} ${corkBottom} Z`;
-  const corkFlecks = [
-    { x: cx - corkHalf * 0.45, y: corkTop + (corkBottom - corkTop) * 0.35 },
-    { x: cx + corkHalf * 0.2, y: corkTop + (corkBottom - corkTop) * 0.5 },
-    { x: cx + corkHalf * 0.55, y: corkTop + (corkBottom - corkTop) * 0.3 },
-  ]
-    .map(({ x, y }) => `M ${x - 1.2} ${y} a 1.2 1.2 0 1 0 2.4 0 a 1.2 1.2 0 1 0 -2.4 0 Z`)
-    .join(' ');
-
-  // Inside the glass: a calm water line near the top and a deeper settled wash at the bottom.
-  const surfaceY = cy - r * 0.74;
-  const air = `M ${cx - r} ${cy - r} L ${cx + r} ${cy - r} L ${cx + r} ${surfaceY} Q ${cx + r * 0.5} ${surfaceY - r * 0.04} ${cx} ${surfaceY} T ${cx - r} ${surfaceY} Z`;
-  const waterLine = `M ${cx - r} ${surfaceY} Q ${cx - r * 0.5} ${surfaceY + r * 0.04} ${cx} ${surfaceY} T ${cx + r} ${surfaceY}`;
-  const deepY = cy + r * 0.38;
-  const deep = `M ${cx - r} ${deepY} Q ${cx - r * 0.45} ${deepY - r * 0.06} ${cx + r * 0.05} ${deepY} T ${cx + r} ${deepY - r * 0.02} L ${cx + r} ${cy + r} L ${cx - r} ${cy + r} Z`;
-
-  return { cradle, foot, footLip, cork, corkShade, corkFlecks, air, waterLine, deep };
+  return {
+    cradle: `M ${pointOnCircle(cx, cy, outer, 24)} A ${outer} ${outer} 0 0 1 ${pointOnCircle(cx, cy, outer, 156)} L ${pointOnCircle(cx, cy, inner, 156)} A ${inner} ${inner} 0 0 0 ${pointOnCircle(cx, cy, inner, 24)} Z`,
+    foot: `M ${fx} ${fb - fr} L ${fx} ${fy + fr} Q ${fx} ${fy} ${fx + fr} ${fy} L ${cx + fw - fr} ${fy} Q ${cx + fw} ${fy} ${cx + fw} ${fy + fr} L ${cx + fw} ${fb - fr} Q ${cx + fw} ${fb} ${cx + fw - fr} ${fb} L ${fx + fr} ${fb} Q ${fx} ${fb} ${fx} ${fb - fr} Z`,
+    footLip: `M ${fx + fr} ${fb - 3} L ${cx + fw - fr} ${fb - 3} Q ${cx + fw - 1} ${fb - 3} ${cx + fw - fr * 0.4} ${fb - 0.5} L ${fx + fr * 0.4} ${fb - 0.5} Q ${fx + 1} ${fb - 3} ${fx + fr} ${fb - 3} Z`,
+    cork: `M ${cx - cw * 0.92} ${cb} L ${cx - cw} ${ct + cr} Q ${cx - cw} ${ct} ${cx - cw + cr} ${ct} Q ${cx} ${ct - 1.5} ${cx + cw - cr} ${ct} Q ${cx + cw} ${ct} ${cx + cw} ${ct + cr} L ${cx + cw * 0.92} ${cb} Q ${cx} ${cb + 2} ${cx - cw * 0.92} ${cb} Z`,
+    corkShade: `M ${cx - cw * 0.95} ${cb - 4} L ${cx + cw * 0.95} ${cb - 4} L ${cx + cw * 0.92} ${cb} Q ${cx} ${cb + 2} ${cx - cw * 0.92} ${cb} Z`,
+    corkFlecks: [
+      [-0.45, 0.35],
+      [0.2, 0.5],
+      [0.55, 0.3],
+    ]
+      .map(([ox, oy]) => ringPath(cx + cw * ox, ct + ch * oy, 1.2))
+      .join(' '),
+    air: `M ${cx - r} ${cy - r} L ${cx + r} ${cy - r} L ${cx + r} ${sy} Q ${cx + r * 0.5} ${sy - r * 0.04} ${cx} ${sy} T ${cx - r} ${sy} Z`,
+    waterLine: `M ${cx - r} ${sy} Q ${cx - r * 0.5} ${sy + r * 0.04} ${cx} ${sy} T ${cx + r} ${sy}`,
+    deep: `M ${cx - r} ${dy} Q ${cx - r * 0.45} ${dy - r * 0.06} ${cx + r * 0.05} ${dy} T ${cx + r} ${dy - r * 0.02} L ${cx + r} ${cy + r} L ${cx - r} ${cy + r} Z`,
+  };
 };
 
 export const resolveParticleCollisions = (particles: GlitterParticle[]): GlitterParticle[] => {
-  if (particles.length < 2) return particles;
+  const count = particles.length;
+  if (count < 2) return particles;
 
-  const result: GlitterParticle[] = Array.from({ length: particles.length });
-  for (let k = 0; k < particles.length; k++) {
-    result[k] = { ...particles[k] };
+  // 1D x-axis sweep-and-prune: sort indices by x so the inner loop breaks once gaps exceed reach.
+  const order = Array.from({ length: count }, (_, i) => i);
+  let maxRadius = 0;
+  for (let i = 0; i < count; i++) {
+    if (particles[i].radius > maxRadius) maxRadius = particles[i].radius;
   }
+  order.sort((i, j) => particles[i].x - particles[j].x);
 
-  for (let i = 0; i < result.length; i++) {
-    for (let j = i + 1; j < result.length; j++) {
-      const a = result[i];
-      const b = result[j];
+  let result: GlitterParticle[] | null = null;
+  const getMutable = (index: number) => {
+    if (result === null) result = particles.slice();
+    if (result[index] === particles[index]) result[index] = { ...particles[index] };
+    return result[index];
+  };
+
+  for (let oi = 0; oi < count; oi++) {
+    const i = order[oi];
+    const origA = particles[i];
+    const cutoff = origA.radius + maxRadius;
+    for (let oj = oi + 1; oj < count; oj++) {
+      const j = order[oj];
+      const origB = particles[j];
+      if (origB.x - origA.x >= cutoff) break;
+
+      const a = result ? result[i] : origA;
+      const b = result ? result[j] : origB;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const distSq = dx * dx + dy * dy;
       const minDist = a.radius + b.radius;
-
+      if (Math.abs(dx) >= minDist || Math.abs(dy) >= minDist) continue;
+      const distSq = dx * dx + dy * dy;
       if (distSq >= minDist * minDist) continue;
 
-      let nx: number;
-      let ny: number;
-      let dist: number;
-
-      if (distSq === 0) {
-        // Exact same position: use a fixed fallback normal to push them apart
-        nx = 1;
-        ny = 0;
-        dist = 0;
-      } else {
-        dist = Math.sqrt(distSq);
-        nx = dx / dist;
-        ny = dy / dist;
-      }
-
-      // Separate overlapping particles equally
+      const dist = distSq === 0 ? 0 : Math.sqrt(distSq);
+      const nx = distSq === 0 ? 1 : dx / dist;
+      const ny = distSq === 0 ? 0 : dy / dist;
+      const ma = getMutable(i);
+      const mb = getMutable(j);
       const halfOverlap = (minDist - dist) / 2;
-      result[i].x -= nx * halfOverlap;
-      result[i].y -= ny * halfOverlap;
-      result[j].x += nx * halfOverlap;
-      result[j].y += ny * halfOverlap;
+      ma.x -= nx * halfOverlap;
+      ma.y -= ny * halfOverlap;
+      mb.x += nx * halfOverlap;
+      mb.y += ny * halfOverlap;
 
-      // Elastic impulse (equal mass) along collision normal
-      const dvn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      const dvn = (ma.vx - mb.vx) * nx + (ma.vy - mb.vy) * ny;
       if (dvn > 0) {
         const impulse = ((1 + PARTICLE_BOUNCE) * dvn) / 2;
-        result[i].vx -= impulse * nx;
-        result[i].vy -= impulse * ny;
-        result[j].vx += impulse * nx;
-        result[j].vy += impulse * ny;
+        ma.vx -= impulse * nx;
+        ma.vy -= impulse * ny;
+        mb.vx += impulse * nx;
+        mb.vy += impulse * ny;
       }
     }
   }
 
-  return result;
+  return result ?? particles;
 };
 
-const applyShakeImpulse = (
-  particles: GlitterParticle[],
-  width: number,
-  height: number,
-): GlitterParticle[] => {
-  const centerX = width / 2;
-  const centerY = height / 2;
-
-  return particles.map((particle) => {
-    const dx = particle.x - centerX;
-    const dy = particle.y - centerY;
-    const distance = Math.sqrt(dx * dx + dy * dy) || 1;
-    const nx = dx / distance;
-    const ny = dy / distance;
-
+const applyShakeImpulse = (particles: GlitterParticle[], width: number, height: number) => {
+  const cx = width / 2;
+  const cy = height / 2;
+  return particles.map((p) => {
+    const dx = p.x - cx;
+    const dy = p.y - cy;
+    const d = Math.hypot(dx, dy) || 1;
     return {
-      ...particle,
-      vx: particle.vx + nx * SHAKE_IMPULSE + randomInRange(-10, 10),
-      vy: particle.vy + ny * SHAKE_IMPULSE + randomInRange(-18, 8),
+      ...p,
+      vx: p.vx + (dx / d) * SHAKE_IMPULSE + randomInRange(-10, 10),
+      vy: p.vy + (dy / d) * SHAKE_IMPULSE + randomInRange(-18, 8),
     };
   });
 };
@@ -245,30 +188,48 @@ const applyFingerImpulse = (
   touchY: number,
   moveX: number,
   moveY: number,
-): GlitterParticle[] => {
-  const step = Math.hypot(moveX, moveY);
-  const scale = Math.min(1, MAX_DRAG_STEP / (step || 1));
-  return particles.map((particle) => {
-    const dx = particle.x - touchX;
-    const dy = particle.y - touchY;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-
-    if (distance > FINGER_INFLUENCE_RADIUS) {
-      return particle;
-    }
-
-    const safeDistance = distance || 1;
-    const nx = dx / safeDistance;
-    const ny = distance === 0 ? -1 : dy / safeDistance;
-    const distanceWeight = 1 - distance / FINGER_INFLUENCE_RADIUS;
-    const push = FINGER_PUSH * distanceWeight;
-
+) => {
+  const scale = Math.min(1, MAX_DRAG_STEP / (Math.hypot(moveX, moveY) || 1));
+  return particles.map((p) => {
+    const dx = p.x - touchX;
+    const dy = p.y - touchY;
+    const d = Math.hypot(dx, dy);
+    if (d > FINGER_INFLUENCE_RADIUS) return p;
+    const safe = d || 1;
+    const w = 1 - d / FINGER_INFLUENCE_RADIUS;
+    const push = FINGER_PUSH * w;
     return {
-      ...particle,
-      vx: particle.vx + nx * push + moveX * scale * distanceWeight,
-      vy: particle.vy + ny * push + moveY * scale * distanceWeight,
+      ...p,
+      vx: p.vx + (dx / safe) * push + moveX * scale * w,
+      vy: p.vy + (d === 0 ? -1 : dy / safe) * push + moveY * scale * w,
     };
   });
+};
+
+const renderParticle = ({ id, x, y, radius: r, color, opacity, shape }: GlitterParticle) => {
+  if (shape === 'square') {
+    const props = { x: x - r, y: y - r, width: r * 2, height: r * 2, rx: r * 0.25 };
+    return <Rect key={id} {...props} fill={color} opacity={opacity} />;
+  }
+  if (shape === 'diamond') {
+    const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+    return <Polygon key={id} points={points} fill={color} opacity={opacity} />;
+  }
+  if (shape === 'star') {
+    const points = getStarPoints(x, y, r * 1.1, r * 0.36);
+    return (
+      <Polygon
+        key={id}
+        points={points}
+        fill={color}
+        stroke={color}
+        strokeWidth={0.8}
+        strokeLinejoin='round'
+        opacity={opacity}
+      />
+    );
+  }
+  return <Circle key={id} cx={x} cy={y} r={r} fill={color} opacity={opacity} />;
 };
 
 export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
@@ -287,8 +248,6 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
   ) => {
     const { colors } = useThemeColors();
     const { t } = useTranslation();
-    // Pebble & Paper calm-down jar: matte dusk liquid behind soft glass, cradled in warm wood
-    // with a cork on top (echoing the Glitter Fall icon). Every tone comes from the palette.
     const liquid = colors.dusk ?? colors.lavender ?? colors.sunken ?? colors.surfaceGame;
     const liquidInk = colors.duskInk ?? colors.lavenderInk ?? colors.textLight;
     const glass = colors.surface ?? colors.cardFront;
@@ -297,11 +256,13 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
     const cork = colors.honey ?? colors.butter ?? colors.cardBack;
     const corkInk = colors.honeyInk ?? colors.textLight;
     const rippleInk = colors.seaInk ?? colors.skyInk ?? colors.outline ?? colors.textLight;
+
     const resolvedConfig = useMemo(() => resolveGlitterSettings(config), [config]);
     const particleCount = initialCount ?? GLITTER_PARTICLE_COUNTS[resolvedConfig.particleDensity];
     const canAnimate = motionEnabled && !reducedMotion;
     const showRipples = canAnimate && resolvedConfig.ripples;
     const [settled, setSettled] = useState(false);
+
     const centerX = width / 2;
     const centerY = height / 2;
     const radius = Math.max(0, Math.min(width, height) / 2 - GLITTER_GLOBE_PADDING);
@@ -312,13 +273,13 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
       () => createJarChrome(centerX, centerY, radius, GLITTER_GLOBE_PADDING),
       [centerX, centerY, radius],
     );
+
     const lastTouchRef = useRef<{ x: number; y: number } | null>(null);
     const lastWakeAtRef = useRef(-Infinity);
-
     const onInteractionRef = useRef(onInteraction);
-    useEffect(() => {
-      onInteractionRef.current = onInteraction;
-    }, [onInteraction]);
+    onInteractionRef.current = onInteraction;
+    const sizeRef = useRef({ width, height });
+    sizeRef.current = { width, height };
 
     const {
       particles,
@@ -351,9 +312,10 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
     }, [clearRipples, showRipples, width, height]);
 
     const handleShake = useCallback(() => {
-      updateParticles((current) => applyShakeImpulse(current, width, height));
+      const { width: w, height: h } = sizeRef.current;
+      updateParticles((current) => applyShakeImpulse(current, w, h));
       onInteractionRef.current?.();
-    }, [height, updateParticles, width]);
+    }, [updateParticles]);
 
     useGlitterGestures({
       onShake: handleShake,
@@ -375,21 +337,17 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
         swirl: () => {
           if (!canAnimate) return;
           updateParticles((current) =>
-            current.map((particle) => {
-              const dx = particle.x - centerX;
-              const dy = particle.y - centerY;
-              const distance = Math.hypot(dx, dy) || 1;
-              return {
-                ...particle,
-                vx: particle.vx - (dy / distance) * 24,
-                vy: particle.vy + (dx / distance) * 24,
-              };
+            current.map((p) => {
+              const dx = p.x - centerX;
+              const dy = p.y - centerY;
+              const d = Math.hypot(dx, dy) || 1;
+              return { ...p, vx: p.vx - (dy / d) * 24, vy: p.vy + (dx / d) * 24 };
             }),
           );
           setSettled(false);
         },
         settle: () => {
-          updateParticles((current) => current.map((particle) => ({ ...particle, vx: 0, vy: 0 })));
+          updateParticles((current) => current.map((p) => ({ ...p, vx: 0, vy: 0 })));
           clearRipples();
           setSettled(true);
         },
@@ -404,16 +362,15 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
       };
       const stirAt = (x: number, y: number, moveX: number, moveY: number) => {
         if (!isInside(x, y)) return;
-        const globeX = x + touchLeft;
-        const globeY = y + touchTop;
-
+        const gx = x + touchLeft;
+        const gy = y + touchTop;
         setSettled(false);
-        updateParticles((current) => applyFingerImpulse(current, globeX, globeY, moveX, moveY));
+        updateParticles((current) => applyFingerImpulse(current, gx, gy, moveX, moveY));
         if (showRipples) {
           const now = Date.now();
           if (now - lastWakeAtRef.current >= WAKE_INTERVAL_MS) {
             lastWakeAtRef.current = now;
-            addRipple(globeX, globeY);
+            addRipple(gx, gy);
           }
         }
         onInteractionRef.current?.();
@@ -422,8 +379,7 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
       return PanResponder.create({
         onStartShouldSetPanResponder: ({ nativeEvent }) =>
           isInside(nativeEvent.locationX, nativeEvent.locationY),
-        onPanResponderGrant: ({ nativeEvent }) => {
-          const { locationX: x, locationY: y } = nativeEvent;
+        onPanResponderGrant: ({ nativeEvent: { locationX: x, locationY: y } }) => {
           lastTouchRef.current = { x, y };
           lastWakeAtRef.current = -Infinity;
           stirAt(x, y, 0, 0);
@@ -431,12 +387,11 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
         onPanResponderStart: (_event, gesture) => {
           if (gesture.numberActiveTouches > 1) resetTouch();
         },
-        onPanResponderMove: ({ nativeEvent }) => {
-          const { locationX: x, locationY: y } = nativeEvent;
-          const previous = lastTouchRef.current;
-          if (!previous) return;
-          const moveX = x - previous.x;
-          const moveY = y - previous.y;
+        onPanResponderMove: ({ nativeEvent: { locationX: x, locationY: y } }) => {
+          const prev = lastTouchRef.current;
+          if (!prev) return;
+          const moveX = x - prev.x;
+          const moveY = y - prev.y;
           if (Math.hypot(moveX, moveY) < 0.5) return;
           lastTouchRef.current = { x, y };
           stirAt(x, y, moveX, moveY);
@@ -457,6 +412,7 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
       },
       canAnimate && Platform.OS === 'web' && ({ touchAction: 'none' } as ViewStyle),
     ];
+
     return (
       <View
         style={[styles.container, { width, height }]}
@@ -470,12 +426,10 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
               <Circle cx={centerX} cy={centerY} r={radius} />
             </ClipPath>
           </Defs>
-          {/* Warm wooden cradle and foot under the jar (flat tonal steps, no shadow). */}
           <Path d={chrome.cradle} fill={wood} />
           <Path d={chrome.foot} fill={wood} />
           <Path d={chrome.footLip} fill={woodInk} opacity={0.28} />
           <Path d={chrome.cradle} fill={woodInk} opacity={0.1} />
-          {/* Soft glass edge around the matte liquid. */}
           <Circle
             cx={centerX}
             cy={centerY}
@@ -485,9 +439,7 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
             strokeOpacity={0.28}
             strokeWidth={3}
           />
-
           <G clipPath={`url(#${clipId})`}>
-            {/* Paler air pocket, a calm water line and a deeper settled wash. */}
             <Path d={chrome.air} fill={glass} opacity={0.22} />
             <Path
               d={chrome.waterLine}
@@ -498,68 +450,7 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
               opacity={0.55}
             />
             <Path d={chrome.deep} fill={liquidInk} opacity={0.08} />
-          </G>
-          <G clipPath={`url(#${clipId})`}>
-            {particles.map((particle) => {
-              if (particle.shape === 'square') {
-                const size = particle.radius * 2;
-                return (
-                  <Rect
-                    key={particle.id}
-                    x={particle.x - particle.radius}
-                    y={particle.y - particle.radius}
-                    width={size}
-                    height={size}
-                    fill={particle.color}
-                    opacity={particle.opacity}
-                    rx={particle.radius * 0.25}
-                  />
-                );
-              }
-
-              if (particle.shape === 'diamond') {
-                const points = `${particle.x},${particle.y - particle.radius} ${particle.x + particle.radius},${particle.y} ${particle.x},${particle.y + particle.radius} ${particle.x - particle.radius},${particle.y}`;
-                return (
-                  <Polygon
-                    key={particle.id}
-                    points={points}
-                    fill={particle.color}
-                    opacity={particle.opacity}
-                  />
-                );
-              }
-
-              if (particle.shape === 'star') {
-                return (
-                  <Polygon
-                    key={particle.id}
-                    points={getStarPoints(
-                      particle.x,
-                      particle.y,
-                      particle.radius * 1.1,
-                      particle.radius * 0.36,
-                    )}
-                    fill={particle.color}
-                    stroke={particle.color}
-                    strokeWidth={0.8}
-                    strokeLinejoin='round'
-                    opacity={particle.opacity}
-                  />
-                );
-              }
-
-              return (
-                <Circle
-                  key={particle.id}
-                  cx={particle.x}
-                  cy={particle.y}
-                  r={particle.radius}
-                  fill={particle.color}
-                  opacity={particle.opacity}
-                />
-              );
-            })}
-            {/* A thin matte wash of the liquid keeps bright glitter soft and calm */}
+            {particles.map(renderParticle)}
             <Path d={ringPath(centerX, centerY, radius)} fill={liquid} opacity={0.18} />
             {ripples.map((wake) => (
               <Circle
@@ -573,7 +464,6 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
                 opacity={wake.opacity * 0.85}
               />
             ))}
-            {/* Matte glass: a hairline inner ring and a soft curved sheen, never a glossy spot. */}
             <Path
               d={ringPath(centerX, centerY, Math.max(0, radius - 5))}
               fill='none'
@@ -592,7 +482,6 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
               opacity={0.16}
             />
           </G>
-          {/* Rounded cork resting in the neck of the jar. */}
           <Path d={chrome.cork} fill={cork} />
           <Path d={chrome.corkShade} fill={corkInk} opacity={0.18} />
           <Path d={chrome.corkFlecks} fill={corkInk} opacity={0.22} />
@@ -607,14 +496,11 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
             style={touchStyle}
             onPress={({ nativeEvent }) => {
               // Web presses carry mouse-event offsets, including clicks generated by touch.
-              const event = nativeEvent as typeof nativeEvent & {
-                offsetX?: number;
-                offsetY?: number;
-              };
-              const locationX = event.locationX ?? event.offsetX;
-              const locationY = event.locationY ?? event.offsetY;
-              if (Math.hypot(locationX - radius, locationY - radius) <= radius) {
-                addParticles(1, { x: locationX + touchLeft, y: locationY + touchTop });
+              const e = nativeEvent as typeof nativeEvent & { offsetX?: number; offsetY?: number };
+              const x = e.locationX ?? e.offsetX;
+              const y = e.locationY ?? e.offsetY;
+              if (Math.hypot(x - radius, y - radius) <= radius) {
+                addParticles(1, { x: x + touchLeft, y: y + touchTop });
               }
             }}
           />
@@ -625,12 +511,6 @@ export const GlitterGlobe = forwardRef<GlitterGlobeRef, GlitterGlobeProps>(
 );
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  touchLayer: {
-    position: 'absolute',
-  },
+  container: { position: 'relative', justifyContent: 'center', alignItems: 'center' },
+  touchLayer: { position: 'absolute' },
 });

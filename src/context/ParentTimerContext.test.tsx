@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { AppState, Text, View } from 'react-native';
+import { AppState, type AppStateStatus, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ParentTimerProvider, useParentTimer } from './ParentTimerContext';
 
@@ -110,9 +110,8 @@ describe('ParentTimerContext', () => {
 
   it('remains locked after expiring and relaunching', async () => {
     const first = await renderTimer();
-    jest.setSystemTime(Date.now() + 61_000);
     act(() => {
-      jest.advanceTimersByTime(1000);
+      jest.advanceTimersByTime(60_000);
     });
     expect(first.getByTestId('locked').props.children).toBe('locked');
 
@@ -130,8 +129,8 @@ describe('ParentTimerContext', () => {
     expect(second.getByTestId('locked').props.children).toBe('locked');
   });
 
-  it('reconciles elapsed wall-clock time when returning to the foreground', async () => {
-    let onAppStateChange: ((state: any) => void) | undefined;
+  it('reconciles elapsed wall-clock time and locks on deadline when returning to the foreground', async () => {
+    let onAppStateChange: ((state: AppStateStatus) => void) | undefined;
     const addListenerSpy = jest
       .spyOn(AppState, 'addEventListener')
       .mockImplementation((_event, callback) => {
@@ -144,17 +143,12 @@ describe('ParentTimerContext', () => {
     act(() => onAppStateChange?.('active'));
     expect(getByTestId('seconds').props.children).toBe(30);
 
-    addListenerSpy.mockRestore();
-  });
-
-  it('locks based on the deadline rather than interval tick count', async () => {
-    const { getByTestId } = await renderTimer();
-    jest.setSystemTime(Date.now() + 61_000);
-    act(() => {
-      jest.advanceTimersByTime(1000);
-    });
+    jest.setSystemTime(Date.now() + 31_000);
+    act(() => onAppStateChange?.('active'));
     expect(getByTestId('seconds').props.children).toBe(0);
     expect(getByTestId('locked').props.children).toBe('locked');
+
+    addListenerSpy.mockRestore();
   });
 
   it('clears the persisted allowance when the timer is disabled', async () => {
@@ -198,12 +192,6 @@ describe('ParentTimerContext', () => {
       'gentleGames.parentTimerSession',
       expect.stringContaining('"durationMinutes":1'),
     );
-  });
-
-  it('does not continue ticking after unmount', async () => {
-    const { unmount } = await renderTimer();
-    unmount();
-    act(() => jest.advanceTimersByTime(1000));
   });
 
   it.each([

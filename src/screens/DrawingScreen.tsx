@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, useWindowDimensions, BackHandler } from 'react-native';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -13,9 +13,8 @@ import { Space, TypeStyle } from '../ui/tokens';
 import {
   DEFAULT_DRAWING_SAVE_DEBOUNCE_MS,
   useDebouncedDrawingSave,
+  useSaveOnExit,
 } from './useDebouncedDrawingSave';
-import { useMochi } from '../hooks/useMochi';
-import { useSettings } from '../context/SettingsContext';
 import { sanitizeDrawingHistory } from '../utils/drawingPersistence';
 
 const DRAWING_STORAGE_KEY = '@gentle_match_saved_drawing';
@@ -33,12 +32,7 @@ export const DrawingScreen: React.FC = () => {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const canvasRef = useRef<DrawingCanvasRef>(null);
-  const allowNextBeforeRemoveRef = useRef(false);
-  const hasShownWelcomeMochiRef = useRef(false);
   const hasStartedSavedCheckRef = useRef(false);
-
-  const { settings } = useSettings();
-  const { showMochi } = useMochi();
 
   const [canClear, setCanClear] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -89,14 +83,6 @@ export const DrawingScreen: React.FC = () => {
             await AsyncStorage.removeItem(DRAWING_STORAGE_KEY);
           } else if (parsed.length > 0) {
             setSavedHistory(parsed);
-            if (settings.showMochiInGames && !hasShownWelcomeMochiRef.current) {
-              hasShownWelcomeMochiRef.current = true;
-              const phrases = t('mascot.drawingWelcomePhrases', {
-                returnObjects: true,
-              }) as string[];
-              const phrase = phrases[Math.floor(Math.random() * phrases.length)];
-              showMochi(phrase, 'happy');
-            }
           }
         }
       } catch (error) {
@@ -109,7 +95,7 @@ export const DrawingScreen: React.FC = () => {
     };
 
     checkSavedDrawing();
-  }, [settings.showMochiInGames, showMochi, t]);
+  }, []);
 
   const handleSaveError = useCallback((error: unknown) => {
     console.warn('Error saving drawing:', error);
@@ -133,25 +119,7 @@ export const DrawingScreen: React.FC = () => {
     await flushPendingSave();
   }, [flushPendingSave, scheduleSave]);
 
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => false);
-    return () => backHandler.remove();
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', async (e) => {
-      if (allowNextBeforeRemoveRef.current) {
-        allowNextBeforeRemoveRef.current = false;
-        return;
-      }
-
-      e.preventDefault();
-      await flushLatestHistory();
-      allowNextBeforeRemoveRef.current = true;
-      navigation.dispatch(e.data.action);
-    });
-    return unsubscribe;
-  }, [flushLatestHistory, navigation]);
+  useSaveOnExit(navigation, flushLatestHistory);
 
   const handleHistoryChange = useCallback(
     (history: HistoryEntry[]) => {

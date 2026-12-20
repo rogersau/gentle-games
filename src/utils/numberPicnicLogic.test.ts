@@ -72,16 +72,20 @@ describe('numberPicnicLogic', () => {
       const second = generateNumberPicnicPrompt('6-10', () => 0.25, mode);
       expect(second).toEqual(first);
       expect(first.mode).toBe(mode);
-      if (mode === 'more-fewer') {
-        expect(first.groups).toHaveLength(2);
-        expect(first.groups[0].quantity).not.toBe(first.groups[1].quantity);
-        expect(first.comparison).toMatch(/more|fewer/);
-      } else if (mode === 'add-one-more') {
-        expect(first.targetCount).toBeGreaterThan(6);
-        expect(first.targetCount).toBeLessThanOrEqual(10);
-      } else if (mode === 'find-amount' || mode === 'match-numeral') {
-        expect(first.choices.map((choice) => choice.quantity)).toContain(first.targetCount);
-      }
+    }
+
+    const moreFewer = generateNumberPicnicPrompt('6-10', () => 0.25, 'more-fewer');
+    expect(moreFewer.groups).toHaveLength(2);
+    expect(moreFewer.groups[0].quantity).not.toBe(moreFewer.groups[1].quantity);
+    expect(moreFewer.comparison).toMatch(/more|fewer/);
+
+    const addOneMore = generateNumberPicnicPrompt('6-10', () => 0.25, 'add-one-more');
+    expect(addOneMore.targetCount).toBeGreaterThan(6);
+    expect(addOneMore.targetCount).toBeLessThanOrEqual(10);
+
+    for (const mode of ['find-amount', 'match-numeral'] as const) {
+      const prompt = generateNumberPicnicPrompt('6-10', () => 0.25, mode);
+      expect(prompt.choices.map((choice) => choice.quantity)).toContain(prompt.targetCount);
     }
 
     expect(isNumberPicnicModeAvailable('1-5', 'add-one-more')).toBe(false);
@@ -120,11 +124,10 @@ describe('numberPicnicLogic', () => {
             expect(group.representation.filledSlots).toHaveLength(group.quantity);
           }
 
-          if (mode === 'find-amount' || mode === 'match-numeral') {
-            expect(
-              prompt.choices.filter(({ quantity }) => quantity === prompt.targetCount),
-            ).toHaveLength(1);
-          }
+          const isChoiceMode = mode === 'find-amount' || mode === 'match-numeral';
+          expect(
+            prompt.choices.filter(({ quantity }) => quantity === prompt.targetCount),
+          ).toHaveLength(isChoiceMode ? 1 : 0);
         }
       }
     }
@@ -229,18 +232,14 @@ describe('numberPicnicLogic', () => {
     }
 
     expect(result.current.hasCompletionAnnouncement).toBe(true);
-    const completedRound = result.current.completedPicnics;
     const prompt = result.current.prompt;
     act(() => result.current.startNewRound());
-    expect(result.current.completedPicnics).toBe(completedRound + 1);
     expect(result.current.prompt).not.toBe(prompt);
     expect(result.current.basketCount).toBe(0);
-
-    act(() => result.current.startNewRound());
-    expect(result.current.completedPicnics).toBe(completedRound + 1);
+    expect(result.current.hasCompletionAnnouncement).toBe(false);
   });
 
-  it('opens a new prompt without crediting a partially completed picnic', () => {
+  it('opens a new prompt without announcing completion for a partially completed picnic', () => {
     const { result } = renderHook(() => useNumberPicnicGame('1-3', { rng: () => 0.5 }));
     const prompt = result.current.prompt;
     addItem(result, result.current.blanketItemIds[0]);
@@ -248,7 +247,7 @@ describe('numberPicnicLogic', () => {
     act(() => result.current.startNewRound());
     expect(result.current.prompt).not.toBe(prompt);
     expect(result.current.basketCount).toBe(0);
-    expect(result.current.completedPicnics).toBe(0);
+    expect(result.current.hasCompletionAnnouncement).toBe(false);
   });
 
   it('supports safe reversal after completion and preserves count on rerender', () => {

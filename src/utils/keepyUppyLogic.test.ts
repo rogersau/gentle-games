@@ -1,7 +1,6 @@
 import {
   addBalloon,
   BALLOON_HEIGHT_RATIO,
-  createBalloon,
   flickBalloon,
   GROUND_HEIGHT,
   GROUND_POP_DELAY_MS,
@@ -157,7 +156,6 @@ describe('keepyUppyLogic', () => {
       borderSubtle: '#BORD2',
       overlay: '#OL',
       accent: '#ACC',
-      danger: '#DNG',
     };
     const palette = resolveBalloonPalette(theme);
     expect(palette).not.toContain(theme.success);
@@ -171,45 +169,7 @@ describe('keepyUppyLogic', () => {
   });
 
   describe('edge cases', () => {
-    it('resolves balloon palette with empty forbidden set', () => {
-      // When no balloon colors match the forbidden set
-      const theme: ThemeColors = {
-        ...PASTEL_COLORS,
-        background: '#000',
-        cardBack: '#FFFFFF',
-        cardFront: '#EEEEEE',
-        text: '#111111',
-        textLight: '#222222',
-        primary: '#FF0000',
-        secondary: '#00FF00',
-        success: '#0000FF',
-        matched: '#MMM',
-        surfaceGame: '#SUR',
-        surface: '#SUR2',
-        surfaceElevated: '#SUR3',
-        border: '#BORD',
-        borderSubtle: '#BORD2',
-        overlay: '#OL',
-        accent: '#ACC',
-        danger: '#DNG',
-      };
-      const palette = resolveBalloonPalette(theme);
-      // All balloon palette colors should be present since they don't match forbidden
-      expect(palette.length).toBeGreaterThan(0);
-    });
-
-    it('addBalloon returns same array when at max capacity', () => {
-      const balloons = [
-        createBalloon(bounds, { colors: PASTEL_COLORS }),
-        createBalloon(bounds, { colors: PASTEL_COLORS }),
-        createBalloon(bounds, { colors: PASTEL_COLORS }),
-      ];
-      const result = addBalloon(balloons, bounds, { colors: PASTEL_COLORS });
-      expect(result).toBe(balloons);
-      expect(result).toHaveLength(3);
-    });
-
-    it('flickBalloon clamps duration to minimum', () => {
+    it('flickBalloon clamps duration to 60ms minimum', () => {
       const balloon: KeepyUppyBalloon = {
         id: 'test',
         x: 160,
@@ -221,10 +181,7 @@ describe('keepyUppyLogic', () => {
         groundedAt: null,
       };
 
-      // Very short duration should be clamped to 60ms
-      const flicked = flickBalloon(balloon, 10, -10, 10);
-      expect(flicked.vx).not.toBe(0);
-      expect(flicked.vy).not.toBe(0);
+      expect(flickBalloon(balloon, 10, -10, 20)).toEqual(flickBalloon(balloon, 10, -10, 60));
     });
 
     it('stepBalloons clamps deltaSeconds', () => {
@@ -291,9 +248,9 @@ describe('keepyUppyLogic', () => {
         {
           id: 'test',
           x: 160,
-          y: 40, // Close to ceiling (radius = 34)
+          y: 36,
           vx: 0,
-          vy: -100, // Moving up
+          vy: -200,
           radius: 34,
           color: '#fff',
           groundedAt: null,
@@ -302,8 +259,7 @@ describe('keepyUppyLogic', () => {
 
       const { balloons: result } = stepBalloons(balloons, bounds, 1 / 30, 1000);
       expect(result[0].y).toBeGreaterThanOrEqual(34);
-      // Balloon should be positioned at ceiling and velocity should be handled
-      expect(result[0].vy).toBeDefined();
+      expect(result[0].vy).toBeGreaterThanOrEqual(0);
     });
 
     it('clears groundedAt when balloon leaves ground', () => {

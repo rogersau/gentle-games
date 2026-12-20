@@ -62,6 +62,7 @@ export const useOfflineSpeechAvailable = (locale: string, enabled = true) => {
 };
 
 let activeOwner: symbol | undefined;
+let activeUtterance: SpeechSynthesisUtterance | undefined;
 
 export const stopOfflineNarration = (owner: symbol) => {
   if (activeOwner !== owner) return;
@@ -91,12 +92,14 @@ export const speakOffline = (
     utterance.voice = voice;
     utterance.lang = voice.lang;
     utterance.volume = Math.min(volume, 1);
-    utterance.onend = utterance.onerror = () => {
+    const clearActiveUtterance = () => {
       if (activeUtterance === utterance) {
         activeUtterance = undefined;
         activeOwner = undefined;
       }
     };
+    utterance.addEventListener?.('end', clearActiveUtterance);
+    utterance.addEventListener?.('error', clearActiveUtterance);
     activeUtterance = utterance;
     try {
       speech.speak(utterance);
@@ -112,5 +115,3 @@ export const speakOffline = (
     void native.speak(text, locale, Math.min(volume, 1), queue).catch(() => undefined);
   }
 };
-
-let activeUtterance: SpeechSynthesisUtterance | undefined;

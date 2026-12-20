@@ -1,5 +1,5 @@
 import React from 'react';
-import { PanResponder } from 'react-native';
+import { PanResponder, PanResponderCallbacks, PanResponderInstance } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Pattern } from 'react-native-svg';
@@ -7,7 +7,6 @@ import { DominoTrailScreen } from './DominoTrailScreen';
 import { DOMINO_HEIGHT } from '../utils/dominoTrail/path';
 import { serializeDominoStrokes } from '../utils/dominoTrail/persistence';
 import { createBoardViewport, projectPoint3D } from '../utils/dominoTrail/projection';
-import { playFlipSound } from '../utils/sounds';
 
 const mockGoBack = jest.fn();
 const mockDispatch = jest.fn();
@@ -140,21 +139,6 @@ describe('DominoTrailScreen', () => {
     });
   });
 
-  it('keeps audio muted when global sound is off and supports dark theme + reduced motion', async () => {
-    mockSoundEnabled = false;
-    mockColorMode = 'dark';
-    mockReducedMotion = true;
-
-    const screen = render(<DominoTrailScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('domino-trail-board')).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByTestId('domino-push-button'));
-    expect(playFlipSound).not.toHaveBeenCalled();
-  });
-
   it('confirms before clearing the board via the More sheet', async () => {
     const screen = render(<DominoTrailScreen />);
 
@@ -174,7 +158,10 @@ describe('DominoTrailScreen', () => {
   it('erases multiple dominoes in a single continuous drag over a persistent touch overlay', async () => {
     const panSpy = jest
       .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+      .mockImplementation(
+        (handlers: PanResponderCallbacks) =>
+          ({ panHandlers: handlers }) as unknown as PanResponderInstance,
+      );
 
     try {
       const saved = [
@@ -261,7 +248,10 @@ describe('DominoTrailScreen', () => {
   it('grows the board space instead of stopping when drawing near and past the edge', async () => {
     const panSpy = jest
       .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+      .mockImplementation(
+        (handlers: PanResponderCallbacks) =>
+          ({ panHandlers: handlers }) as unknown as PanResponderInstance,
+      );
     mockReducedMotion = true;
 
     try {

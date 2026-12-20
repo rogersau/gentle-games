@@ -1,6 +1,6 @@
 import React, { createRef } from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { PanResponder, View } from 'react-native';
+import { PanResponder, PanResponderCallbacks, PanResponderInstance, View } from 'react-native';
 import { Circle, Polygon, Rect } from 'react-native-svg';
 import { GlitterGlobe, GlitterGlobeRef, resolveParticleCollisions } from './GlitterGlobe';
 import { GLITTER_PRESETS } from '../games/glitterSettings';
@@ -49,6 +49,40 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 
+type TestNode = { props: Record<string, unknown> };
+type CircleTestNode = { props: React.ComponentProps<typeof Circle> };
+
+const getWakeRipples = (screen: ReturnType<typeof render>): CircleTestNode[] =>
+  screen.UNSAFE_root.findAllByType(Circle).filter(
+    (node: CircleTestNode) => node.props.fill === 'none' && node.props.strokeWidth === 1.5,
+  );
+
+const getParticleNodes = (screen: ReturnType<typeof render>): TestNode[] => [
+  ...screen.UNSAFE_root.findAllByType(Circle).filter(
+    (node: TestNode) =>
+      Boolean(node.props.fill) && node.props.fill !== 'none' && node.props.strokeWidth !== 3,
+  ),
+  ...screen.UNSAFE_root.findAllByType(Rect),
+  ...screen.UNSAFE_root.findAllByType(Polygon),
+];
+
+const getTouchLayer = (screen: ReturnType<typeof render>) =>
+  screen.UNSAFE_getAllByType(View).find((node: TestNode) => node.props.onPanResponderGrant);
+
+const touch = (x: number, y: number) => ({ nativeEvent: { locationX: x, locationY: y } });
+
+const makeParticle = (id: number, x: number, y: number, vx: number, vy: number, radius = 5) => ({
+  id,
+  x,
+  y,
+  vx,
+  vy,
+  radius,
+  shape: 'circle' as const,
+  color: '#FF0000',
+  opacity: 1,
+});
+
 describe('GlitterGlobe', () => {
   const originalMathRandom = Math.random;
   const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
@@ -56,26 +90,6 @@ describe('GlitterGlobe', () => {
 
   let frameCallbacks = new Map<number, FrameRequestCallback>();
   let nextFrameId = 0;
-
-  const getWakeRipples = (
-    screen: ReturnType<typeof render>,
-  ): { props: React.ComponentProps<typeof Circle> }[] =>
-    screen.UNSAFE_root.findAllByType(Circle).filter(
-      (node: any) => node.props.fill === 'none' && node.props.strokeWidth === 1.5,
-    );
-
-  const getParticleNodes = (screen: ReturnType<typeof render>) => [
-    ...screen.UNSAFE_root.findAllByType(Circle).filter(
-      (node: any) => node.props.fill && node.props.fill !== 'none' && node.props.strokeWidth !== 3,
-    ),
-    ...screen.UNSAFE_root.findAllByType(Rect),
-    ...screen.UNSAFE_root.findAllByType(Polygon),
-  ];
-
-  const getTouchLayer = (screen: ReturnType<typeof render>) =>
-    screen.UNSAFE_getAllByType(View).find((node) => node.props.onPanResponderGrant);
-
-  const touch = (x: number, y: number) => ({ nativeEvent: { locationX: x, locationY: y } });
 
   const advanceFrame = (timestamp: number) => {
     act(() => {
@@ -105,7 +119,10 @@ describe('GlitterGlobe', () => {
     mockAddListener.mockReturnValue({ remove: jest.fn() });
     jest
       .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+      .mockImplementation(
+        (handlers: PanResponderCallbacks) =>
+          ({ panHandlers: handlers }) as unknown as PanResponderInstance,
+      );
   });
 
   afterEach(() => {
@@ -208,7 +225,7 @@ describe('GlitterGlobe', () => {
       <GlitterGlobe width={220} height={220} initialCount={1} onInteraction={onInteraction} />,
     );
     const pan = getTouchLayer(screen)!.props;
-    const initialY = getParticleNodes(screen)[0].props.cy;
+    const initialY = Number(getParticleNodes(screen)[0].props.cy);
     expect(pan.onStartShouldSetPanResponder(touch(0, 0))).toBe(false);
     expect(pan.onStartShouldSetPanResponder(touch(75, 75))).toBe(true);
 
@@ -219,7 +236,7 @@ describe('GlitterGlobe', () => {
     expect(onInteraction).toHaveBeenCalledTimes(1);
     expect(getWakeRipples(screen)).toHaveLength(1);
     expect(getWakeRipples(screen)[0].props.stroke).not.toBe('#FFFFFF');
-    expect(getParticleNodes(screen)[0].props.cy).toBeLessThan(initialY);
+    expect(Number(getParticleNodes(screen)[0].props.cy)).toBeLessThan(initialY);
   });
 
   it('draws tap and drag ripples in the same batch and fades them after touch ends', () => {
@@ -286,14 +303,14 @@ describe('GlitterGlobe', () => {
     expect(frameCallbacks.size).toBe(0);
     expect(getWakeRipples(screen)).toHaveLength(0);
     expect(removeListener).toHaveBeenCalledTimes(1);
-    const still = getParticleNodes(screen)[0].props.cy;
+    const still = Number(getParticleNodes(screen)[0].props.cy);
     advanceFrame(100);
-    expect(getParticleNodes(screen)[0].props.cy).toBe(still);
+    expect(Number(getParticleNodes(screen)[0].props.cy)).toBe(still);
 
     act(() => pan.onPanResponderGrant(touch(75, 75)));
     advanceFrame(200);
     advanceFrame(234);
-    expect(getParticleNodes(screen)[0].props.cy).toBeLessThan(still);
+    expect(Number(getParticleNodes(screen)[0].props.cy)).toBeLessThan(still);
     await waitFor(() => expect(mockAddListener).toHaveBeenCalledTimes(2));
   });
 
@@ -309,18 +326,6 @@ describe('GlitterGlobe', () => {
 });
 
 describe('resolveParticleCollisions', () => {
-  const makeParticle = (id: number, x: number, y: number, vx: number, vy: number, radius = 5) => ({
-    id,
-    x,
-    y,
-    vx,
-    vy,
-    radius,
-    shape: 'circle' as const,
-    color: '#FF0000',
-    opacity: 1,
-  });
-
   it('separates overlapping particles without producing NaN values', () => {
     const result = resolveParticleCollisions([
       makeParticle(0, 50, 50, -3, 0),
@@ -330,5 +335,20 @@ describe('resolveParticleCollisions', () => {
     expect(Number.isNaN(result[0].x)).toBe(false);
     expect(Number.isNaN(result[1].x)).toBe(false);
     expect(result[0].x).not.toBe(result[1].x);
+  });
+
+  it('returns the input array unchanged when no particles overlap and resolves unsorted pairs', () => {
+    const apart = [makeParticle(0, 100, 50, 0, 0), makeParticle(1, 10, 50, 0, 0)];
+    expect(resolveParticleCollisions(apart)).toBe(apart);
+
+    const unsorted = [
+      makeParticle(0, 90, 50, 0, 0, 5),
+      makeParticle(1, 10, 50, 2, 0, 5),
+      makeParticle(2, 14, 50, -2, 0, 5),
+    ];
+    const resolved = resolveParticleCollisions(unsorted);
+    expect(resolved[0]).toBe(unsorted[0]);
+    expect(resolved[1].x).toBeLessThan(unsorted[1].x);
+    expect(resolved[2].x).toBeGreaterThan(unsorted[2].x);
   });
 });

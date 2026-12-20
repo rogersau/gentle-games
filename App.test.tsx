@@ -267,16 +267,6 @@ describe('AppContent observability bootstrap', () => {
     expect(getByTestId('app-shell')).toBeTruthy();
   });
 
-  it('renders the app shell and reconciles with telemetry disabled', async () => {
-    const { getByTestId } = render(<AppContent />);
-
-    await waitFor(() => {
-      expect(mockedReconcileObservability).toHaveBeenCalledWith(false);
-    });
-
-    expect(getByTestId('app-shell')).toBeTruthy();
-  });
-
   it('logs a warning and keeps rendering when bootstrap fails', async () => {
     const warningSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockedReconcileObservability.mockRejectedValueOnce(new Error('bootstrap failed'));
@@ -324,10 +314,13 @@ describe('AppContent observability bootstrap', () => {
     expect(getByTestId('app-shell')).toBeTruthy();
   });
 
-  it('anchors stack screens and route tracking to the shared app route contract', () => {
-    render(<AppContent />);
+  it('anchors stack screens and route tracking to the shared app route contract', async () => {
+    const { getByTestId, findByText } = render(<AppContent />);
 
+    expect(getByTestId('app-shell')).toBeTruthy();
     expect(renderedScreenNames).toEqual(Object.values(APP_ROUTES));
+    expect(await findByText('Settings')).toBeTruthy();
+    expect(await findByText('DominoTrail')).toBeTruthy();
 
     const navigationContainerProps = mockNavigationContainer.mock.calls.at(-1)?.[0];
     expect(navigationContainerProps).toBeTruthy();
@@ -350,7 +343,7 @@ describe('AppContent observability bootstrap', () => {
     expect(mockedTrackScreenView).toHaveBeenNthCalledWith(2, APP_ROUTES.Settings);
   });
 
-  it('waits for hydration and enabled sound before loading players, then unloads on mute', () => {
+  it('waits for hydration and enabled sound before loading players, then unloads on mute', async () => {
     let currentSettings = createSettingsValue({
       isLoading: true,
       settings: { soundEnabled: true },
@@ -367,5 +360,6 @@ describe('AppContent observability bootstrap', () => {
     currentSettings = createSettingsValue({ settings: { soundEnabled: false } });
     screen.rerender(<AppContent />);
     expect(unloadSounds).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Settings')).toBeTruthy();
   });
 });

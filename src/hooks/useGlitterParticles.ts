@@ -120,9 +120,6 @@ export function useGlitterParticles({
     particleCount: number;
     colorCount: GlitterColorCount;
   } | null>(null);
-  const stepParticlesRef = useRef<
-    (currentParticles: GlitterParticle[], dt: number) => GlitterParticle[]
-  >(() => []);
 
   const centerX = canvasWidth / 2;
   const centerY = canvasHeight / 2;
@@ -130,15 +127,21 @@ export function useGlitterParticles({
 
   const updateParticles = useCallback(
     (update: (current: GlitterParticle[]) => GlitterParticle[]) => {
-      particlesRef.current = update(particlesRef.current);
-      setParticles(particlesRef.current);
+      const next = update(particlesRef.current);
+      if (next === particlesRef.current) return;
+      particlesRef.current = next;
+      setParticles(next);
     },
     [],
   );
 
   const updateRipples = useCallback((update: (current: WakeRipple[]) => WakeRipple[]) => {
-    ripplesRef.current = update(ripplesRef.current);
-    setRipples(ripplesRef.current);
+    const next = update(ripplesRef.current);
+    if (next === ripplesRef.current || (next.length === 0 && ripplesRef.current.length === 0)) {
+      return;
+    }
+    ripplesRef.current = next;
+    setRipples(next);
   }, []);
 
   const stepParticles = useCallback(
@@ -160,7 +163,9 @@ export function useGlitterParticles({
         };
       });
 
-      return resolveCollisions(moved).map((p) => {
+      const resolved = resolveCollisions(moved);
+      for (let i = 0; i < resolved.length; i++) {
+        const p = resolved[i];
         const dx = p.x - centerX;
         const dy = p.y - centerY;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -169,21 +174,18 @@ export function useGlitterParticles({
           const nx = dx / dist;
           const ny = dy / dist;
           const outwardVel = p.vx * nx + p.vy * ny;
-          return {
-            ...p,
-            x: centerX + nx * maxDist,
-            y: centerY + ny * maxDist,
-            vx: outwardVel > 0 ? p.vx - (1 + BOUNCE) * outwardVel * nx : p.vx,
-            vy: outwardVel > 0 ? p.vy - (1 + BOUNCE) * outwardVel * ny : p.vy,
-          };
+          p.x = centerX + nx * maxDist;
+          p.y = centerY + ny * maxDist;
+          if (outwardVel > 0) {
+            p.vx -= (1 + BOUNCE) * outwardVel * nx;
+            p.vy -= (1 + BOUNCE) * outwardVel * ny;
+          }
         }
-        return p;
-      });
+      }
+      return resolved;
     },
     [backgroundMotion, centerX, centerY, fallSpeed, globeRadius, resolveCollisions],
   );
-
-  stepParticlesRef.current = stepParticles;
 
   const startAnimation = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -196,7 +198,7 @@ export function useGlitterParticles({
         // motion keeps the same speed on displays with different refresh rates.
         const dt = Math.min((timestamp - previousTime) / 1000, 0.1);
         lastFrameTimeRef.current = timestamp;
-        updateParticles((current) => stepParticlesRef.current(current, dt));
+        updateParticles((current) => stepParticles(current, dt));
         if (ripplesRef.current.length) {
           updateRipples((current) =>
             current
@@ -212,7 +214,7 @@ export function useGlitterParticles({
       rafRef.current = requestAnimationFrame(animate);
     };
     rafRef.current = requestAnimationFrame(animate);
-  }, [updateParticles, updateRipples]);
+  }, [stepParticles, updateParticles, updateRipples]);
 
   const stopAnimation = useCallback(() => {
     if (rafRef.current !== null) {
@@ -232,6 +234,7 @@ export function useGlitterParticles({
         maxParticles,
         previous?.particleCount === particleCount ? current.length : particleCount,
       );
+      if (count === 0 && current.length === 0) return current;
       const next = current.slice(0, count);
       if (previous) {
         for (const [index, particle] of next.entries()) {

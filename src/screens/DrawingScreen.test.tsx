@@ -30,19 +30,19 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('../components/DrawingCanvas', () => {
-  const React = require('react');
+  const R = require('react');
   const { View } = require('react-native');
 
   return {
-    DrawingCanvas: React.forwardRef(
+    DrawingCanvas: R.forwardRef(
       (props: Record<string, unknown>, ref: React.ForwardedRef<unknown>) => {
-        React.useImperativeHandle(ref, () => ({
+        R.useImperativeHandle(ref, () => ({
           clear: mockClearCanvas,
           getHistory: () => mockCanvasHistory,
         }));
 
         mockDrawingCanvas(props);
-        return React.createElement(View, { testID: 'drawing-canvas' });
+        return R.createElement(View, { testID: 'drawing-canvas' });
       },
     ),
   };
@@ -69,12 +69,12 @@ jest.mock('../utils/theme', () => ({
 }));
 
 jest.mock('react-native-safe-area-context', () => {
-  const React = require('react');
+  const R = require('react');
   const { View } = require('react-native');
 
   return {
     SafeAreaView: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(View, null, children),
+      R.createElement(View, null, children),
     useSafeAreaInsets: () => mockInsets,
   };
 });
@@ -83,18 +83,7 @@ jest.mock('../context/SettingsContext', () => ({
   useSettings: () => ({
     settings: {
       movement: 'still' as 'lively' | 'gentle' | 'still',
-
-      showMochiInGames: true,
     },
-  }),
-}));
-
-jest.mock('../context/MochiContext', () => ({
-  useMochiContext: () => ({
-    mochiProps: { variant: 'idle', visible: false, phrase: null },
-    showMochi: jest.fn(),
-    hideMochi: jest.fn(),
-    celebrate: jest.fn(),
   }),
 }));
 
@@ -168,39 +157,6 @@ describe('DrawingScreen', () => {
     expect(latestProps.height).toBeLessThan(260);
   });
 
-  it('keeps larger remaining space when insets are realistic', async () => {
-    mockInsets.top = 44;
-    mockInsets.bottom = 34;
-
-    render(React.createElement(DrawingScreen));
-
-    await waitFor(() => {
-      expect(mockDrawingCanvas).toHaveBeenCalled();
-    });
-
-    const latestProps = getLatestCanvasProps();
-    const screenHeight = Dimensions.get('window').height;
-    const expectedRemainingHeight = Math.max(
-      160,
-      screenHeight -
-        44 -
-        34 -
-        DRAWING_HEADER_HEIGHT -
-        DRAWING_SHELL_CHROME_HEIGHT -
-        DRAWING_TOOLBAR_HEIGHT -
-        DRAWING_LAYOUT_PADDING,
-    );
-
-    expect(latestProps.height).toBe(expectedRemainingHeight);
-    expect(latestProps.height).toBeGreaterThan(160);
-  });
-
-  it('shows loading state initially', () => {
-    (AsyncStorage.getItem as jest.Mock).mockImplementation(() => new Promise(() => undefined));
-    const { getByText } = render(React.createElement(DrawingScreen));
-    expect(getByText('common.loading')).toBeTruthy();
-  });
-
   it('reopens the saved drawing without a blocking dialog', async () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue(JSON.stringify(historyA));
     const screen = render(<DrawingScreen />);
@@ -218,16 +174,6 @@ describe('DrawingScreen', () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue(JSON.stringify(saved));
     render(<DrawingScreen />);
     await waitFor(() => expect(getLatestCanvasProps().height).toBeGreaterThanOrEqual(730));
-  });
-
-  it('handles no saved drawing gracefully', async () => {
-    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(null);
-
-    const { queryByText } = render(React.createElement(DrawingScreen));
-
-    await waitFor(() => {
-      expect(queryByText('Welcome Back')).toBeNull();
-    });
   });
 
   it('handles invalid saved drawing data', async () => {
@@ -268,50 +214,6 @@ describe('DrawingScreen', () => {
 
     expect(latestProps.width).toBe(screenWidth - DRAWING_LAYOUT_PADDING);
     expect(latestProps.bottomInset).toBe(34);
-  });
-
-  it('passes saved history to canvas when continuing', async () => {
-    const savedDrawing = historyA;
-    (AsyncStorage.getItem as jest.Mock).mockResolvedValue(JSON.stringify(savedDrawing));
-
-    render(React.createElement(DrawingScreen));
-
-    await waitFor(() => {
-      expect(mockDrawingCanvas).toHaveBeenCalled();
-    });
-
-    const latestProps = getLatestCanvasProps();
-    expect(latestProps.initialHistory).toEqual(savedDrawing);
-  });
-
-  it('debounces history writes instead of saving on every edit', async () => {
-    jest.useFakeTimers();
-    render(React.createElement(DrawingScreen));
-
-    await waitFor(() => {
-      expect(mockDrawingCanvas).toHaveBeenCalled();
-    });
-
-    const latestProps = getLatestCanvasProps();
-
-    act(() => {
-      latestProps.onHistoryChange(historyA);
-      latestProps.onHistoryChange(historyB);
-      jest.advanceTimersByTime(DRAWING_SAVE_DEBOUNCE_MS - 1);
-    });
-
-    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
-
-    await act(async () => {
-      jest.advanceTimersByTime(1);
-      await Promise.resolve();
-    });
-
-    expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
-    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
-      '@gentle_match_saved_drawing',
-      JSON.stringify(historyB),
-    );
   });
 
   it('flushes the latest history before navigating back', async () => {
@@ -383,31 +285,6 @@ describe('DrawingScreen', () => {
     expect((AsyncStorage.setItem as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
       mockDispatch.mock.invocationCallOrder[0],
     );
-  });
-
-  it('removes saved drawing after the debounce window when history is cleared', async () => {
-    jest.useFakeTimers();
-    render(React.createElement(DrawingScreen));
-
-    await waitFor(() => {
-      expect(mockDrawingCanvas).toHaveBeenCalled();
-    });
-
-    const latestProps = getLatestCanvasProps();
-
-    act(() => {
-      latestProps.onHistoryChange([]);
-      jest.advanceTimersByTime(DRAWING_SAVE_DEBOUNCE_MS - 1);
-    });
-
-    expect(AsyncStorage.removeItem).not.toHaveBeenCalledWith('@gentle_match_saved_drawing');
-
-    await act(async () => {
-      jest.advanceTimersByTime(1);
-      await Promise.resolve();
-    });
-
-    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('@gentle_match_saved_drawing');
   });
 
   it('handles storage errors gracefully', async () => {

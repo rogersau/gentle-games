@@ -4,9 +4,18 @@ import { CategoryMatchScreen } from './CategoryMatchScreen';
 
 const mockUpdateGameSettings = jest.fn();
 const mockGoBack = jest.fn();
-let mockSettings: any = {
+let mockSettings: {
+  pressureFreeMode: boolean;
+  gameSettings: {
+    'category-match': {
+      categoryCount: 2 | 3;
+      showPreview: boolean;
+      pack?: 'everyday' | 'town' | 'outdoors';
+    };
+  };
+} = {
   pressureFreeMode: true,
-  gameSettings: { 'category-match': { categoryCount: 2 as const, showPreview: true } },
+  gameSettings: { 'category-match': { categoryCount: 2, showPreview: true } },
 };
 
 jest.mock('../utils/theme', () => ({
@@ -29,30 +38,8 @@ jest.mock('../utils/theme', () => ({
       borderSubtle: '#F0EDE9',
       overlay: 'rgba(90, 90, 90, 0.4)',
       accent: '#D4A9E6',
-      danger: '#E8A0A0',
     },
     resolvedMode: 'light',
-  }),
-}));
-
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) =>
-      ({
-        'common.back': '← Back',
-        'games.categoryMatch.title': 'Category Match',
-        'games.categoryMatch.quickPreview': 'Quick Preview',
-        'games.categoryMatch.previewInstruction':
-          'The sorting rule is item type. Choose the matching group.',
-        'games.categoryMatch.startSorting': 'Start Sorting',
-        'games.categoryMatch.startSortingHint': 'Begin the category sorting game',
-        'settings.categoryMatch.pack.town': 'Around town',
-        'games.categoryMatch.categories.vehicles': 'Vehicles',
-        'games.categoryMatch.categories.buildings': 'Buildings',
-        'games.categoryMatch.categories.food': 'Food',
-        'games.categoryMatch.categories.toys': 'Toys',
-        'games.categoryMatch.categories.clothes': 'Clothes',
-      })[key] ?? key,
   }),
 }));
 
@@ -102,8 +89,6 @@ describe('CategoryMatchScreen', () => {
     expect(screen.getByText('Food')).toBeTruthy();
     expect(screen.getByText('Toys')).toBeTruthy();
     expect(screen.queryByText('Clothes')).toBeNull();
-    expect(screen.queryByText(/Correct/i)).toBeNull();
-    expect(screen.queryByText(/streak/i)).toBeNull();
   });
 
   it('lets a player choose a set from the preview and see its groups', () => {

@@ -1,13 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BackHandler,
-  Image,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -30,13 +22,13 @@ import { useThemeColors } from '../utils/theme';
 import {
   DEFAULT_DRAWING_SAVE_DEBOUNCE_MS,
   useDebouncedDrawingSave,
+  useSaveOnExit,
 } from './useDebouncedDrawingSave';
 
-const COLORING_HEADER_HEIGHT = 68;
-const COLORING_SHELL_CHROME_HEIGHT = 120;
-const COLORING_LAYOUT_PADDING = 32;
-const COLORING_TOOLBAR_HEIGHT_WIDE = 156;
-const COLORING_TOOLBAR_HEIGHT_COMPACT = 252;
+const CHROME_HEIGHT = 68 + 120 + 32;
+const LAYOUT_PADDING = 32;
+const TOOLBAR_WIDE = 156;
+const TOOLBAR_COMPACT = 252;
 
 const PAGE_NAME_KEYS: Record<ColoringPageId, TranslationKey> = {
   butterfly: 'games.coloringIn.pages.butterfly',
@@ -60,10 +52,8 @@ export const ColoringScreen: React.FC = () => {
     [colors, isDark, resolvedMode],
   );
 
-  const coloringCanvasRef = useRef<ColoringCanvasRef>(null);
-  const allowNextBeforeRemoveRef = useRef(false);
-  const pageLoadRequestRef = useRef(0);
-
+  const canvasRef = useRef<ColoringCanvasRef>(null);
+  const loadRequestRef = useRef(0);
   const [selectedPageId, setSelectedPageId] = useState<ColoringPageId | null>(null);
   const [savedHistory, setSavedHistory] = useState<ColoringHistoryEntry[]>([]);
   const [loadVersion, setLoadVersion] = useState(0);
@@ -79,43 +69,26 @@ export const ColoringScreen: React.FC = () => {
   const activePage = selectedPageId ? COLORING_PAGE_BY_ID[selectedPageId] : null;
   const isWideGallery = screenWidth >= 640;
 
-  const canvasDimensions = useMemo(() => {
-    const availableWidth = Math.min(screenWidth, 760) - COLORING_LAYOUT_PADDING;
-    const toolbarHeight =
-      availableWidth >= 560 ? COLORING_TOOLBAR_HEIGHT_WIDE : COLORING_TOOLBAR_HEIGHT_COMPACT;
-    const availableHeight =
-      screenHeight -
-      insets.top -
-      insets.bottom -
-      COLORING_HEADER_HEIGHT -
-      COLORING_SHELL_CHROME_HEIGHT -
-      toolbarHeight -
-      COLORING_LAYOUT_PADDING;
-
-    return {
-      width: availableWidth,
-      height: Math.max(200, availableHeight),
-    };
+  const canvasSize = useMemo(() => {
+    const width = Math.min(screenWidth, 760) - LAYOUT_PADDING;
+    const toolbar = width >= 560 ? TOOLBAR_WIDE : TOOLBAR_COMPACT;
+    const height = screenHeight - insets.top - insets.bottom - CHROME_HEIGHT - toolbar;
+    return { width, height: Math.max(200, height) };
   }, [screenWidth, screenHeight, insets.top, insets.bottom]);
 
-  // Check which pages have saved colouring progress so the gallery shows a subtle saved cue.
   useEffect(() => {
     let active = true;
-    const checkStartedPages = async () => {
-      try {
-        const entries = await Promise.all(
-          COLORING_PAGES.map(async (page) => {
-            const raw = await AsyncStorage.getItem(coloringPageStorageKey(page.id));
-            return raw ? page.id : null;
-          }),
-        );
-        if (!active) return;
-        setStartedPages(new Set(entries.filter((id): id is ColoringPageId => id !== null)));
-      } catch {
+    void Promise.all(
+      COLORING_PAGES.map(async (page) =>
+        (await AsyncStorage.getItem(coloringPageStorageKey(page.id))) ? page.id : null,
+      ),
+    )
+      .then((entries) => {
+        if (active) setStartedPages(new Set(entries.filter((id): id is ColoringPageId => !!id)));
+      })
+      .catch(() => {
         // Ignore storage read errors when building gallery badges.
-      }
-    };
-    void checkStartedPages();
+      });
     return () => {
       active = false;
     };
@@ -125,10 +98,7 @@ export const ColoringScreen: React.FC = () => {
     console.warn('Error saving drawing:', error);
     setShowSaveNotice(true);
   }, []);
-
-  const handleSaveSuccess = useCallback(() => {
-    setShowSaveNotice(false);
-  }, []);
+  const handleSaveSuccess = useCallback(() => setShowSaveNotice(false), []);
 
   const { scheduleSave, flushPendingSave } = useDebouncedDrawingSave<ColoringHistoryEntry>({
     storageKey: coloringPageStorageKey(selectedPageId ?? 'butterfly'),
@@ -139,50 +109,28 @@ export const ColoringScreen: React.FC = () => {
   });
 
   const flushLatestHistory = useCallback(async () => {
-    const currentPageId = selectedPageIdRef.current;
-    if (!currentPageId) return;
-    const latestHistory = coloringCanvasRef.current?.getHistory() ?? [];
-    scheduleSave(latestHistory, coloringPageStorageKey(currentPageId));
+    const pageId = selectedPageIdRef.current;
+    if (!pageId) return;
+    scheduleSave(canvasRef.current?.getHistory() ?? [], coloringPageStorageKey(pageId));
     await flushPendingSave();
   }, [flushPendingSave, scheduleSave]);
 
-  useEffect(() => {
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', () => false);
-    return () => backHandler.remove();
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', async (e) => {
-      if (allowNextBeforeRemoveRef.current) {
-        allowNextBeforeRemoveRef.current = false;
-        return;
-      }
-
-      e.preventDefault();
-      await flushLatestHistory();
-      allowNextBeforeRemoveRef.current = true;
-      navigation.dispatch(e.data.action);
-    });
-    return unsubscribe;
-  }, [flushLatestHistory, navigation]);
+  useSaveOnExit(navigation, flushLatestHistory);
 
   const handleHistoryChange = useCallback(
     (history: ColoringHistoryEntry[]) => {
-      const currentPageId = selectedPageIdRef.current;
-      if (!currentPageId) return;
-      setCanClear(history.length > 0);
+      const pageId = selectedPageIdRef.current;
+      if (!pageId) return;
+      const hasProgress = history.length > 0;
+      setCanClear(hasProgress);
       setStartedPages((prev) => {
-        const hasProgress = history.length > 0;
-        if (prev.has(currentPageId) === hasProgress) return prev;
+        if (prev.has(pageId) === hasProgress) return prev;
         const next = new Set(prev);
-        if (hasProgress) {
-          next.add(currentPageId);
-        } else {
-          next.delete(currentPageId);
-        }
+        if (hasProgress) next.add(pageId);
+        else next.delete(pageId);
         return next;
       });
-      scheduleSave(history, coloringPageStorageKey(currentPageId));
+      scheduleSave(history, coloringPageStorageKey(pageId));
     },
     [scheduleSave],
   );
@@ -190,31 +138,28 @@ export const ColoringScreen: React.FC = () => {
   const handleSelectPage = useCallback(
     async (pageId: ColoringPageId) => {
       await flushLatestHistory();
-      const requestId = ++pageLoadRequestRef.current;
+      const requestId = ++loadRequestRef.current;
       setSelectedPageId(pageId);
       setIsLoadingPage(true);
 
       const storageKey = coloringPageStorageKey(pageId);
-      let loadedHistory: ColoringHistoryEntry[] = [];
+      let loaded: ColoringHistoryEntry[] = [];
       try {
         const saved = await AsyncStorage.getItem(storageKey);
         if (saved) {
           const parsed = sanitizeColoringHistory(JSON.parse(saved), pageId);
-          if (parsed === null) {
-            await AsyncStorage.removeItem(storageKey);
-          } else {
-            loadedHistory = parsed;
-          }
+          if (parsed === null) await AsyncStorage.removeItem(storageKey);
+          else loaded = parsed;
         }
       } catch (error) {
         console.warn('Error loading saved drawing:', error);
         await AsyncStorage.removeItem(storageKey);
       }
 
-      if (pageLoadRequestRef.current !== requestId) return;
-      setSavedHistory(loadedHistory);
+      if (loadRequestRef.current !== requestId) return;
+      setSavedHistory(loaded);
       setLoadVersion((prev) => prev + 1);
-      setCanClear(loadedHistory.length > 0);
+      setCanClear(loaded.length > 0);
       setIsLoadingPage(false);
     },
     [flushLatestHistory],
@@ -230,6 +175,46 @@ export const ColoringScreen: React.FC = () => {
     await flushLatestHistory();
     navigation.goBack();
   };
+
+  const renderMore = (close: () => void) =>
+    confirmClear ? (
+      <>
+        <Text accessibilityRole='header' style={[TypeStyle.title, { color: colors.text }]}>
+          {t('games.coloringIn.clearTitle')}
+        </Text>
+        <Text style={[TypeStyle.body, { color: colors.text }]}>
+          {t('games.coloringIn.clearConfirmMessage')}
+        </Text>
+        <AppButton
+          icon='back'
+          label={t('common.cancel')}
+          variant='ghost'
+          onPress={() => setConfirmClear(false)}
+          testID='clear-confirm-cancel'
+        />
+        <AppButton
+          label={t('games.drawing.clearConfirm')}
+          icon='bin'
+          variant='danger'
+          testID='clear-confirm-accept'
+          onPress={() => {
+            canvasRef.current?.clear();
+            close();
+          }}
+        />
+      </>
+    ) : (
+      <AppButton
+        label={t('games.drawing.tools.clear')}
+        accessibilityLabel={t('games.drawing.clearCanvas')}
+        disabledLabel={t('games.drawing.clearUnavailable')}
+        icon='bin'
+        variant='danger'
+        disabled={!canClear}
+        onPress={() => setConfirmClear(true)}
+        testID='clear-drawing-button'
+      />
+    );
 
   return (
     <GameShell
@@ -249,52 +234,7 @@ export const ColoringScreen: React.FC = () => {
           />
         ) : undefined
       }
-      more={
-        activePage
-          ? (close) =>
-              confirmClear ? (
-                <>
-                  <Text
-                    accessibilityRole='header'
-                    style={[TypeStyle.title, { color: colors.text }]}
-                  >
-                    {t('games.coloringIn.clearTitle')}
-                  </Text>
-                  <Text style={[TypeStyle.body, { color: colors.text }]}>
-                    {t('games.coloringIn.clearConfirmMessage')}
-                  </Text>
-                  <AppButton
-                    icon='back'
-                    label={t('common.cancel')}
-                    variant='ghost'
-                    onPress={() => setConfirmClear(false)}
-                    testID='clear-confirm-cancel'
-                  />
-                  <AppButton
-                    label={t('games.drawing.clearConfirm')}
-                    icon='bin'
-                    variant='danger'
-                    testID='clear-confirm-accept'
-                    onPress={() => {
-                      coloringCanvasRef.current?.clear();
-                      close();
-                    }}
-                  />
-                </>
-              ) : (
-                <AppButton
-                  label={t('games.drawing.tools.clear')}
-                  accessibilityLabel={t('games.drawing.clearCanvas')}
-                  disabledLabel={t('games.drawing.clearUnavailable')}
-                  icon='bin'
-                  variant='danger'
-                  disabled={!canClear}
-                  onPress={() => setConfirmClear(true)}
-                  testID='clear-drawing-button'
-                />
-              )
-          : undefined
-      }
+      more={activePage ? renderMore : undefined}
     >
       <View style={styles.content}>
         {showSaveNotice && (
@@ -359,21 +299,16 @@ export const ColoringScreen: React.FC = () => {
             })}
           </View>
         ) : isLoadingPage ? (
-          <View
-            style={[
-              styles.loadingContainer,
-              { width: canvasDimensions.width, height: canvasDimensions.height },
-            ]}
-          >
+          <View style={[styles.loadingContainer, canvasSize]}>
             <Text style={styles.loadingText}>{t('common.loading')}</Text>
           </View>
         ) : (
           <ColoringCanvas
             key={`coloring-${activePage.id}-${loadVersion}`}
-            ref={coloringCanvasRef}
+            ref={canvasRef}
             page={activePage}
-            width={canvasDimensions.width}
-            height={canvasDimensions.height}
+            width={canvasSize.width}
+            height={canvasSize.height}
             bottomInset={insets.bottom}
             initialHistory={savedHistory}
             onHistoryChange={handleHistoryChange}
@@ -386,20 +321,9 @@ export const ColoringScreen: React.FC = () => {
 
 const createStyles = (colors: ThemeColors, isDark: boolean) =>
   StyleSheet.create({
-    content: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      width: '100%',
-    },
-    loadingContainer: {
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    loadingText: {
-      ...TypeStyle.body,
-      color: colors.text,
-    },
+    content: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', width: '100%' },
+    loadingContainer: { justifyContent: 'center', alignItems: 'center' },
+    loadingText: { ...TypeStyle.body, color: colors.text },
     saveNotice: {
       ...TypeStyle.helper,
       color: colors.textLight,
@@ -414,7 +338,6 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       rowGap: Space.md,
       paddingVertical: Space.xs,
     },
-    // Each page is a paper sheet resting on the table: hairline edge and a solid tonal lip.
     pageCard: {
       backgroundColor: colors.surface,
       borderRadius: Radius.card,
@@ -426,13 +349,8 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       gap: Space.sm,
     },
-    pageCardNarrow: {
-      width: '48.5%',
-    },
-    pageCardWide: {
-      width: '23.5%',
-    },
-    // A warm, near-white paper inset so the line art reads clearly (dimmed paper in Dusk).
+    pageCardNarrow: { width: '48.5%' },
+    pageCardWide: { width: '23.5%' },
     thumbnailFrame: {
       position: 'relative',
       width: '100%',
@@ -446,11 +364,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       justifyContent: 'center',
       overflow: 'hidden',
     },
-    thumbnail: {
-      width: '100%',
-      height: '100%',
-    },
-    // Calm moss "in progress" pill with a moss-ink tick.
+    thumbnail: { width: '100%', height: '100%' },
     startedPill: {
       position: 'absolute',
       top: Space.xs,
@@ -465,10 +379,5 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    pageLabel: {
-      ...TypeStyle.label,
-      fontSize: 15,
-      color: colors.text,
-      textAlign: 'center',
-    },
+    pageLabel: { ...TypeStyle.label, fontSize: 15, color: colors.text, textAlign: 'center' },
   });

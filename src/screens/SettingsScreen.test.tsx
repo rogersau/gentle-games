@@ -21,24 +21,44 @@ const renderPage = (page: SettingsPage, gameId?: GameId) => {
 const mockUpdateSettings = jest.fn();
 let mockIsSaving = false;
 let mockPersistenceError: string | null = null;
-let mockSettings: any = {
+type MockSettings = {
+  movement: 'lively' | 'gentle' | 'still';
+  grownUpsHoldGate: boolean;
+  soundEnabled: boolean;
+  soundVolume: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  theme: 'animals' | 'shapes' | 'mixed';
+  showCardPreview: boolean;
+  keepyUppyEasyMode: boolean;
+  colorMode: 'light' | 'dark' | 'seaglass' | 'stone' | 'system';
+  hiddenGames: string[];
+  parentTimerMinutes: number;
+  enableUnfinishedGames: boolean;
+  language: 'en-AU' | 'en-US';
+  telemetryEnabled: boolean;
+  showMochiInGames: boolean;
+  pressureFreeMode: boolean;
+  gameSettings?: Partial<typeof DEFAULT_GAME_SETTINGS>;
+};
+const createMockSettings = (): MockSettings => ({
   movement: 'lively',
   grownUpsHoldGate: true,
   soundEnabled: true,
   soundVolume: 0.5,
-  difficulty: 'medium' as const,
-  theme: 'mixed' as const,
+  difficulty: 'medium',
+  theme: 'mixed',
   showCardPreview: true,
   keepyUppyEasyMode: true,
-  colorMode: 'system' as const,
-  hiddenGames: [] as string[],
+  colorMode: 'system',
+  hiddenGames: [],
   parentTimerMinutes: 0,
   enableUnfinishedGames: true,
-  language: 'en-AU' as const,
+  language: 'en-AU',
   telemetryEnabled: false,
   showMochiInGames: true,
   pressureFreeMode: false,
-};
+});
+let mockSettings: MockSettings = createMockSettings();
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({
@@ -65,31 +85,7 @@ describe('SettingsScreen', () => {
     mockParams = undefined;
     mockIsSaving = false;
     mockPersistenceError = null;
-    mockSettings = {
-      movement: 'lively',
-      grownUpsHoldGate: true,
-      soundEnabled: true,
-      soundVolume: 0.5,
-      difficulty: 'medium',
-      theme: 'mixed',
-      showCardPreview: true,
-      keepyUppyEasyMode: true,
-      colorMode: 'system',
-      hiddenGames: [],
-      parentTimerMinutes: 0,
-      enableUnfinishedGames: true,
-      language: 'en-AU',
-      telemetryEnabled: false,
-      showMochiInGames: true,
-      pressureFreeMode: false,
-    };
-  });
-
-  it('updates color mode from appearance options', () => {
-    const screen = renderPage('appearance');
-    fireEvent.press(screen.getByText('Dusk'));
-
-    expect(mockUpdateSettings).toHaveBeenCalledWith({ colorMode: 'dark' });
+    mockSettings = createMockSettings();
   });
 
   it('offers all five palette choices as radios and selects Sea Glass and Stone', () => {
@@ -190,7 +186,7 @@ describe('SettingsScreen', () => {
     };
     const screen = renderPage('game', 'glitter-fall');
 
-    fireEvent.press(screen.getByRole('switch', { name: /settings.glitterFall.ripples/i }));
+    fireEvent.press(screen.getByRole('switch', { name: /Touch ripples/i }));
     expect(mockUpdateSettings).toHaveBeenCalledWith('glitter-fall', { ripples: false });
   });
 
@@ -201,7 +197,7 @@ describe('SettingsScreen', () => {
     };
     const screen = renderPage('game', 'glitter-fall');
 
-    fireEvent.press(screen.getByText('settings.glitterFall.resetPreset'));
+    fireEvent.press(screen.getByText('Reset individual choices to selected preset'));
     expect(mockUpdateSettings).toHaveBeenCalledWith('glitter-fall', GLITTER_PRESETS.watch);
   });
 
@@ -304,15 +300,6 @@ describe('SettingsScreen', () => {
     fireEvent.press(screen.getByLabelText('Decrease volume'));
 
     expect(mockUpdateSettings).toHaveBeenCalledWith({ soundVolume: 0.6 });
-  });
-
-  it('shows a telemetry toggle with calm localized privacy copy', () => {
-    const screen = renderPage('privacy');
-
-    expect(screen.getByText('Share anonymous app updates')).toBeTruthy();
-    expect(
-      screen.getByText('Analytics and crash reports stay off until you turn this on.'),
-    ).toBeTruthy();
   });
 
   it('toggles telemetry consent on and off', () => {

@@ -1,23 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { ThemeColors, Tile as TileType } from '../types';
 import {
+  calculateMemorySnapBoardSize,
   checkGameComplete,
   checkMatch,
-  calculateMemorySnapBoardSize,
   formatTime,
   generateTiles,
 } from '../utils/gameLogic';
 import { playCompleteSound, playFlipSound, playMatchSound } from '../utils/sounds';
-import { Tile } from './Tile';
 import { useSettings } from '../context/SettingsContext';
 import { useThemeColors } from '../utils/theme';
 import { AppButton } from '../ui/components';
 import { GameCompletion } from '../ui/components/GameShell';
 import { Space, TypeStyle } from '../ui/tokens';
-import { useTranslation } from 'react-i18next';
 import { useTrackedTimeouts } from '../utils/useTrackedTimeouts';
 import { getGameSettings, MemorySnapPreviewMode } from '../games/settings';
+import { Tile } from './Tile';
 
 interface GameBoardProps {
   onGameComplete: (time: number) => void;
@@ -31,13 +31,6 @@ interface GameBoardProps {
     board: React.ReactNode,
   ) => React.ReactNode;
 }
-
-const previewDuration = (mode: MemorySnapPreviewMode): number | null => {
-  if (mode === '4-seconds') return 4000;
-  if (mode === '8-seconds') return 8000;
-  return null;
-};
-
 interface MemorySnapRound {
   tiles: TileType[];
   selectedTileIds: string[];
@@ -49,6 +42,12 @@ interface MemorySnapRound {
   moves: number;
 }
 
+const PREVIEW_MS: Record<MemorySnapPreviewMode, number | null> = {
+  none: null,
+  'until-ready': null,
+  '4-seconds': 4000,
+  '8-seconds': 8000,
+};
 const emptyRound: MemorySnapRound = {
   tiles: [],
   selectedTileIds: [],
@@ -59,6 +58,8 @@ const emptyRound: MemorySnapRound = {
   endTime: null,
   moves: 0,
 };
+const unflipIds = (tiles: TileType[], ids: string[]) =>
+  tiles.map((tile) => (ids.includes(tile.id) ? { ...tile, isFlipped: false } : tile));
 
 export const GameBoard: React.FC<GameBoardProps> = ({
   onGameComplete,
@@ -88,6 +89,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     roundRef.current = nextRound;
     setRound(nextRound);
   }, []);
+
   const { tiles, selectedTileIds, isPreview, startTime, endTime, moves } = round;
   const isGameComplete = endTime !== null;
   const isMismatch = selectedTileIds.length === 2;
@@ -127,14 +129,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const startNewGame = useCallback(() => {
     clearAllTimeouts();
     const newTiles = generateTiles(pairCount, theme);
-    const isPreview = previewMode !== 'none';
+    const preview = previewMode !== 'none';
     commitRound({
       ...emptyRound,
-      isPreview,
-      tiles: isPreview ? newTiles.map((tile) => ({ ...tile, isFlipped: true })) : newTiles,
-      seenTileIds: isPreview ? newTiles.map((tile) => tile.id) : [],
+      isPreview: preview,
+      tiles: preview ? newTiles.map((tile) => ({ ...tile, isFlipped: true })) : newTiles,
+      seenTileIds: preview ? newTiles.map((tile) => tile.id) : [],
     });
-    const duration = previewDuration(previewMode);
+    const duration = PREVIEW_MS[previewMode];
     if (duration !== null) queueTimeout(finishPreview, duration);
   }, [clearAllTimeouts, commitRound, finishPreview, pairCount, previewMode, queueTimeout, theme]);
 
@@ -152,7 +154,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const handleHint = () => {
     const current = roundRef.current;
     if (!hintCandidate || current !== round) return;
-    const id = hintCandidate.id;
+    const { id } = hintCandidate;
     commitRound({
       ...current,
       hintedTileId: id,
@@ -161,11 +163,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     queueTimeout(() => {
       const latest = roundRef.current;
       if (latest.hintedTileId !== id) return;
-      commitRound({
-        ...latest,
-        hintedTileId: null,
-        tiles: latest.tiles.map((tile) => (tile.id === id ? { ...tile, isFlipped: false } : tile)),
-      });
+      commitRound({ ...latest, hintedTileId: null, tiles: unflipIds(latest.tiles, [id]) });
     }, mismatchDuration);
   };
 
@@ -174,9 +172,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     commitRound({
       ...current,
       selectedTileIds: [],
-      tiles: current.tiles.map((tile) =>
-        current.selectedTileIds.includes(tile.id) ? { ...tile, isFlipped: false } : tile,
-      ),
+      tiles: unflipIds(current.tiles, current.selectedTileIds),
     });
   }, [commitRound]);
 
@@ -194,55 +190,51 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const tile = current.tiles.find((item) => item.id === tileId);
     if (!tile) return;
 
-    let activeRound = current;
+    let active = current;
     if (current.selectedTileIds.length === 2) {
-      if (current.selectedTileIds.includes(tileId)) {
-        dismissMismatch();
-        return;
-      }
+      if (current.selectedTileIds.includes(tileId)) return dismissMismatch();
       if (tile.isFlipped || tile.isMatched) return;
-      activeRound = {
+      active = {
         ...current,
         selectedTileIds: [],
-        tiles: current.tiles.map((item) =>
-          current.selectedTileIds.includes(item.id) ? { ...item, isFlipped: false } : item,
-        ),
+        tiles: unflipIds(current.tiles, current.selectedTileIds),
       };
-    } else if (tile.isFlipped || tile.isMatched) {
-      return;
-    }
+    } else if (tile.isFlipped || tile.isMatched) return;
 
-    if (activeRound.hintedTileId !== null) clearAllTimeouts();
+    if (active.hintedTileId !== null) clearAllTimeouts();
 
     const now = Date.now();
-    const startTime = activeRound.startTime ?? now;
-    if (activeRound.startTime === null) setCurrentTime(now);
-    const selection = [...activeRound.selectedTileIds, tileId];
+    const roundStart = active.startTime ?? now;
+    if (active.startTime === null) setCurrentTime(now);
+    const selection = [...active.selectedTileIds, tileId];
     const isTurn = selection.length === 2;
-    const matched = isTurn && checkMatch(activeRound.tiles, selection);
-    const nextTiles = activeRound.tiles.map((item) => {
-      if (matched && selection.includes(item.id))
-        return { ...item, isFlipped: true, isMatched: true };
-      if (item.id === activeRound.hintedTileId) return { ...item, isFlipped: false };
-      return item.id === tileId ? { ...item, isFlipped: true } : item;
-    });
+    const matched = isTurn && checkMatch(active.tiles, selection);
+    const nextTiles = active.tiles.map((item) =>
+      matched && selection.includes(item.id)
+        ? { ...item, isFlipped: true, isMatched: true }
+        : item.id === active.hintedTileId
+          ? { ...item, isFlipped: false }
+          : item.id === tileId
+            ? { ...item, isFlipped: true }
+            : item,
+    );
     const complete = matched && checkGameComplete(nextTiles);
     commitRound({
-      ...activeRound,
+      ...active,
       tiles: nextTiles,
       hintedTileId: null,
-      startTime,
+      startTime: roundStart,
       endTime: complete ? now : null,
       selectedTileIds: matched ? [] : selection,
-      seenTileIds: activeRound.seenTileIds.includes(tileId)
-        ? activeRound.seenTileIds
-        : [...activeRound.seenTileIds, tileId],
-      moves: activeRound.moves + Number(isTurn),
+      seenTileIds: active.seenTileIds.includes(tileId)
+        ? active.seenTileIds
+        : [...active.seenTileIds, tileId],
+      moves: active.moves + Number(isTurn),
     });
 
     if (complete) {
       void playCompleteSound(settings);
-      onGameComplete(Math.max(0, now - startTime));
+      onGameComplete(Math.max(0, now - roundStart));
     } else if (matched) {
       void playMatchSound(settings);
       onPositiveEvent?.();
@@ -253,38 +245,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
   const elapsed = startTime === null ? 0 : Math.max(0, (endTime ?? currentTime) - startTime);
   const timeString = startTime === null ? t('games.memorySnap.notStarted') : formatTime(elapsed);
-  let instruction = t('games.memorySnap.instruction');
-  if (isPreview) {
-    instruction = t(
-      previewMode === 'until-ready'
-        ? 'games.memorySnap.previewUntilReady'
-        : 'games.memorySnap.previewShowing',
-    );
-  } else if (isMismatch) {
-    instruction = t('games.memorySnap.mismatchWaiting');
-  } else if (selectedTileIds.length === 1) {
-    instruction = t('games.memorySnap.chooseSecond');
-  } else if (isGameComplete) {
-    instruction = t('common.againPrompt');
-  }
-  const defaultStats = ({ time, moves: moveCount }: { time: string; moves: number }) => (
-    <View style={styles.headerInfo}>
-      <Text
-        style={styles.timerText}
-        accessibilityLabel={t('games.memorySnap.timeLabel', { time })}
-        testID='memory-snap-timer'
-      >
-        {time}
-      </Text>
-      <Text
-        style={styles.movesText}
-        accessibilityLabel={t('games.memorySnap.moves', { count: moveCount })}
-        testID='memory-snap-moves'
-      >
-        {t('games.memorySnap.moves', { count: moveCount })}
-      </Text>
-    </View>
-  );
+  const instruction = isPreview
+    ? t(
+        previewMode === 'until-ready'
+          ? 'games.memorySnap.previewUntilReady'
+          : 'games.memorySnap.previewShowing',
+      )
+    : isMismatch
+      ? t('games.memorySnap.mismatchWaiting')
+      : selectedTileIds.length === 1
+        ? t('games.memorySnap.chooseSecond')
+        : t(isGameComplete ? 'common.againPrompt' : 'games.memorySnap.instruction');
 
   const completionCard = isGameComplete ? (
     <GameCompletion
@@ -321,13 +292,29 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       {renderShell ? completionCard : null}
     </>
   );
+
   const board = (
     <View style={styles.container}>
-      {renderStats
-        ? renderStats({ time: timeString, moves })
-        : !pressureFreeMode
-          ? defaultStats({ time: timeString, moves })
-          : null}
+      {renderStats ? (
+        renderStats({ time: timeString, moves })
+      ) : !pressureFreeMode ? (
+        <View style={styles.headerInfo}>
+          <Text
+            style={styles.timerText}
+            accessibilityLabel={t('games.memorySnap.timeLabel', { time: timeString })}
+            testID='memory-snap-timer'
+          >
+            {timeString}
+          </Text>
+          <Text
+            style={styles.movesText}
+            accessibilityLabel={t('games.memorySnap.moves', { count: moves })}
+            testID='memory-snap-moves'
+          >
+            {t('games.memorySnap.moves', { count: moves })}
+          </Text>
+        </View>
+      ) : null}
       {!renderShell && (
         <View style={styles.instructionArea}>
           <Text style={styles.instruction} accessibilityLiveRegion='polite' aria-live='polite'>
@@ -352,10 +339,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         ))}
       </View>
       {!renderShell && <View style={styles.controls}>{action}</View>}
-
       {!renderShell ? completionCard : null}
     </View>
   );
+
   return renderShell ? renderShell(instruction, action, board) : board;
 };
 
@@ -377,9 +364,5 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
       alignItems: 'center',
     },
-    controls: {
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingTop: Space.sm,
-    },
+    controls: { justifyContent: 'center', alignItems: 'center', paddingTop: Space.sm },
   });

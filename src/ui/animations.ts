@@ -11,65 +11,12 @@ const supportsNativeDriver = Platform.OS !== 'web';
  * No springs, overshoot, bounce or shake (see DESIGN.md → Motion).
  */
 export const CALM_EASING = Easing.bezier(...Motion.bezier);
-export const CALM_DURATION = Motion.duration;
 
 /** Decorative motion is reserved for Lively. Still also disables user-directed motion. */
 export const useAnimationEnabled = (): boolean => {
   const { settings } = useSettings();
   const reducedMotion = useReducedMotion();
   return settings.movement === 'lively' && !reducedMotion;
-};
-
-/** Crossfade in from 0 to 1 on the calm curve. Still mode shows content immediately. */
-export const useFadeIn = (duration: number = CALM_DURATION) => {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const enabled = useAnimationEnabled();
-
-  const fadeIn = useCallback(() => {
-    if (!enabled) {
-      opacity.setValue(1);
-      return;
-    }
-    opacity.setValue(0);
-    Animated.timing(opacity, {
-      toValue: 1,
-      duration,
-      easing: CALM_EASING,
-      useNativeDriver: supportsNativeDriver,
-    }).start();
-  }, [opacity, duration, enabled]);
-
-  return { opacity, fadeIn };
-};
-
-/**
- * Gentle "breath" acknowledgement (1 → 1.03 → 1). The name is kept for compatibility,
- * but there is no bounce: both halves use the same ease-in-out curve with no overshoot,
- * totalling the standard 420ms.
- */
-export const useGentleBounce = () => {
-  const scale = useRef(new Animated.Value(1)).current;
-  const enabled = useAnimationEnabled();
-
-  const bounce = useCallback(() => {
-    if (!enabled) return;
-    Animated.sequence([
-      Animated.timing(scale, {
-        toValue: 1.03,
-        duration: CALM_DURATION / 2,
-        easing: CALM_EASING,
-        useNativeDriver: supportsNativeDriver,
-      }),
-      Animated.timing(scale, {
-        toValue: 1,
-        duration: CALM_DURATION / 2,
-        easing: CALM_EASING,
-        useNativeDriver: supportsNativeDriver,
-      }),
-    ]).start();
-  }, [scale, enabled]);
-
-  return { scale, bounce };
 };
 
 /**

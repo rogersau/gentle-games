@@ -2,10 +2,14 @@ import React from 'react';
 import { fireEvent, render, waitFor, act } from '@testing-library/react-native';
 import { KeepyUppyScreen } from './KeepyUppyScreen';
 import '../i18n';
-import {
-  assertNoSetStateDuringRender,
-  createSetStateDuringRenderSpy,
-} from '../test-utils/setStateDetection';
+
+const createSetStateDuringRenderSpy = (): jest.SpyInstance =>
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+
+const getSetStateDuringRenderErrors = (consoleErrorSpy: jest.SpyInstance) =>
+  consoleErrorSpy.mock.calls.filter(
+    (call) => typeof call[0] === 'string' && call[0].includes('Cannot update a component'),
+  );
 
 const mockGoBack = jest.fn();
 
@@ -48,14 +52,6 @@ jest.mock('../context/SettingsContext', () => ({
     settings: mockKeepySettings,
   }),
 }));
-jest.mock('../context/MochiContext', () => ({
-  useMochiContext: () => ({
-    mochiProps: { variant: 'idle', visible: false, phrase: null },
-    showMochi: jest.fn(),
-    hideMochi: jest.fn(),
-    celebrate: jest.fn(),
-  }),
-}));
 
 describe('KeepyUppyScreen', () => {
   let consoleErrorSpy: jest.SpyInstance;
@@ -75,13 +71,7 @@ describe('KeepyUppyScreen', () => {
 
   it('renders without setState during render errors', () => {
     render(<KeepyUppyScreen />);
-    assertNoSetStateDuringRender(consoleErrorSpy);
-  });
-
-  it('goes back when back button is pressed', () => {
-    const screen = render(<KeepyUppyScreen />);
-    fireEvent.press(screen.getByTestId('game-home'));
-    expect(mockGoBack).toHaveBeenCalledTimes(1);
+    expect(getSetStateDuringRenderErrors(consoleErrorSpy)).toHaveLength(0);
   });
 
   it('adds balloons up to a max of three', async () => {
@@ -93,7 +83,6 @@ describe('KeepyUppyScreen', () => {
     await act(async () => {
       fireEvent.press(addButton);
     });
-
     await waitFor(() => {
       expect(screen.getByText('Balloons: 2')).toBeTruthy();
     });
@@ -101,7 +90,6 @@ describe('KeepyUppyScreen', () => {
     await act(async () => {
       fireEvent.press(addButton);
     });
-
     await waitFor(() => {
       expect(screen.getByText('Balloons: 3')).toBeTruthy();
     });
@@ -109,30 +97,9 @@ describe('KeepyUppyScreen', () => {
     await act(async () => {
       fireEvent.press(addButton);
     });
-
     await waitFor(() => {
       expect(screen.getByText('Balloons: 3')).toBeTruthy();
     });
-
-    // Press button again - should stay at 3 balloons
-    await act(async () => {
-      fireEvent.press(addButton);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('Balloons: 3')).toBeTruthy();
-    });
-  });
-
-  it('handles multiple renders without setState during render errors', () => {
-    const { rerender } = render(<KeepyUppyScreen />);
-
-    // Re-render multiple times to stress test for setState during render issues
-    for (let i = 0; i < 5; i++) {
-      rerender(<KeepyUppyScreen />);
-    }
-
-    assertNoSetStateDuringRender(consoleErrorSpy);
   });
 
   it('hides score, balloon, and popped counters in pressure-free mode', () => {

@@ -1,9 +1,60 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react"],
-  "rules": {
-    "react-hooks/rules-of-hooks": "error",
-    "react-hooks/exhaustive-deps": "error"
+  "plugins": ["typescript", "unicorn", "oxc", "react", "import", "jest", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
   },
-  "ignorePatterns": [".worktrees/**", "gentle-games-runbook-kit/**"]
+  "rules": {
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "typescript/no-explicit-any": "error",
+    "no-console": ["error", { "allow": ["warn", "error"] }],
+    "import/no-duplicates": "error",
+    "import/no-cycle": "error",
+    "eqeqeq": "error",
+    "prefer-const": "error",
+    "no-else-return": "error",
+    "no-lonely-if": "error",
+    "no-useless-return": "error",
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+    "unicorn/no-array-sort": "off",
+    "import/no-unassigned-import": "off",
+    "promise/always-return": "off",
+    "oxc/no-map-spread": "off",
+    "unicorn/require-post-message-target-origin": "off",
+    "react/no-array-index-key": "off",
+    "jest/expect-expect": "error",
+    "jest/no-disabled-tests": "error",
+    "jest/no-focused-tests": "error",
+    "jest/no-identical-title": "error",
+    "jest/valid-expect": "error",
+    "jest/no-conditional-expect": "error",
+    "jest/no-standalone-expect": "error",
+    "jest/no-commented-out-tests": "error",
+    "jest/no-duplicate-hooks": "error",
+    "jest/valid-title": "error"
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**/*.js"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.*", "jest.setup.ts"],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
+      }
+    },
+    {
+      "files": ["jest.setup.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist/**", "coverage/**"]
 }

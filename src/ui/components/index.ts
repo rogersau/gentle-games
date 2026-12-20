@@ -1,18 +1,13 @@
 export { AppScreen } from './AppScreen';
-export { AppHeader } from './AppHeader';
 export { AppButton } from './AppButton';
 export { AppCard } from './AppCard';
-export { IconBadge } from './IconBadge';
-export { GameIcon } from './GameIcon';
 export { GameArtwork } from './GameArtwork';
 export { GameCard } from './GameCard';
 export { AppModal } from './AppModal';
 export { SettingToggle } from './SettingToggle';
 export { SegmentedControl } from './SegmentedControl';
-export { SelectBox } from './SelectBox';
 export { VolumeControl } from './VolumeControl';
 export { SectionHeader } from './SectionHeader';
 export { GuidedPracticePrompt } from './GuidedPracticePrompt';
 export { Mochi, MochiVariant, MochiSize, MochiProps } from '../../components/Mochi';
-export { MochiPresence } from '../../components/MochiPresence';
 export { GameHeader } from './GameHeader';

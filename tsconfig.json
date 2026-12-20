@@ -3,11 +3,11 @@
   "compilerOptions": {
     "strict": true,
     "resolveJsonModule": true,
-    "types": ["jest"] // ← add jest types for the language service
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["jest"]
   },
-  "include": [
-    "src/**/*",
-    "**/*.test.ts", // make sure the language server loads them
-    "**/*.test.tsx"
-  ]
+  "include": ["App.tsx", "index.ts", "src/**/*", "**/*.test.ts", "**/*.test.tsx"]
 }

@@ -1,4 +1,4 @@
-import * as Sentry from '@sentry/react-native';
+import type * as SentryType from '@sentry/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 
@@ -26,64 +26,37 @@ const isPrimitiveDiagnosticValue = (value: unknown): value is string | number | 
 
 const isSentryEnabled = !__DEV__ || SENTRY_DEBUG === true;
 
-export { isSentryEnabled };
-
 let telemetryEnabled = false;
 let sentryInitialized = false;
+let sentryModule: typeof SentryType | null = null;
 let consentVersion = 0;
+let activeSentryVersion = 0;
 let consentQueue: Promise<void> = Promise.resolve();
 
-function sanitizeDiagnosticData(
-  data?: Record<string, unknown>,
+async function loadSentry(): Promise<typeof SentryType> {
+  sentryModule ??= await import('@sentry/react-native');
+  return sentryModule;
+}
+
+function sanitizeAllowedRecord(
+  data: Record<string, unknown> | undefined,
+  allowedKeys: ReadonlySet<string>,
 ): Record<string, string | number | boolean> | undefined {
   if (!data) {
     return undefined;
   }
 
-  const sanitized = Object.entries(data).reduce<Record<string, string | number | boolean>>(
-    (accumulator, [key, value]) => {
-      if (ALLOWED_DIAGNOSTIC_KEYS.has(key) && isPrimitiveDiagnosticValue(value)) {
-        accumulator[key] = value;
-      }
-
-      return accumulator;
-    },
-    {},
-  );
-
-  if (Object.keys(sanitized).length === 0) {
-    return undefined;
+  const sanitized: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (allowedKeys.has(key) && isPrimitiveDiagnosticValue(value)) {
+      sanitized[key] = value;
+    }
   }
 
-  return sanitized;
+  return Object.keys(sanitized).length > 0 ? sanitized : undefined;
 }
 
-function sanitizeTags(
-  tags?: Record<string, unknown>,
-): Record<string, string | number | boolean> | undefined {
-  if (!tags) {
-    return undefined;
-  }
-
-  const sanitized = Object.entries(tags).reduce<Record<string, string | number | boolean>>(
-    (accumulator, [key, value]) => {
-      if (ALLOWED_TAG_KEYS.has(key) && isPrimitiveDiagnosticValue(value)) {
-        accumulator[key] = value;
-      }
-
-      return accumulator;
-    },
-    {},
-  );
-
-  if (Object.keys(sanitized).length === 0) {
-    return undefined;
-  }
-
-  return sanitized;
-}
-
-function sanitizeBreadcrumb(breadcrumb: Sentry.Breadcrumb): Sentry.Breadcrumb | null {
+function sanitizeBreadcrumb(breadcrumb: SentryType.Breadcrumb): SentryType.Breadcrumb | null {
   if (!telemetryEnabled) {
     return null;
   }
@@ -92,7 +65,10 @@ function sanitizeBreadcrumb(breadcrumb: Sentry.Breadcrumb): Sentry.Breadcrumb | 
     category: breadcrumb.category,
     type: breadcrumb.type,
     level: breadcrumb.level,
-    data: sanitizeDiagnosticData(breadcrumb.data as Record<string, unknown> | undefined),
+    data: sanitizeAllowedRecord(
+      breadcrumb.data as Record<string, unknown> | undefined,
+      ALLOWED_DIAGNOSTIC_KEYS,
+    ),
   };
 }
 
@@ -103,7 +79,7 @@ function sanitizeFrameFilename(filename?: string): string | undefined {
   return path?.startsWith('app:///') ? path : path?.split(/[\\/]/).pop();
 }
 
-function sanitizeEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
+function sanitizeEvent(event: SentryType.ErrorEvent): SentryType.ErrorEvent | null {
   if (!telemetryEnabled) {
     return null;
   }
@@ -116,12 +92,15 @@ function sanitizeEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
     logentry: undefined,
     transaction: undefined,
     threads: undefined,
-    tags: sanitizeTags(event.tags as Record<string, unknown> | undefined),
+    tags: sanitizeAllowedRecord(
+      event.tags as Record<string, unknown> | undefined,
+      ALLOWED_TAG_KEYS,
+    ),
     contexts: undefined,
     extra: undefined,
     breadcrumbs: event.breadcrumbs
       ?.map((breadcrumb) => sanitizeBreadcrumb(breadcrumb))
-      .filter((breadcrumb): breadcrumb is Sentry.Breadcrumb => breadcrumb !== null),
+      .filter((breadcrumb): breadcrumb is SentryType.Breadcrumb => breadcrumb !== null),
     exception: event.exception?.values
       ? {
           ...event.exception,
@@ -158,15 +137,18 @@ export function reconcileSentryConsent(enabled: boolean): Promise<void> {
     sentryInitialized = false;
     activeSentryVersion = 0;
     // Stop SDK captures as soon as consent changes, before awaiting close().
-    const client = Sentry.getClient();
-    if (client) client.getOptions().enabled = false;
-    Sentry.setUser(null);
+    if (sentryModule) {
+      const client = sentryModule.getClient();
+      if (client) client.getOptions().enabled = false;
+      sentryModule.setUser(null);
+    }
   }
 
   consentQueue = consentQueue
     .catch(() => undefined)
     .then(async () => {
-      if (shouldClose) {
+      if (shouldClose && sentryModule) {
+        const Sentry = sentryModule;
         try {
           await Sentry.close();
         } finally {
@@ -184,6 +166,9 @@ export function reconcileSentryConsent(enabled: boolean): Promise<void> {
         console.warn('[Sentry] DSN not configured. Error monitoring disabled.');
         return;
       }
+
+      const Sentry = await loadSentry();
+      if (version !== consentVersion || !telemetryEnabled || sentryInitialized) return;
 
       Sentry.init({
         dsn: SENTRY_DSN,
@@ -208,65 +193,15 @@ export function reconcileSentryConsent(enabled: boolean): Promise<void> {
   return consentQueue;
 }
 
-let activeSentryVersion = 0;
-
 export function isSentryInitialized(): boolean {
   return telemetryEnabled && sentryInitialized && !!SENTRY_DSN;
-}
-
-export function setGameContext(gameName: string, difficulty?: string): void {
-  if (!isSentryInitialized()) {
-    return;
-  }
-
-  Sentry.setContext(
-    'game',
-    sanitizeDiagnosticData({
-      game: gameName,
-      difficulty: difficulty || 'not_set',
-    }) ?? null,
-  );
-
-  addActionBreadcrumb('game_started', 'navigation', {
-    game: gameName,
-    difficulty: difficulty || 'not_set',
-  });
-}
-
-export function clearGameContext(): void {
-  if (!isSentryInitialized()) {
-    return;
-  }
-
-  Sentry.setContext('game', null);
-}
-
-export function addActionBreadcrumb(
-  action: string,
-  category: string = 'user_action',
-  data?: Record<string, unknown>,
-): void {
-  if (!isSentryInitialized()) {
-    return;
-  }
-
-  Sentry.addBreadcrumb({
-    category,
-    message: action,
-    level: 'info',
-    data: sanitizeDiagnosticData({
-      action,
-      category,
-      ...data,
-    }),
-  });
 }
 
 export function captureScreenError(
   error: Error,
   context: { screen: string; boundary?: string },
 ): void {
-  if (!isSentryInitialized()) {
+  if (!isSentryInitialized() || !sentryModule) {
     return;
   }
 
@@ -278,38 +213,19 @@ export function captureScreenError(
     tags.error_boundary = context.boundary;
   }
 
-  Sentry.captureException(error, {
+  sentryModule.captureException(error, {
     tags,
   });
 
-  Sentry.addBreadcrumb({
+  sentryModule.addBreadcrumb({
     category: 'error',
     level: 'error',
-    data: sanitizeDiagnosticData({
-      screen: context.screen,
-      boundary: context.boundary,
-    }),
+    data: sanitizeAllowedRecord(
+      {
+        screen: context.screen,
+        boundary: context.boundary,
+      },
+      ALLOWED_DIAGNOSTIC_KEYS,
+    ),
   });
-}
-
-export async function testSentry(): Promise<void> {
-  if (!isSentryInitialized()) {
-    console.log('[Sentry] Cannot test - Sentry is disabled or DSN not configured.');
-    return;
-  }
-
-  addActionBreadcrumb('manual_test', 'test', {
-    status: 'started',
-  });
-
-  Sentry.captureException(new Error('Test error from development'));
-
-  try {
-    const flushResult = await (
-      Sentry as unknown as { flush: (timeout?: number) => Promise<boolean> }
-    ).flush(2000);
-    console.log('[Sentry] Test complete. Flush result:', flushResult);
-  } catch (error) {
-    console.warn('[Sentry] Flush failed:', error);
-  }
 }

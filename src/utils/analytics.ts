@@ -1,4 +1,5 @@
-import PostHog, { PostHogPersistedProperty } from 'posthog-react-native';
+import type PostHogType from 'posthog-react-native';
+import type { PostHogPersistedProperty } from 'posthog-react-native';
 import Constants from 'expo-constants';
 import type { AppRouteName } from '../types/navigation';
 
@@ -6,26 +7,37 @@ const POSTHOG_API_KEY = Constants.expoConfig?.extra?.posthogApiKey as string | u
 const POSTHOG_HOST = Constants.expoConfig?.extra?.posthogHost as string | undefined;
 const POSTHOG_DEBUG = Constants.expoConfig?.extra?.posthogDebug as boolean | undefined;
 
-export const isAnalyticsEnabled = !__DEV__ || POSTHOG_DEBUG === true;
+const isAnalyticsEnabled = !__DEV__ || POSTHOG_DEBUG === true;
 
-let posthogClient: PostHog | null = null;
+type PostHogModule = typeof import('posthog-react-native');
+
+let posthogModule: PostHogModule | null = null;
+let posthogClient: PostHogType | null = null;
+let queuePropertyKey: PostHogPersistedProperty | null = null;
 let telemetryEnabled = false;
 let consentVersion = 0;
 let consentQueue: Promise<void> = Promise.resolve();
 
-async function retireClient(client: PostHog): Promise<void> {
+async function loadPostHog(): Promise<PostHogModule> {
+  posthogModule ??= await import('posthog-react-native');
+  return posthogModule;
+}
+
+async function retireClient(client: PostHogType): Promise<void> {
   try {
     await client.optOut();
   } finally {
     // reset() deliberately preserves the event queue. Discard it before shutdown,
     // which would otherwise flush events after consent has been withdrawn.
-    client.setPersistedProperty(PostHogPersistedProperty.Queue, null);
+    if (queuePropertyKey !== null) {
+      client.setPersistedProperty(queuePropertyKey, null);
+    }
     client.reset();
     await client.shutdown();
   }
 }
 
-export function getPostHogClient(): PostHog | null {
+export function getPostHogClient(): PostHogType | null {
   return telemetryEnabled ? posthogClient : null;
 }
 
@@ -47,8 +59,14 @@ export function reconcileAnalyticsConsent(enabled: boolean): Promise<void> {
         return;
       }
 
-      let client: PostHog | null = null;
+      let client: PostHogType | null = null;
       try {
+        const { default: PostHog, PostHogPersistedProperty: PersistedProperty } =
+          await loadPostHog();
+        if (version !== consentVersion || !telemetryEnabled) {
+          return;
+        }
+        queuePropertyKey = PersistedProperty?.Queue ?? null;
         client = new PostHog(POSTHOG_API_KEY, {
           host: POSTHOG_HOST || 'https://eu.i.posthog.com',
           flushAt: 20,

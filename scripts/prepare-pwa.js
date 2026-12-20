@@ -87,18 +87,10 @@ const getPrecacheEntries = () => {
   return [...new Set(['./index.html', './manifest.webmanifest', ...generatedEntries])].sort();
 };
 
-const partitionPrecacheEntries = (entries) => {
-  const coreEntries = [];
-  const assetEntries = [];
-  for (const entry of entries) {
-    if (isCoreShellEntry(entry)) {
-      coreEntries.push(entry);
-    } else {
-      assetEntries.push(entry);
-    }
-  }
-  return { coreEntries, assetEntries };
-};
+const partitionPrecacheEntries = (entries) => ({
+  coreEntries: entries.filter(isCoreShellEntry),
+  assetEntries: entries.filter((entry) => !isCoreShellEntry(entry)),
+});
 
 const writeManifest = () => {
   const manifest = {
@@ -226,49 +218,24 @@ self.addEventListener('fetch', (event) => {
   fs.writeFileSync(swPath, serviceWorker);
 };
 
+const HEAD_META_TAGS = [
+  ['viewport', VIEWPORT_CONTENT],
+  ['theme-color', '#FFFEF7'],
+  ['apple-mobile-web-app-capable', 'yes'],
+  ['mobile-web-app-capable', 'yes'],
+  ['apple-mobile-web-app-title', 'Gentle Games'],
+  ['apple-mobile-web-app-status-bar-style', 'default'],
+  ['format-detection', 'telephone=no'],
+];
+
 const patchIndexHtml = () => {
   let html = fs.readFileSync(indexPath, 'utf8');
 
-  const upsertHeadTag = (currentHtml, matcher, tag) => {
-    const withoutExisting = currentHtml.replace(matcher, '');
-    return withoutExisting.replace('</head>', `  ${tag}\n</head>`);
-  };
-
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']viewport["'][^>]*>\s*/gi,
-    `  <meta name="viewport" content="${VIEWPORT_CONTENT}" />`,
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']theme-color["'][^>]*>\s*/gi,
-    '  <meta name="theme-color" content="#FFFEF7" />',
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']apple-mobile-web-app-capable["'][^>]*>\s*/gi,
-    '  <meta name="apple-mobile-web-app-capable" content="yes" />',
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']mobile-web-app-capable["'][^>]*>\s*/gi,
-    '  <meta name="mobile-web-app-capable" content="yes" />',
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']apple-mobile-web-app-title["'][^>]*>\s*/gi,
-    '  <meta name="apple-mobile-web-app-title" content="Gentle Games" />',
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']apple-mobile-web-app-status-bar-style["'][^>]*>\s*/gi,
-    '  <meta name="apple-mobile-web-app-status-bar-style" content="default" />',
-  );
-  html = upsertHeadTag(
-    html,
-    /<meta[^>]+name=["']format-detection["'][^>]*>\s*/gi,
-    '  <meta name="format-detection" content="telephone=no" />',
-  );
+  for (const [name, content] of HEAD_META_TAGS) {
+    html = html
+      .replace(new RegExp(`<meta[^>]+name=["']${name}["'][^>]*>\\s*`, 'gi'), '')
+      .replace('</head>', `  <meta name="${name}" content="${content}" />\n</head>`);
+  }
 
   if (html.includes('manifest.webmanifest')) {
     html = html.replace(/href="[^"]*manifest\.webmanifest[^"]*"/, `href="${getManifestTag()}"`);
@@ -331,14 +298,10 @@ const run = () => {
     ensureExists(path.join(pwaAssetsDir, requiredFile), 'PWA asset');
   }
 
-  const pwaFiles = fs
+  for (const fileName of fs
     .readdirSync(pwaAssetsDir)
-    .filter((fileName) => fileName.toLowerCase().endsWith('.png'));
-
-  for (const fileName of pwaFiles) {
-    const source = path.join(pwaAssetsDir, fileName);
-    const destination = path.join(iconsOutDir, fileName);
-    fs.copyFileSync(source, destination);
+    .filter((file) => file.toLowerCase().endsWith('.png'))) {
+    fs.copyFileSync(path.join(pwaAssetsDir, fileName), path.join(iconsOutDir, fileName));
   }
 
   writeManifest();

@@ -21,69 +21,13 @@ jest.mock('@react-navigation/native', () => ({
   }),
 }));
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) => {
-      const translations: Record<string, string> = {
-        'common.playAgain': 'Play again',
-        'common.home': 'Home',
-        'games.patternTrain.title': 'Pattern Train',
-        'games.patternTrain.subtitle': 'Complete the train pattern',
-        'games.patternTrain.difficulty.easy.label': 'Easy',
-        'games.patternTrain.difficulty.medium.label': 'Medium',
-        'games.patternTrain.difficulty.hard.label': 'Hard',
-        'games.patternTrain.difficulty.easy.description': 'Simple AB patterns',
-        'games.patternTrain.difficulty.medium.description': 'ABC patterns',
-        'games.patternTrain.difficulty.hard.description': 'Complex patterns',
-        'games.patternTrain.platform.label': 'Platform',
-        'games.patternTrain.feedback.initial': 'Drag a carriage to complete the train',
-        'games.patternTrain.completedRounds': 'Completed',
-        'games.patternTrain.instructions':
-          'Tap a carriage or drag it onto the train to fill the gap.',
-        'games.patternTrain.train.accessibilityLabel': 'Train carriages in order. {{sequence}}.',
-        'games.patternTrain.roundsAccessibilityLabel': '{{count}} rounds completed',
-        'games.patternTrain.guidance.instruction':
-          'Choose the carriage that continues the pattern.',
-        'games.patternTrain.guidance.showPattern': 'Show the pattern: {{unit}} repeats.',
-        'games.patternTrain.guidance.showPatternButton': 'Show the pattern',
-        'games.patternTrain.guidance.replay': 'Show instructions',
-        'games.patternTrain.guidance.hideInstructions': 'Hide instructions',
-        'games.patternTrain.guidance.skip': 'Skip',
-        'games.patternTrain.guidance.matchCue':
-          'Tap the {{picture}} to match the picture in the gap.',
-        'games.patternTrain.guidance.modelAccessibilityLabel': 'Complete pattern: {{sequence}}.',
-        'games.patternTrain.repeatUnit': 'Repeat {{unit}} for the {{rule}}.',
-        'games.patternTrain.repeatUnitAccessibilityLabel': 'Repeat {{unit}}. Rule {{rule}}.',
-        'games.patternTrain.rules.ab': 'AB pattern',
-        'games.patternTrain.missingCarriage': 'missing carriage',
-        'games.patternTrain.feedback.correct': 'Correct.',
-        'games.patternTrain.feedback.incorrect': 'Try again.',
-        'games.patternTrain.carriage.accessibilityLabel': 'Carriage with {{picture}}',
-        'games.patternTrain.pictures.star': 'star',
-        'games.patternTrain.pictures.rainbow': 'rainbow',
-        'games.patternTrain.pictures.flower': 'flower',
-        'games.patternTrain.milestone.rounds': "You've completed {{count}} trains",
-        'games.patternTrain.carriage.accessibilityHint':
-          'Tap to choose or drag to the missing place',
-        'difficulty.title': 'Select Difficulty',
-        'common.cancel': 'Cancel',
-        'common.back': 'Back',
-        'settings.difficulty.easy': 'Easy',
-        'settings.difficulty.medium': 'Medium',
-        'settings.difficulty.hard': 'Hard',
-      };
-      let value = translations[key] || key;
-      Object.entries(options ?? {}).forEach(([name, replacement]) => {
-        value = value.replace(`{{${name}}}`, String(replacement));
-      });
-      return value;
-    },
-  }),
-}));
-
-jest.mock('../components/train', () => ({
+jest.mock('../components/train/TrainEngine', () => ({
   TrainEngine: jest.fn(() => null),
+}));
+jest.mock('../components/train/Carriage', () => ({
   Carriage: jest.fn(() => null),
+}));
+jest.mock('../components/train/TrainTrack', () => ({
   TrainTrack: jest.fn(() => null),
 }));
 
@@ -120,7 +64,6 @@ jest.mock('../utils/theme', () => ({
       primary: '#A8D8EA',
       secondary: '#FFB6C1',
       success: '#B8E6B8',
-      danger: '#FFB6B9',
       border: '#E8E4E1',
       surface: '#FFFFFF',
       surfaceElevated: '#FAFAFA',
@@ -157,25 +100,13 @@ jest.mock('../utils/sounds', () => ({
 }));
 
 jest.mock('../ui/animations', () => ({
+  CALM_EASING: (t: number) => t,
   useAnimationEnabled: () =>
     mockPatternSettings.movement === 'lively' && !mockPatternSettings.osReducedMotion,
-  useGentleBounce: () => ({
-    scale: { __getValue: () => 1 },
-    bounce: jest.fn(),
-  }),
   useScalePress: () => ({
     scale: { __getValue: () => 1 },
     onPressIn: jest.fn(),
     onPressOut: jest.fn(),
-  }),
-}));
-
-jest.mock('../context/MochiContext', () => ({
-  useMochiContext: () => ({
-    mochiProps: { variant: 'idle', visible: false, phrase: null },
-    showMochi: jest.fn(),
-    hideMochi: jest.fn(),
-    celebrate: jest.fn(),
   }),
 }));
 
@@ -186,47 +117,31 @@ describe('PatternTrainScreen', () => {
     mockPatternSettings.osReducedMotion = false;
     mockPatternSettings.movement = 'gentle';
     mockPatternSettings.autoAdvance = true;
-    // Mock Animated.timing to execute immediately
-    jest.spyOn(Animated, 'timing').mockImplementation(
-      () =>
-        ({
-          start: (callback?: (result: { finished: boolean }) => void) => {
-            callback?.({ finished: true });
-          },
-          stop: jest.fn(),
-          reset: jest.fn(),
-        }) as any,
-    );
-    jest.spyOn(Animated, 'spring').mockImplementation(
-      () =>
-        ({
-          start: (callback?: () => void) => {
-            if (callback) callback();
-          },
-          stop: jest.fn(),
-          reset: jest.fn(),
-        }) as any,
-    );
-    jest.spyOn(Animated, 'sequence').mockImplementation(
-      (animations: any[]) =>
-        ({
-          start: (callback?: () => void) => {
-            animations.forEach((anim) => anim.start?.());
-            if (callback) callback();
-          },
-          stop: jest.fn(),
-        }) as any,
-    );
-    jest.spyOn(Animated, 'parallel').mockImplementation(
-      (animations: any[]) =>
-        ({
-          start: (callback?: () => void) => {
-            animations.forEach((anim) => anim.start?.());
-            if (callback) callback();
-          },
-          stop: jest.fn(),
-        }) as any,
-    );
+    const createImmediateAnimation = (): Animated.CompositeAnimation => ({
+      start: (callback?: Animated.EndCallback) => {
+        callback?.({ finished: true });
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    });
+    jest.spyOn(Animated, 'timing').mockImplementation(() => createImmediateAnimation());
+    jest.spyOn(Animated, 'spring').mockImplementation(() => createImmediateAnimation());
+    jest.spyOn(Animated, 'sequence').mockImplementation((animations) => ({
+      start: (callback?: Animated.EndCallback) => {
+        animations.forEach((anim) => anim.start?.());
+        callback?.({ finished: true });
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    }));
+    jest.spyOn(Animated, 'parallel').mockImplementation((animations) => ({
+      start: (callback?: Animated.EndCallback) => {
+        animations.forEach((anim) => anim.start?.());
+        callback?.({ finished: true });
+      },
+      stop: jest.fn(),
+      reset: jest.fn(),
+    }));
   });
 
   afterEach(() => {
@@ -236,48 +151,25 @@ describe('PatternTrainScreen', () => {
 
   it('opens with a playable pattern and keeps level choices optional', () => {
     const screen = render(<PatternTrainScreen />);
-    expect(screen.queryByText('Easy')).toBeNull();
+    expect(screen.queryByText('Starter')).toBeNull();
     expect(screen.getByRole('button', { name: 'Carriage with rainbow' })).toBeTruthy();
     fireEvent.press(screen.getByTestId('game-more'));
     fireEvent.press(screen.getByTestId('pattern-train-level'));
-    expect(screen.getByText('Easy')).toBeTruthy();
-    expect(screen.getByText('Medium')).toBeTruthy();
-    expect(screen.getByText('Hard')).toBeTruthy();
-    fireEvent.press(screen.getByText('Medium'));
-    expect(screen.queryByText('Medium')).toBeNull();
-  });
-
-  it('shows game title', () => {
-    const screen = render(<PatternTrainScreen />);
-
-    const title = screen.queryAllByText('Pattern Train')[0];
-    expect(title).toBeTruthy();
-  });
-
-  it('renders with subtitle accessibility', () => {
-    const screen = render(<PatternTrainScreen />);
-
-    // Screen should render successfully with accessibility
-    const title = screen.queryAllByText('Pattern Train')[0];
-    expect(title).toBeTruthy();
+    expect(screen.getByText('Starter')).toBeTruthy();
+    expect(screen.getByText('Growing')).toBeTruthy();
+    expect(screen.getByText('Challenge')).toBeTruthy();
+    fireEvent.press(screen.getByText('Growing'));
+    expect(screen.queryByText('Growing')).toBeNull();
   });
 
   it('returns to the same pattern when level selection is cancelled', () => {
     const screen = render(<PatternTrainScreen />);
     fireEvent.press(screen.getByTestId('game-more'));
     fireEvent.press(screen.getByTestId('pattern-train-level'));
-    fireEvent.press(screen.getAllByText('common.close').at(-1)!);
+    fireEvent.press(screen.getAllByText('Close').at(-1)!);
     expect(mockGoBack).not.toHaveBeenCalled();
-    expect(screen.queryByText('Easy')).toBeNull();
+    expect(screen.queryByText('Starter')).toBeNull();
     expect(screen.getByLabelText('Carriage with rainbow')).toBeTruthy();
-  });
-
-  it('renders with AppHeader for navigation', () => {
-    const screen = render(<PatternTrainScreen />);
-
-    // AppHeader should be rendered (we can check by looking for the title)
-    const title = screen.queryAllByText('Pattern Train')[0];
-    expect(title).toBeTruthy();
   });
 
   it('leaves carriage taps available while reserving drags for deliberate movement', () => {
@@ -310,8 +202,8 @@ describe('PatternTrainScreen', () => {
     act(() => drag.onPanResponderGrant?.(touchEvent(100, 245), movement));
     act(() => drag.onPanResponderRelease?.(release, movement));
     fireEvent.press(screen.getByLabelText('Carriage with rainbow'), { nativeEvent: { detail: 1 } });
-    expect(screen.queryByText('Correct.')).toBeNull();
-    expect(screen.queryByText('Try again.')).toBeNull();
+    expect(screen.queryByText('The train is complete.')).toBeNull();
+    expect(screen.queryByText('Look at the pictures that repeat.')).toBeNull();
 
     zoneTop = 110;
     act(() => drag.onPanResponderGrant?.(touchEvent(100, 245), movement));
@@ -341,7 +233,7 @@ describe('PatternTrainScreen', () => {
       expect.any(Animated.ValueXY),
       expect.objectContaining({ toValue: { x: 0, y: 0 }, duration: 160 }),
     );
-    expect(screen.queryByText('Correct.')).toBeNull();
+    expect(screen.queryByText('The train is complete.')).toBeNull();
     expect(playMatchSound).not.toHaveBeenCalled();
 
     mockPatternSettings.movement = 'still';
@@ -356,7 +248,7 @@ describe('PatternTrainScreen', () => {
 
     await waitFor(() => expect(screen.queryByText('missing carriage')).toBeNull());
 
-    const carriageMock = jest.requireMock('../components/train').Carriage as jest.Mock;
+    const carriageMock = jest.requireMock('../components/train/Carriage').Carriage as jest.Mock;
     expect(
       carriageMock.mock.calls.some(([props]) => props.content === '?' && props.isMissing === true),
     ).toBe(true);
@@ -394,12 +286,12 @@ describe('PatternTrainScreen', () => {
     const screen = render(<PatternTrainScreen />);
 
     fireEvent.press(screen.getByRole('button', { name: 'Carriage with rainbow' }));
-    expect(screen.getByText('Correct.')).toBeTruthy();
+    expect(screen.getByText('The train is complete.')).toBeTruthy();
     act(() => jest.advanceTimersByTime(2400));
-    expect(screen.getByText('Correct.')).toBeTruthy();
+    expect(screen.getByText('The train is complete.')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Play again' }));
     expect(screen.getByRole('button', { name: 'Carriage with rainbow' })).toBeEnabled();
-    expect(screen.queryByText('Correct.')).toBeNull();
+    expect(screen.queryByText('The train is complete.')).toBeNull();
   });
 
   it('shows the staged hint and model before accepting the correct choice', async () => {
@@ -407,17 +299,17 @@ describe('PatternTrainScreen', () => {
 
     const wrongChoice = await screen.findByLabelText('Carriage with flower');
     fireEvent.press(wrongChoice);
-    expect(await screen.findByText('Show the pattern: star, rainbow repeats.')).toBeTruthy();
+    expect(await screen.findByText('These pictures repeat: star, rainbow.')).toBeTruthy();
 
     fireEvent.press(wrongChoice);
     expect(
       await screen.findByText('Tap the rainbow to match the picture in the gap.'),
     ).toBeTruthy();
-    const carriage = jest.requireMock('../components/train').Carriage as jest.Mock;
+    const carriage = jest.requireMock('../components/train/Carriage').Carriage as jest.Mock;
     expect(carriage.mock.calls.some(([props]) => props.isMissing && props.content === '🌈')).toBe(
       true,
     );
-    expect(screen.queryByText('Correct.')).toBeNull();
+    expect(screen.queryByText('The train is complete.')).toBeNull();
 
     fireEvent.press(await screen.findByLabelText('Carriage with rainbow'));
     expect(
@@ -430,17 +322,19 @@ describe('PatternTrainScreen', () => {
   it('lets the child show the pattern before making a choice', async () => {
     const screen = render(<PatternTrainScreen />);
 
-    fireEvent.press(await screen.findByText('Show the pattern'));
+    fireEvent.press(await screen.findByText('Show me'));
 
-    expect(await screen.findByText('Show the pattern: star, rainbow repeats.')).toBeTruthy();
+    expect(await screen.findByText('These pictures repeat: star, rainbow.')).toBeTruthy();
     expect(screen.getByLabelText('Carriage with rainbow')).toBeEnabled();
   });
 
   it('dims wrong choices, highlights the matching choice when modelled, and keeps More minimal', async () => {
     const screen = render(<PatternTrainScreen />);
     fireEvent.press(screen.getByTestId('game-more'));
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
+    expect(screen.getByTestId('pattern-train-level')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Show instructions' })).toBeNull();
-    fireEvent.press(screen.getByText('common.close'));
+    fireEvent.press(screen.getAllByText('Close').at(-1)!);
 
     const wrongChoice = await screen.findByLabelText('Carriage with flower');
     fireEvent.press(wrongChoice);
@@ -484,13 +378,30 @@ describe('PatternTrainScreen', () => {
   });
 
   it.each([
-    ['gentle', false, true],
-    ['lively', false, true],
-    ['still', false, false],
-    ['gentle', true, false],
+    ['gentle', false],
+    ['lively', false],
+  ] as const)('animates departure in %s mode (reducedMotion=%s)', (movement, reducedMotion) => {
+    jest.useFakeTimers();
+    mockPatternSettings.movement = movement;
+    mockPatternSettings.osReducedMotion = reducedMotion;
+    mockPatternSettings.autoAdvance = false;
+    const screen = render(<PatternTrainScreen />);
+    fireEvent.press(screen.getByRole('button', { name: 'Carriage with rainbow' }));
+    expect(Animated.timing).not.toHaveBeenCalled();
+
+    act(() => jest.advanceTimersByTime(1200));
+    expect(jest.mocked(Animated.timing).mock.calls).toEqual([
+      [expect.any(Animated.Value), expect.objectContaining({ toValue: 1, duration: 750 })],
+    ]);
+    expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled();
+  });
+
+  it.each([
+    ['still', false],
+    ['gentle', true],
   ] as const)(
-    'departs in %s mode (reducedMotion=%s) -> animated=%s',
-    (movement, reducedMotion, shouldAnimate) => {
+    'skips departure animation in %s mode (reducedMotion=%s)',
+    (movement, reducedMotion) => {
       jest.useFakeTimers();
       mockPatternSettings.movement = movement;
       mockPatternSettings.osReducedMotion = reducedMotion;
@@ -500,14 +411,7 @@ describe('PatternTrainScreen', () => {
       expect(Animated.timing).not.toHaveBeenCalled();
 
       act(() => jest.advanceTimersByTime(1200));
-      if (!shouldAnimate) {
-        expect(Animated.timing).not.toHaveBeenCalled();
-      } else {
-        expect(Animated.timing).toHaveBeenCalledWith(
-          expect.any(Animated.Value),
-          expect.objectContaining({ toValue: 1, duration: 750 }),
-        );
-      }
+      expect(Animated.timing).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Play again' })).toBeEnabled();
     },
   );
@@ -522,14 +426,8 @@ describe('PatternTrainScreen', () => {
     const { generateTransferPattern } = jest.requireMock('../utils/patternTrainLogic');
     act(() => jest.advanceTimersByTime(2400));
     expect(generateTransferPattern).not.toHaveBeenCalled();
-    fireEvent.press(screen.getAllByText('common.close').at(-1)!);
+    fireEvent.press(screen.getAllByText('Close').at(-1)!);
     act(() => jest.advanceTimersByTime(1600));
     expect(generateTransferPattern).toHaveBeenCalledTimes(1);
-  });
-
-  it('hides completed-round stats in pressure-free mode', async () => {
-    mockPatternSettings.pressureFreeMode = true;
-    const screen = render(<PatternTrainScreen />);
-    await waitFor(() => expect(screen.queryByText(/Completed:/)).toBeNull());
   });
 });

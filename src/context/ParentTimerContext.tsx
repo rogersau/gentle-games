@@ -1,29 +1,37 @@
-import { GamePicture } from '../ui/components/GamePicture';
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
-  AppState,
-  View,
   Animated,
+  AppState,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
-  StyleSheet,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTranslation } from 'react-i18next';
 import { ThemeColors } from '../types';
 import { useThemeColors } from '../utils/theme';
 import { useAnimationEnabled } from '../ui/animations';
-import { useSettings } from './SettingsContext';
-import { HitTarget, Lip, ON_ACCENT_TEXT, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
-import { FontFamily } from '../ui/fonts';
+import { GamePicture } from '../ui/components/GamePicture';
 import { paperVeil } from '../ui/components/GrownUpsGate';
+import { FontFamily } from '../ui/fonts';
+import { HitTarget, Lip, ON_ACCENT_TEXT, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
 import { generateMathQuestion, isMathAnswer } from '../utils/grownUpsChallenge';
+import { useSettings } from './SettingsContext';
 
 interface ParentTimerContextType {
   /** Seconds remaining; 0 when disabled or paused */
@@ -32,250 +40,182 @@ interface ParentTimerContextType {
   isLocked: boolean;
 }
 
-const ParentTimerContext = createContext<ParentTimerContextType>({
-  secondsRemaining: 0,
-  isLocked: false,
-});
-
-const PARENT_TIMER_STORAGE_KEY = 'gentleGames.parentTimerSession';
-
-// Persisted session schema kept explicit for validation.
 interface PersistedTimerSession {
   expiresAt: number;
   durationMinutes: number;
   locked: boolean;
 }
 
-const parsePersistedSession = (value: string | null): PersistedTimerSession | null => {
+const ParentTimerContext = createContext<ParentTimerContextType>({
+  secondsRemaining: 0,
+  isLocked: false,
+});
+
+const STORAGE_KEY = 'gentleGames.parentTimerSession';
+const MAX_TIMEOUT_MS = 2_147_483_647;
+const SHAKE_OFFSETS = [10, -10, 8, -8, 0];
+
+const parseSession = (value: string | null): PersistedTimerSession | null => {
   if (!value) return null;
   try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const candidate = parsed as Record<string, unknown>;
-    if (
-      typeof candidate.expiresAt !== 'number' ||
-      !Number.isFinite(candidate.expiresAt) ||
-      typeof candidate.durationMinutes !== 'number' ||
-      !Number.isFinite(candidate.durationMinutes) ||
-      candidate.durationMinutes <= 0
-    )
-      return null;
-    return {
-      expiresAt: candidate.expiresAt,
-      durationMinutes: candidate.durationMinutes,
-      locked: candidate.locked === true,
-    };
+    const p: unknown = JSON.parse(value);
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+    const { expiresAt, durationMinutes, locked } = p as Record<string, unknown>;
+    return typeof expiresAt === 'number' &&
+      Number.isFinite(expiresAt) &&
+      typeof durationMinutes === 'number' &&
+      Number.isFinite(durationMinutes) &&
+      durationMinutes > 0
+      ? { expiresAt, durationMinutes, locked: locked === true }
+      : null;
   } catch {
     return null;
   }
+};
+
+const writeSession = (session: PersistedTimerSession | null) => {
+  void (
+    session
+      ? AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(session))
+      : AsyncStorage.removeItem(STORAGE_KEY)
+  ).catch(() => undefined);
 };
 
 export const ParentTimerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { settings } = useSettings();
   const animationsEnabled = useAnimationEnabled();
   const { colors } = useThemeColors();
-  const initialDurationMinutes = settings.parentTimerMinutes;
-  const [secondsRemaining, setSecondsRemaining] = useState(initialDurationMinutes * 60);
+  const { t } = useTranslation();
+  const initialDuration = settings.parentTimerMinutes;
+  const [secondsRemaining, setSecondsRemaining] = useState(initialDuration * 60);
   const [isLocked, setIsLocked] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [mathChallenge, setMathChallenge] = useState(generateMathQuestion);
   const [userAnswer, setUserAnswer] = useState('');
   const [shakeAnim] = useState(() => new Animated.Value(0));
   const [showError, setShowError] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expiryRef = useRef<number | null>(null);
-  const durationRef = useRef(initialDurationMinutes);
+  const durationRef = useRef(initialDuration);
   const hydratedRef = useRef(false);
   const mountedRef = useRef(true);
-  const storageQueueRef = useRef(Promise.resolve());
 
-  const enqueueStorageOperation = useCallback((operation: () => Promise<void>) => {
-    storageQueueRef.current = storageQueueRef.current
-      .catch(() => undefined)
-      .then(operation)
-      .catch(() => undefined);
+  const clearScheduledTimeout = useCallback(() => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
   }, []);
 
-  const removePersistedSession = useCallback(() => {
-    enqueueStorageOperation(async () => {
-      await AsyncStorage.removeItem(PARENT_TIMER_STORAGE_KEY);
-    });
-  }, [enqueueStorageOperation]);
+  const lockSession = useCallback(
+    (expiresAt: number, durationMinutes: number, persist: boolean) => {
+      clearScheduledTimeout();
+      expiryRef.current = expiresAt;
+      if (mountedRef.current) {
+        setSecondsRemaining(0);
+        setIsLocked(true);
+        setMathChallenge(generateMathQuestion());
+        setUserAnswer('');
+        setShowError(false);
+      }
+      if (persist) writeSession({ expiresAt, durationMinutes, locked: true });
+    },
+    [clearScheduledTimeout],
+  );
 
   const startFreshSession = useCallback(
     (durationMinutes: number) => {
-      expiryRef.current = null;
-      if (durationMinutes <= 0) {
-        if (mountedRef.current) {
-          setSecondsRemaining(0);
-          setIsLocked(false);
-        }
-        removePersistedSession();
-        return;
-      }
-
-      const expiresAt = Date.now() + durationMinutes * 60 * 1000;
+      clearScheduledTimeout();
+      const expiresAt = durationMinutes > 0 ? Date.now() + durationMinutes * 60_000 : null;
       expiryRef.current = expiresAt;
       if (mountedRef.current) {
-        setSecondsRemaining(durationMinutes * 60);
+        setSecondsRemaining(expiresAt !== null ? durationMinutes * 60 : 0);
         setIsLocked(false);
       }
-      enqueueStorageOperation(async () => {
-        await AsyncStorage.setItem(
-          PARENT_TIMER_STORAGE_KEY,
-          JSON.stringify({ expiresAt, durationMinutes, locked: false }),
-        );
-      });
+      writeSession(expiresAt !== null ? { expiresAt, durationMinutes, locked: false } : null);
     },
-    [enqueueStorageOperation, removePersistedSession],
+    [clearScheduledTimeout],
   );
 
   const reconcileTimer = useCallback(() => {
+    clearScheduledTimeout();
     if (!hydratedRef.current || !mountedRef.current) return;
     const durationMinutes = durationRef.current;
     const expiresAt = expiryRef.current;
     if (durationMinutes <= 0 || expiresAt === null) return;
-
-    const seconds = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-    setSecondsRemaining(seconds);
-    if (seconds === 0) {
-      setIsLocked(true);
-      setMathChallenge(generateMathQuestion());
-      setUserAnswer('');
-      setShowError(false);
-      enqueueStorageOperation(async () => {
-        await AsyncStorage.setItem(
-          PARENT_TIMER_STORAGE_KEY,
-          JSON.stringify({ expiresAt, durationMinutes, locked: true }),
-        );
-      });
+    const remainingMs = expiresAt - Date.now();
+    if (remainingMs <= 0) {
+      lockSession(expiresAt, durationMinutes, true);
+      return;
     }
-  }, [enqueueStorageOperation]);
+    setSecondsRemaining(Math.ceil(remainingMs / 1000));
+    // Single wake-up at expiry instead of polling at 1 Hz.
+    timeoutRef.current = setTimeout(reconcileTimer, Math.min(remainingMs, MAX_TIMEOUT_MS));
+  }, [clearScheduledTimeout, lockSession]);
 
-  // Load the deadline before starting a new session. This prevents a relaunch
-  // from overwriting an existing allowance before AsyncStorage has hydrated.
+  // Hydrate persisted deadline before starting a new session so relaunches preserve allowance.
   useEffect(() => {
     let cancelled = false;
-    const hydrate = async () => {
-      let raw: string | null = null;
-      try {
-        raw = await AsyncStorage.getItem(PARENT_TIMER_STORAGE_KEY);
-      } catch {
-        // A storage read failure should not prevent the timer from starting.
-      }
+    const onRaw = (raw: string | null) => {
       if (cancelled || !mountedRef.current) return;
-
-      const durationMinutes = durationRef.current;
+      const duration = durationRef.current;
       hydratedRef.current = true;
       setIsHydrated(true);
-      if (durationMinutes <= 0) {
-        expiryRef.current = null;
-        setSecondsRemaining(0);
-        setIsLocked(false);
-        removePersistedSession();
-        return;
-      }
-
-      const persisted = parsePersistedSession(raw);
-      if (persisted && persisted.durationMinutes === durationMinutes && persisted.locked) {
-        expiryRef.current = persisted.expiresAt;
-        setSecondsRemaining(0);
-        setIsLocked(true);
-        setMathChallenge(generateMathQuestion());
-        setUserAnswer('');
-        setShowError(false);
-        return;
-      }
-      if (
-        persisted &&
-        persisted.durationMinutes === durationMinutes &&
-        persisted.expiresAt > Date.now()
-      ) {
-        expiryRef.current = persisted.expiresAt;
-        setSecondsRemaining(Math.max(0, Math.ceil((persisted.expiresAt - Date.now()) / 1000)));
+      if (duration <= 0) return startFreshSession(0);
+      const saved = parseSession(raw);
+      if (saved && saved.durationMinutes === duration) {
+        const remainingMs = saved.expiresAt - Date.now();
+        if (saved.locked || remainingMs <= 0) {
+          return lockSession(saved.expiresAt, duration, !saved.locked);
+        }
+        expiryRef.current = saved.expiresAt;
+        setSecondsRemaining(Math.ceil(remainingMs / 1000));
         setIsLocked(false);
         return;
       }
-
-      if (
-        persisted &&
-        persisted.durationMinutes === durationMinutes &&
-        persisted.expiresAt <= Date.now()
-      ) {
-        expiryRef.current = persisted.expiresAt;
-        setSecondsRemaining(0);
-        setIsLocked(true);
-        setMathChallenge(generateMathQuestion());
-        setUserAnswer('');
-        setShowError(false);
-        enqueueStorageOperation(async () => {
-          await AsyncStorage.setItem(
-            PARENT_TIMER_STORAGE_KEY,
-            JSON.stringify({ ...persisted, locked: true }),
-          );
-        });
-        return;
-      }
-      if (raw) removePersistedSession();
-      startFreshSession(durationMinutes);
+      if (raw) writeSession(null);
+      startFreshSession(duration);
     };
-
-    void hydrate();
+    void AsyncStorage.getItem(STORAGE_KEY).then(onRaw, () => onRaw(null));
     return () => {
       cancelled = true;
     };
-  }, [enqueueStorageOperation, removePersistedSession, startFreshSession]);
+  }, [lockSession, startFreshSession]);
 
   useEffect(() => {
-    const durationMinutes = settings.parentTimerMinutes;
-    const previousDuration = durationRef.current;
-    durationRef.current = durationMinutes;
-    if (hydratedRef.current && previousDuration !== durationMinutes) {
-      // Changing the configured duration intentionally starts a new allowance.
-      startFreshSession(durationMinutes);
-    }
+    const duration = settings.parentTimerMinutes;
+    const prev = durationRef.current;
+    durationRef.current = duration;
+    if (hydratedRef.current && prev !== duration) startFreshSession(duration);
   }, [settings.parentTimerMinutes, startFreshSession]);
 
   useEffect(() => {
     if (!isHydrated || settings.parentTimerMinutes <= 0 || isLocked) {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+      clearScheduledTimeout();
       return;
     }
-
     reconcileTimer();
-    intervalRef.current = setInterval(reconcileTimer, 1000);
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
-  }, [isHydrated, isLocked, reconcileTimer, settings.parentTimerMinutes]);
+    return clearScheduledTimeout;
+  }, [clearScheduledTimeout, isHydrated, isLocked, reconcileTimer, settings.parentTimerMinutes]);
 
   useEffect(() => {
-    const handleAppStateChange = (nextState: string) => {
-      if (nextState === 'active') reconcileTimer();
-    };
-    const appStateSubscription = AppState.addEventListener('change', handleAppStateChange);
-    const removeAppStateSubscription = () => appStateSubscription?.remove?.();
-
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      return removeAppStateSubscription;
-    }
-
-    const handleVisibilityChange = () => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') reconcileTimer();
+    });
+    const hasWeb = Platform.OS === 'web' && typeof document !== 'undefined';
+    const onVisible = () => {
       if (document.visibilityState === 'visible') reconcileTimer();
     };
-    const handleWindowFocus = () => reconcileTimer();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', handleWindowFocus);
+    if (hasWeb) {
+      document.addEventListener('visibilitychange', onVisible);
+      window.addEventListener('focus', reconcileTimer);
+    }
     return () => {
-      removeAppStateSubscription();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', handleWindowFocus);
+      sub?.remove?.();
+      if (hasWeb) {
+        document.removeEventListener('visibilitychange', onVisible);
+        window.removeEventListener('focus', reconcileTimer);
+      }
     };
   }, [reconcileTimer]);
 
@@ -283,194 +223,164 @@ export const ParentTimerProvider: React.FC<{ children: React.ReactNode }> = ({ c
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      clearScheduledTimeout();
     };
+  }, [clearScheduledTimeout]);
+
+  const dismissAttempt = useCallback(() => {
+    Keyboard.dismiss();
+    setUserAnswer('');
+    setShowError(false);
   }, []);
 
   const continueSession = useCallback(() => {
-    Keyboard.dismiss();
+    dismissAttempt();
     startFreshSession(durationRef.current);
-    setUserAnswer('');
-    setShowError(false);
-  }, [startFreshSession]);
+  }, [dismissAttempt, startFreshSession]);
 
   const handleUnlock = useCallback(() => {
-    if (isMathAnswer(userAnswer, mathChallenge.answer)) {
-      continueSession();
-    } else {
-      setShowError(true);
-      setUserAnswer('');
-      if (animationsEnabled) {
-        Animated.sequence([
-          Animated.timing(shakeAnim, {
-            toValue: 10,
-            duration: 50,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-          Animated.timing(shakeAnim, {
-            toValue: -10,
-            duration: 50,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-          Animated.timing(shakeAnim, {
-            toValue: 8,
-            duration: 50,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-          Animated.timing(shakeAnim, {
-            toValue: -8,
-            duration: 50,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-          Animated.timing(shakeAnim, {
-            toValue: 0,
-            duration: 50,
-            useNativeDriver: Platform.OS !== 'web',
-          }),
-        ]).start(() => {
-          setMathChallenge(generateMathQuestion());
-        });
-      } else {
-        shakeAnim.setValue(0);
-        setMathChallenge(generateMathQuestion());
-      }
+    if (isMathAnswer(userAnswer, mathChallenge.answer)) return continueSession();
+    setShowError(true);
+    setUserAnswer('');
+    if (!animationsEnabled) {
+      shakeAnim.setValue(0);
+      setMathChallenge(generateMathQuestion());
+      return;
     }
-  }, [mathChallenge.answer, animationsEnabled, shakeAnim, continueSession, userAnswer]);
+    Animated.sequence(
+      SHAKE_OFFSETS.map((toValue) =>
+        Animated.timing(shakeAnim, {
+          toValue,
+          duration: 50,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ),
+    ).start(() => setMathChallenge(generateMathQuestion()));
+  }, [animationsEnabled, continueSession, mathChallenge.answer, shakeAnim, userAnswer]);
 
-  const { t } = useTranslation();
-  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const value = useMemo(() => ({ secondsRemaining, isLocked }), [secondsRemaining, isLocked]);
 
   return (
-    <ParentTimerContext.Provider value={{ secondsRemaining, isLocked }}>
+    <ParentTimerContext.Provider value={value}>
       {children}
-      <Modal
-        animationType={animationsEnabled ? 'fade' : 'none'}
-        transparent
-        visible={isLocked}
-        onRequestClose={() => {
-          // The device Back action dismisses the keyboard/answer attempt without
-          // restarting the caregiver's allowance. The hold control remains available.
-          Keyboard.dismiss();
-          setUserAnswer('');
-          setShowError(false);
-        }}
-      >
-        <KeyboardAvoidingView
-          style={styles.lockScreen}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      {isLocked && (
+        <Modal
+          animationType={animationsEnabled ? 'fade' : 'none'}
+          transparent
+          visible
+          // Back dismisses the keyboard/answer attempt without resetting the allowance.
+          onRequestClose={dismissAttempt}
         >
-          <ScrollView
-            contentContainerStyle={styles.lockContainer}
-            keyboardShouldPersistTaps='handled'
+          <KeyboardAvoidingView
+            style={styles.veil}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
-            <View style={styles.lockIcon}>
-              <GamePicture name='alarm-clock' size={64} />
-            </View>
-            <Text style={styles.lockTitle}>{t('parentTimer.lockTitle')}</Text>
-            <Text style={styles.lockSubtitle}>{t('parentTimer.lockSubtitle')}</Text>
-
-            <Animated.View
-              style={[styles.challengeCard, { transform: [{ translateX: shakeAnim }] }]}
+            <ScrollView
+              contentContainerStyle={styles.container}
+              keyboardShouldPersistTaps='handled'
             >
-              <Text style={styles.challengeLabel}>{t('parentTimer.challengeLabel')}</Text>
-              <Text style={styles.challengeQuestion}>{mathChallenge.question} = ?</Text>
-              <TextInput
-                style={styles.answerInput}
-                value={userAnswer}
-                onChangeText={(text) => {
-                  setUserAnswer(text.replace(/[^0-9-]/g, ''));
-                  setShowError(false);
+              <View style={styles.icon}>
+                <GamePicture name='alarm-clock' size={64} />
+              </View>
+              <Text style={styles.title}>{t('parentTimer.lockTitle')}</Text>
+              <Text style={styles.subtitle}>{t('parentTimer.lockSubtitle')}</Text>
+
+              <Animated.View style={[styles.card, { transform: [{ translateX: shakeAnim }] }]}>
+                <Text style={styles.label}>{t('parentTimer.challengeLabel')}</Text>
+                <Text style={styles.question}>{mathChallenge.question} = ?</Text>
+                <TextInput
+                  style={styles.input}
+                  value={userAnswer}
+                  onChangeText={(text) => {
+                    setUserAnswer(text.replace(/[^0-9-]/g, ''));
+                    setShowError(false);
+                  }}
+                  keyboardType='number-pad'
+                  placeholder={t('parentTimer.answerPlaceholder')}
+                  placeholderTextColor={colors.textLight}
+                  accessibilityLabel={t('parentTimer.answerLabel', {
+                    question: mathChallenge.question,
+                  })}
+                  onSubmitEditing={handleUnlock}
+                  testID='parent-timer-answer-input'
+                />
+                {showError && (
+                  <Text accessibilityLiveRegion='polite' style={styles.error}>
+                    {t('parentTimer.error')}
+                  </Text>
+                )}
+              </Animated.View>
+
+              <TouchableOpacity
+                style={styles.button}
+                onPress={handleUnlock}
+                accessibilityRole='button'
+                accessibilityLabel={t('parentTimer.continue')}
+                testID='parent-timer-unlock-button'
+              >
+                <Text style={styles.buttonText}>{t('parentTimer.continue')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.hold}
+                onLongPress={continueSession}
+                delayLongPress={3000}
+                accessibilityRole='button'
+                accessibilityLabel={t('parentTimer.holdToContinue')}
+                accessibilityHint={t('parentTimer.holdToContinueHint')}
+                onAccessibilityTap={continueSession}
+                accessibilityActions={[{ name: 'activate', label: t('parentTimer.continue') }]}
+                onAccessibilityAction={({ nativeEvent }) => {
+                  if (nativeEvent.actionName === 'activate') continueSession();
                 }}
-                keyboardType='number-pad'
-                placeholder={t('parentTimer.answerPlaceholder')}
-                accessibilityLabel={t('parentTimer.answerLabel', {
-                  question: mathChallenge.question,
-                })}
-                placeholderTextColor={colors.textLight}
-                onSubmitEditing={handleUnlock}
-                testID='parent-timer-answer-input'
-              />
-              {showError && (
-                <Text accessibilityLiveRegion='polite' style={styles.errorText}>
-                  {t('parentTimer.error')}
-                </Text>
-              )}
-            </Animated.View>
-
-            <TouchableOpacity
-              style={styles.unlockButton}
-              onPress={handleUnlock}
-              accessibilityRole='button'
-              accessibilityLabel={t('parentTimer.continue')}
-              testID='parent-timer-unlock-button'
-            >
-              <Text style={styles.unlockButtonText}>{t('parentTimer.continue')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.holdButton}
-              onLongPress={continueSession}
-              delayLongPress={3000}
-              accessibilityRole='button'
-              accessibilityLabel={t('parentTimer.holdToContinue')}
-              accessibilityHint={t('parentTimer.holdToContinueHint')}
-              onAccessibilityTap={continueSession}
-              accessibilityActions={[{ name: 'activate', label: t('parentTimer.continue') }]}
-              onAccessibilityAction={(event) => {
-                if (event.nativeEvent.actionName === 'activate') continueSession();
-              }}
-              testID='parent-timer-hold-button'
-            >
-              <Text style={styles.holdButtonText}>{t('parentTimer.holdToContinue')}</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
+                testID='parent-timer-hold-button'
+              >
+                <Text style={styles.holdText}>{t('parentTimer.holdToContinue')}</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
     </ParentTimerContext.Provider>
   );
 };
 
 export const useParentTimer = () => useContext(ParentTimerContext);
 
-// Pebble & Paper break screen: a calm paper veil, a moss pebble behind the clock, a sheet card
-// with a tonal lip (no shadow), the moss-sage action pill and a quiet hold link. Errors use the
-// clay ink, never red. Legacy fallbacks keep partial test themes rendering.
+// Pebble & Paper break screen: calm paper veil, moss pebble, tonal-lip sheet card, moss-sage pill.
 const createStyles = (colors: ThemeColors) => {
-  const line = colors.line ?? colors.border ?? colors.cardBack;
   const lip = colors.lip ?? colors.border ?? colors.cardBack;
+  const surface = colors.surface ?? colors.cardFront;
+  const center = { textAlign: 'center' as const };
+  const flexCenter = { justifyContent: 'center' as const, alignItems: 'center' as const };
   return StyleSheet.create({
-    lockScreen: { flex: 1, backgroundColor: paperVeil(colors.background, 0.98) },
-    lockContainer: {
-      flexGrow: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: Space['2xl'],
-    },
-    lockIcon: {
+    veil: { flex: 1, backgroundColor: paperVeil(colors.background, 0.98) },
+    container: { ...flexCenter, flexGrow: 1, padding: Space['2xl'] },
+    icon: {
+      ...flexCenter,
       width: 104,
       height: 104,
       borderRadius: Radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.moss ?? colors.sage ?? colors.surface ?? colors.cardFront,
+      backgroundColor: colors.moss ?? colors.sage ?? surface,
       marginBottom: Space.base,
     },
-    lockTitle: {
+    title: {
       ...TypeStyle.display,
+      ...center,
       color: colors.mossInk ?? colors.sageInk ?? colors.text,
-      textAlign: 'center',
       marginBottom: Space.sm,
     },
-    lockSubtitle: {
+    subtitle: {
       ...TypeStyle.bodyLg,
+      ...center,
       color: colors.textLight,
-      textAlign: 'center',
       marginBottom: Space['2xl'],
     },
-    challengeCard: {
-      backgroundColor: colors.surface ?? colors.cardFront,
+    card: {
+      backgroundColor: surface,
       borderRadius: Radius.card,
       borderWidth: 1,
-      borderColor: line,
+      borderColor: colors.line ?? colors.border ?? colors.cardBack,
       borderBottomWidth: Lip.width,
       borderBottomColor: lip,
       padding: Space.xl + Space.xs,
@@ -479,15 +389,16 @@ const createStyles = (colors: ThemeColors) => {
       alignItems: 'center',
       marginBottom: Space.xl + Space.xs,
     },
-    challengeLabel: { ...TypeStyle.body, color: colors.textLight, marginBottom: Space.sm },
-    challengeQuestion: {
+    label: { ...TypeStyle.body, color: colors.textLight, marginBottom: Space.sm },
+    question: {
       fontFamily: FontFamily.semiBold,
       fontSize: 36,
       lineHeight: 44,
       color: colors.text,
       marginBottom: Space.lg,
     },
-    answerInput: {
+    input: {
+      ...center,
       width: '80%',
       height: HitTarget.comfortable,
       borderRadius: Radius.control,
@@ -497,16 +408,15 @@ const createStyles = (colors: ThemeColors) => {
       fontFamily: FontFamily.semiBold,
       fontSize: 24,
       color: colors.text,
-      textAlign: 'center',
       paddingHorizontal: Space.base,
     },
-    errorText: {
+    error: {
       ...TypeStyle.label,
+      ...center,
       marginTop: Space.md,
       color: colors.clayInk ?? colors.peachInk ?? colors.textLight,
-      textAlign: 'center',
     },
-    unlockButton: {
+    button: {
       minHeight: HitTarget.button,
       justifyContent: 'center',
       backgroundColor: colors.action ?? colors.primary,
@@ -515,22 +425,18 @@ const createStyles = (colors: ThemeColors) => {
       borderRadius: Radius.full,
       ...tonalLip(colors.actionLip ?? lip),
     },
-    unlockButtonText: {
-      ...TypeStyle.button,
-      color: colors.actionInk ?? ON_ACCENT_TEXT,
-      textAlign: 'center',
-    },
-    holdButton: {
+    buttonText: { ...TypeStyle.button, ...center, color: colors.actionInk ?? ON_ACCENT_TEXT },
+    hold: {
       marginTop: Space.base,
       minHeight: HitTarget.min,
       minWidth: HitTarget.min,
       padding: Space.base,
       justifyContent: 'center',
     },
-    holdButtonText: {
+    holdText: {
       ...TypeStyle.body,
+      ...center,
       color: colors.textLight,
-      textAlign: 'center',
       textDecorationLine: 'underline',
     },
   });

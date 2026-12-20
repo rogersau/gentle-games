@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 import { useTranslation } from 'react-i18next';
@@ -11,13 +11,12 @@ import { useGrownUpsGate } from '../ui/components/GrownUpsGate';
 import { Mochi } from '../components/Mochi';
 import { getGameRoute, getVisibleGames } from '../games/registry';
 import { Breakpoint, Space, TypeStyle } from '../ui/tokens';
-import { useLayout } from '../ui/useLayout';
 
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<StackNavigationProp<AppStackParamList>>();
   const { settings } = useSettings();
   const { colors } = useThemeColors();
-  const { screenWidth } = useLayout();
+  const { width: screenWidth } = useWindowDimensions();
   const { t } = useTranslation();
   const [isLaunching, setIsLaunching] = useState(false);
   const isLaunchingRef = useRef(false);

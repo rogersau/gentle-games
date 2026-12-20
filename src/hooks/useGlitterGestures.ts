@@ -1,6 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { Accelerometer } from 'expo-sensors';
-import { EventSubscription } from 'expo-modules-core';
 import { shouldTriggerShake, MotionReading } from '../utils/glitterMotion';
 
 interface UseGlitterGesturesOptions {
@@ -10,7 +9,6 @@ interface UseGlitterGesturesOptions {
 
 export function useGlitterGestures({ onShake, enabled = true }: UseGlitterGesturesOptions) {
   const lastShakeTime = useRef(0);
-  const subscriptionRef = useRef<EventSubscription | null>(null);
   const onShakeRef = useRef(onShake);
 
   useEffect(() => {
@@ -19,19 +17,17 @@ export function useGlitterGestures({ onShake, enabled = true }: UseGlitterGestur
 
   const handleShake = useCallback(() => {
     if (!enabled) return;
-    const now = Date.now();
-    if (now - lastShakeTime.current > 500) {
-      lastShakeTime.current = now;
-      onShakeRef.current();
-    }
+    lastShakeTime.current = Date.now();
+    onShakeRef.current();
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || subscriptionRef.current) {
+    if (!enabled) {
       return;
     }
 
     let cancelled = false;
+    let subscription: { remove: () => void } | null = null;
 
     const subscribeToAccelerometer = async () => {
       try {
@@ -39,18 +35,18 @@ export function useGlitterGestures({ onShake, enabled = true }: UseGlitterGestur
           return;
         }
 
-        const subscription = Accelerometer.addListener((reading: MotionReading) => {
+        const nextSubscription = Accelerometer.addListener((reading: MotionReading) => {
           if (shouldTriggerShake(reading, lastShakeTime.current, Date.now())) {
             handleShake();
           }
         });
 
         if (cancelled) {
-          subscription.remove();
+          nextSubscription.remove();
           return;
         }
 
-        subscriptionRef.current = subscription;
+        subscription = nextSubscription;
       } catch {
         // Sensors are optional; touch interaction remains available without them.
       }
@@ -60,8 +56,8 @@ export function useGlitterGestures({ onShake, enabled = true }: UseGlitterGestur
 
     return () => {
       cancelled = true;
-      subscriptionRef.current?.remove();
-      subscriptionRef.current = null;
+      subscription?.remove();
+      subscription = null;
     };
   }, [enabled, handleShake]);
 
