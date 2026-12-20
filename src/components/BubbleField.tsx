@@ -10,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import Svg, { Circle, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Path, Text as SvgText } from 'react-native-svg';
 import { ThemeColors } from '../types';
 import {
   Bubble,
@@ -67,6 +67,38 @@ interface BubbleFieldSnapshot {
   popIndicators: PopIndicator[];
 }
 
+const pointOnCircle = (cx: number, cy: number, r: number, degrees: number) => {
+  const radians = (degrees * Math.PI) / 180;
+  return `${cx + Math.cos(radians) * r} ${cy + Math.sin(radians) * r}`;
+};
+
+/**
+ * A soft gouache crescent hugging the inside of a bubble: an arc between two angles, closed by
+ * a flatter arc so both tips taper to nothing (screen angles, clockwise from 3 o'clock).
+ */
+const crescentPath = (
+  cx: number,
+  cy: number,
+  r: number,
+  returnRadius: number,
+  startDegrees: number,
+  endDegrees: number,
+): string => {
+  const start = pointOnCircle(cx, cy, r, startDegrees);
+  const end = pointOnCircle(cx, cy, r, endDegrees);
+  return `M ${start} A ${r} ${r} 0 0 1 ${end} A ${returnRadius} ${returnRadius} 0 0 0 ${start} Z`;
+};
+
+const createBasinBackdrop = (width: number, height: number) => ({
+  lowWash: `M 0 ${height * 0.78} Q ${width * 0.28} ${height * 0.72} ${width * 0.52} ${height * 0.77} T ${width} ${height * 0.74} L ${width} ${height} L 0 ${height} Z`,
+  deepWash: `M 0 ${height * 0.9} Q ${width * 0.34} ${height * 0.85} ${width * 0.62} ${height * 0.9} T ${width} ${height * 0.88} L ${width} ${height} L 0 ${height} Z`,
+  mists: [
+    { cx: width * 0.2, cy: height * 0.18, rx: width * 0.16, ry: height * 0.05, opacity: 0.18 },
+    { cx: width * 0.78, cy: height * 0.34, rx: width * 0.13, ry: height * 0.04, opacity: 0.14 },
+    { cx: width * 0.4, cy: height * 0.58, rx: width * 0.18, ry: height * 0.045, opacity: 0.12 },
+  ],
+});
+
 const haveSameIds = <T extends { id: string }>(left: T[], right: T[]): boolean =>
   left.length === right.length && left.every((item, index) => item.id === right[index]?.id);
 
@@ -85,6 +117,11 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
   const { colors } = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { t } = useTranslation();
+  const mist = colors.surface ?? colors.cardFront;
+  const sheen = colors.surface ?? colors.cardFront;
+  const basinShade = colors.dusk ?? colors.lavender ?? colors.sunken;
+  const popInk = colors.textLight ?? colors.text;
+  const backdrop = useMemo(() => createBasinBackdrop(width, height), [width, height]);
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   const [manualAccessibleMode, setManualAccessibleMode] = useState(false);
   const isAccessibleMode =
@@ -406,65 +443,102 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
       accessibilityLabel={isAccessibleMode ? undefined : t('games.bubblePop.accessibility')}
     >
       <Svg width={width} height={height}>
-        {snapshot.bubbles.map((bubble) => (
-          <React.Fragment key={bubble.id}>
-            <Circle
-              cx={bubble.x}
-              cy={bubble.y}
-              r={bubble.radius}
-              fill={bubble.color}
-              fillOpacity={Math.max(0.6, bubble.opacity)}
-              stroke={colors.outline ?? colors.textLight}
-              strokeWidth={2}
-            />
-            {/* Soft matte tonal patch rather than a glossy highlight */}
-            <Circle
-              cx={bubble.x - bubble.radius * 0.28}
-              cy={bubble.y - bubble.radius * 0.3}
-              r={Math.max(3, bubble.radius * 0.28)}
-              fill={colors.surface ?? colors.cardFront}
-              opacity={0.22}
-            />
-          </React.Fragment>
+        {/* Calm sea-glass basin: a few faint paper mists and a low tonal wash (no circles). */}
+        <Path d={backdrop.lowWash} fill={mist} opacity={0.16} />
+        <Path d={backdrop.deepWash} fill={basinShade} opacity={0.45} />
+        {backdrop.mists.map((m, index) => (
+          <Ellipse
+            key={`mist-${index}`}
+            cx={m.cx}
+            cy={m.cy}
+            rx={m.rx}
+            ry={m.ry}
+            fill={mist}
+            opacity={m.opacity}
+          />
         ))}
-        {snapshot.popIndicators.map((indicator) => (
-          <React.Fragment key={indicator.id}>
-            <Circle
-              cx={indicator.x}
-              cy={indicator.y}
-              r={Math.max(10, indicator.radius * 0.65) + (1 - indicator.life) * 16}
-              fill='none'
-              stroke={indicator.color}
-              strokeWidth={2}
-              opacity={indicator.life * 0.9}
-            />
-            {[0, 1, 2, 3, 4, 5].map((step) => {
-              const angle = (step * Math.PI) / 3;
-              const dist = indicator.radius * 0.65 + (1 - indicator.life) * 20;
-              return (
-                <Circle
-                  key={`${indicator.id}-drop-${step}`}
-                  cx={indicator.x + Math.cos(angle) * dist}
-                  cy={indicator.y + Math.sin(angle) * dist}
-                  r={Math.max(2, 3.8 * indicator.life)}
-                  fill={indicator.color}
-                  opacity={indicator.life * 0.85}
-                />
-              );
-            })}
-            <SvgText
-              x={indicator.x}
-              y={indicator.y - 2}
-              fill={colors.text}
-              fontSize={16}
-              fontFamily={FontFamily.semiBold}
-              textAnchor='middle'
-              opacity={indicator.life}
-            >
-              {t('games.bubblePop.pop')}
-            </SvgText>
-          </React.Fragment>
-        ))}
+        {snapshot.bubbles.map((bubble) => {
+          const { x, y, radius: r } = bubble;
+          return (
+            <React.Fragment key={bubble.id}>
+              {/* Airy translucent gouache wash with a soft tinted rim — never a grey outline. */}
+              <Circle
+                cx={x}
+                cy={y}
+                r={r}
+                fill={bubble.color}
+                fillOpacity={Math.min(0.52, Math.max(0.34, bubble.opacity * 0.75))}
+                stroke={bubble.color}
+                strokeOpacity={0.85}
+                strokeWidth={2}
+              />
+              {/* Lower-right inner bloom: the pigment pools where the film is thickest. */}
+              <Path
+                d={crescentPath(x, y, r * 0.9, r * 1.3, 18, 122)}
+                fill={bubble.color}
+                opacity={0.5}
+              />
+              {/* Curved matte paper sheen along the upper-left curve, plus one oat fleck. */}
+              <Path
+                d={crescentPath(x, y, r * 0.72, r * 1.6, 192, 268)}
+                fill={sheen}
+                opacity={0.55}
+              />
+              <Ellipse
+                cx={x + Math.cos((292 * Math.PI) / 180) * r * 0.6}
+                cy={y + Math.sin((292 * Math.PI) / 180) * r * 0.6}
+                rx={Math.max(1.4, r * 0.07)}
+                ry={Math.max(1.4, r * 0.07)}
+                fill={sheen}
+                opacity={0.5}
+              />
+            </React.Fragment>
+          );
+        })}
+        {snapshot.popIndicators.map((indicator) => {
+          const spread = 1 - indicator.life;
+          return (
+            <React.Fragment key={indicator.id}>
+              {/* A calm watercolour ring that widens and fades. */}
+              <Circle
+                cx={indicator.x}
+                cy={indicator.y}
+                r={Math.max(10, indicator.radius * 0.65) + spread * 16}
+                fill='none'
+                stroke={indicator.color}
+                strokeWidth={2}
+                opacity={indicator.life * 0.6}
+              />
+              {[0, 1, 2, 3, 4, 5].map((step) => {
+                const angle = (step * Math.PI) / 3 + Math.PI / 6;
+                const dist = indicator.radius * 0.7 + spread * 18;
+                const size = Math.max(1.5, 3.2 * indicator.life);
+                return (
+                  <Ellipse
+                    key={`${indicator.id}-mist-${step}`}
+                    cx={indicator.x + Math.cos(angle) * dist}
+                    cy={indicator.y + Math.sin(angle) * dist}
+                    rx={size}
+                    ry={size * 0.8}
+                    fill={indicator.color}
+                    opacity={indicator.life * 0.55}
+                  />
+                );
+              })}
+              <SvgText
+                x={indicator.x}
+                y={indicator.y - 2}
+                fill={popInk}
+                fontSize={16}
+                fontFamily={FontFamily.semiBold}
+                textAnchor='middle'
+                opacity={indicator.life * 0.8}
+              >
+                {t('games.bubblePop.pop')}
+              </SvgText>
+            </React.Fragment>
+          );
+        })}
         {isAccessibleMode && stillPop ? (
           <Circle
             cx={stillPop.x}
@@ -552,7 +626,8 @@ const createStyles = (colors: ThemeColors) =>
       position: 'relative',
       borderRadius: Radius.well,
       overflow: 'hidden',
-      backgroundColor: colors.sunken ?? colors.surfaceGame,
+      // Pale sea-glass basin (Bubble Pop's tint), falling back to the plain well.
+      backgroundColor: colors.sea ?? colors.sky ?? colors.sunken ?? colors.surfaceGame,
     },
     touchLayer: {
       position: 'absolute',

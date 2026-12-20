@@ -4,6 +4,7 @@ import { PanResponder, View } from 'react-native';
 import { Circle, Polygon, Rect } from 'react-native-svg';
 import { GlitterGlobe, GlitterGlobeRef, resolveParticleCollisions } from './GlitterGlobe';
 import { GLITTER_PRESETS } from '../games/glitterSettings';
+import { GLITTER_PARTICLE_COLORS } from '../hooks/useGlitterParticles';
 
 const mockIsAvailableAsync = jest.fn<Promise<boolean>, []>();
 const mockSetUpdateInterval = jest.fn();
@@ -155,14 +156,16 @@ describe('GlitterGlobe', () => {
       <GlitterGlobe width={220} height={220} config={GLITTER_PRESETS.full} reducedMotion />,
     );
     expect(getParticleNodes(screen)).toHaveLength(68);
-    expect(getParticleNodes(screen)[0].props.fill).toBe('#FF9E5E');
+    expect(getParticleNodes(screen)[0].props.fill).toBe(GLITTER_PARTICLE_COLORS[5]);
 
     screen.rerender(
       <GlitterGlobe width={220} height={220} config={GLITTER_PRESETS.settle} reducedMotion />,
     );
     const remaining = getParticleNodes(screen);
     expect(remaining).toHaveLength(10);
-    expect(remaining.map((particle) => particle.props.fill)).toEqual(Array(10).fill('#FF5D8F'));
+    expect(remaining.map((particle) => particle.props.fill)).toEqual(
+      Array(10).fill(GLITTER_PARTICLE_COLORS[0]),
+    );
   });
 
   it.each([{ reducedMotion: true }, { motionEnabled: false }])(
