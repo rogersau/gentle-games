@@ -16,7 +16,8 @@ import { AppButton, AppScreen, SegmentedControl } from '../ui/components';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import { GameShell } from '../ui/components/GameShell';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
-import { HitTarget, Radius, Space, TypeStyle } from '../ui/tokens';
+import { HitTarget, Lip, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
+import type { ThemeColors } from '../types';
 import {
   createStarterTrack,
   DOMINO_PALETTE,
@@ -38,6 +39,9 @@ import { playDominoClack } from '../utils/dominoTrail/sound';
 const MAX_UNDO_STEPS = 25;
 const SAVE_DEBOUNCE_MS = 300;
 
+// Rainbow brush preview: slices of the painted-wood palette (clay, honey, moss, sea, dusk).
+const RAINBOW_PREVIEW = [0, 2, 3, 4, 5].map((index) => DOMINO_PALETTE[index].fill);
+
 const STAMP_ICON_PATHS: Record<DominoStamp, string> = {
   spiral:
     'M12 12a1.5 1.5 0 1 1 2.2 1.3c-1.8 1-4-.2-4.2-2.2-.3-3 2.3-5.3 5.2-5 4 .4 6.6 4.2 5.9 8.1-.8 4.4-5.2 7.2-9.6 6.2-4.4-1-7.4-5.2-6.5-9.8',
@@ -50,7 +54,8 @@ const STAMP_ICON_PATHS: Record<DominoStamp, string> = {
 export const DominoTrailScreen: React.FC = () => {
   const navigation = useNavigation();
   const { t } = useTranslation();
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors } = useThemeColors();
+  const themed = useMemo(() => createThemedStyles(colors), [colors]);
   const { settings } = useSettings();
   const reducedMotion = useReducedMotion();
   const { viewport, onLayout } = useMeasuredGameViewport();
@@ -439,7 +444,7 @@ export const DominoTrailScreen: React.FC = () => {
 
       {mode === 'build' && (
         <View style={styles.buildToolbar} testID='domino-build-toolbar'>
-          <View style={styles.paletteRow}>
+          <View style={[styles.paletteRow, themed.tray]}>
             {/* Rainbow brush swatch */}
             <Pressable
               onPress={() => handleColorSelect(RAINBOW_COLOR_INDEX)}
@@ -451,22 +456,13 @@ export const DominoTrailScreen: React.FC = () => {
               testID='domino-color-rainbow'
               style={[
                 styles.swatchButton,
-                {
-                  borderColor:
-                    tool === 'draw' && selectedColor === RAINBOW_COLOR_INDEX
-                      ? colors.skyInk
-                      : colors.line,
-                  borderWidth: tool === 'draw' && selectedColor === RAINBOW_COLOR_INDEX ? 3 : 1.5,
-                  backgroundColor: colors.surface,
-                },
+                tool === 'draw' && selectedColor === RAINBOW_COLOR_INDEX && themed.swatchSelected,
               ]}
             >
-              <View style={styles.rainbowStripeWrap} accessible={false}>
-                <View style={[styles.rainbowSlice, { backgroundColor: '#F2A59B' }]} />
-                <View style={[styles.rainbowSlice, { backgroundColor: '#F1DC8B' }]} />
-                <View style={[styles.rainbowSlice, { backgroundColor: '#A9D6B5' }]} />
-                <View style={[styles.rainbowSlice, { backgroundColor: '#9ECBE3' }]} />
-                <View style={[styles.rainbowSlice, { backgroundColor: '#C6B3E6' }]} />
+              <View style={[styles.swatchFace, themed.swatchFace]} accessible={false}>
+                {RAINBOW_PREVIEW.map((fill) => (
+                  <View key={fill} style={[styles.rainbowSlice, { backgroundColor: fill }]} />
+                ))}
               </View>
             </Pressable>
 
@@ -480,15 +476,16 @@ export const DominoTrailScreen: React.FC = () => {
                   accessibilityLabel={translate(swatch.nameKey)}
                   accessibilityState={{ checked: isSelected }}
                   testID={`domino-color-${swatch.id}`}
-                  style={[
-                    styles.swatchButton,
-                    {
-                      backgroundColor: swatch.fill,
-                      borderColor: isSelected ? colors.skyInk : swatch.stroke,
-                      borderWidth: isSelected ? 3 : 1.5,
-                    },
-                  ]}
-                />
+                  style={[styles.swatchButton, isSelected && themed.swatchSelected]}
+                >
+                  <View
+                    accessible={false}
+                    style={[
+                      styles.swatchFace,
+                      { backgroundColor: swatch.fill, borderColor: swatch.stroke },
+                    ]}
+                  />
+                </Pressable>
               );
             })}
 
@@ -500,24 +497,17 @@ export const DominoTrailScreen: React.FC = () => {
               accessibilityHint={translate('games.dominoTrail.eraserHint')}
               accessibilityState={{ checked: tool === 'erase' }}
               testID='domino-eraser-button'
-              style={[
+              style={({ pressed }) => [
                 styles.eraserButton,
-                {
-                  backgroundColor:
-                    tool === 'erase'
-                      ? colors.peach
-                      : resolvedMode === 'dark'
-                        ? colors.surfaceElevated
-                        : colors.sunken,
-                  borderColor: tool === 'erase' ? colors.peachInk : colors.line,
-                  borderWidth: tool === 'erase' ? 2.5 : 1.5,
-                },
+                themed.sheet,
+                tonalLip(colors.lip ?? colors.border, pressed),
+                tool === 'erase' && themed.eraserActive,
               ]}
             >
               <ControlIcon
                 name='eraser'
                 size={20}
-                color={tool === 'erase' ? colors.peachInk : colors.text}
+                color={tool === 'erase' ? (colors.clayInk ?? colors.peachInk) : colors.text}
               />
             </Pressable>
           </View>
@@ -533,18 +523,15 @@ export const DominoTrailScreen: React.FC = () => {
                 testID={`domino-stamp-${stampKind}`}
                 style={({ pressed }) => [
                   styles.stampButton,
-                  {
-                    backgroundColor: colors.sunken,
-                    borderColor: pressed ? colors.skyInk : colors.line,
-                    opacity: pressed ? 0.85 : 1,
-                  },
+                  themed.sheet,
+                  tonalLip(colors.lip ?? colors.border, pressed),
                 ]}
               >
                 <Svg width={18} height={18} viewBox='0 0 24 24' accessible={false}>
                   <Path
                     d={STAMP_ICON_PATHS[stampKind]}
                     fill='none'
-                    stroke={colors.skyInk}
+                    stroke={colors.duskInk ?? colors.skyInk}
                     strokeWidth='2'
                     strokeLinecap='round'
                     strokeLinejoin='round'
@@ -561,6 +548,24 @@ export const DominoTrailScreen: React.FC = () => {
     </GameShell>
   );
 };
+
+// Pebble & Paper toolbar: a sunken tray of painted-wood swatches, paper chips with a
+// solid tonal lip, and a constant-width selection ring so nothing grows or jumps.
+const createThemedStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    tray: { backgroundColor: colors.sunken ?? colors.surfaceGame },
+    sheet: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line ?? colors.border,
+    },
+    swatchSelected: { borderColor: colors.text },
+    swatchFace: { borderColor: colors.line ?? colors.border },
+    eraserActive: {
+      backgroundColor: colors.clay ?? colors.peach,
+      borderColor: colors.clayInk ?? colors.peachInk,
+      borderBottomColor: colors.clayInk ?? colors.peachInk,
+    },
+  });
 
 const styles = StyleSheet.create({
   loadingContainer: {
@@ -581,11 +586,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Space.xs,
+    gap: Space.sm,
   },
   buildToolbar: {
     width: '100%',
-    gap: Space.xs + 2,
+    gap: Space.sm,
     alignItems: 'center',
   },
   paletteRow: {
@@ -594,19 +599,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: Space.xs,
+    paddingHorizontal: Space.sm,
+    paddingVertical: Space.xs,
+    borderRadius: Radius.card,
+    maxWidth: '100%',
   },
   swatchButton: {
     width: HitTarget.min,
     height: HitTarget.min,
     borderRadius: Radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
+    borderWidth: 2.5,
+    borderColor: 'transparent',
+    padding: 2,
   },
-  rainbowStripeWrap: {
-    width: '100%',
-    height: '100%',
+  swatchFace: {
+    flex: 1,
     flexDirection: 'row',
+    borderRadius: Radius.full,
+    borderWidth: 1.5,
+    overflow: 'hidden',
   },
   rainbowSlice: {
     flex: 1,
@@ -616,6 +627,8 @@ const styles = StyleSheet.create({
     width: HitTarget.min,
     height: HitTarget.min,
     borderRadius: Radius.full,
+    borderWidth: 1.5,
+    borderBottomWidth: Lip.width,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -624,7 +637,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Space.xs,
+    gap: Space.sm,
   },
   stampButton: {
     flexDirection: 'row',

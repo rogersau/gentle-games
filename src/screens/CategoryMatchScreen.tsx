@@ -10,7 +10,7 @@ import { useThemeColors } from '../utils/theme';
 import { useSettings } from '../context/SettingsContext';
 import { AppButton } from '../ui/components';
 import { GameShell } from '../ui/components/GameShell';
-import { Space, TypeStyle } from '../ui/tokens';
+import { Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { getGameSettings } from '../games/settings';
 import { getCategoryMatchCategories, getCategoryMatchExamples } from '../utils/categoryMatchLogic';
@@ -50,13 +50,14 @@ export const CategoryMatchScreen: React.FC = () => {
   const title = t('games.categoryMatch.title');
   const onHome = () => navigation.goBack();
   const shell = (
-    _prompt: string,
+    prompt: string,
     actions: React.ReactNode,
     body: React.ReactNode,
     roundMore?: (close: () => void) => React.ReactNode,
   ) => (
     <GameShell
       title={title}
+      prompt={prompt}
       actions={actions}
       onHome={onHome}
       onLayout={onLayout}
@@ -86,7 +87,10 @@ export const CategoryMatchScreen: React.FC = () => {
           {t('games.categoryMatch.quickPreview')}
         </Text>
         {categories.map(({ id: category }) => (
-          <View key={category} style={styles.previewRow}>
+          <View
+            key={category}
+            style={[styles.previewRow, tonalLip(colors.lip ?? colors.border ?? colors.text)]}
+          >
             <Text style={styles.previewCategoryLabel}>
               {t(`games.categoryMatch.categories.${category}`)}
             </Text>
@@ -95,7 +99,7 @@ export const CategoryMatchScreen: React.FC = () => {
                 <GamePicture
                   key={ex.id}
                   name={ex.name}
-                  size={30}
+                  size={36}
                   label={t(`games.categoryMatch.items.${ex.name}`, {
                     defaultValue: ex.name,
                   })}
@@ -118,16 +122,29 @@ export const CategoryMatchScreen: React.FC = () => {
   );
 };
 
+// Preview: each group is a quiet paper sheet with a tonal lip, sitting in the play well.
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    previewCard: { width: '100%', gap: Space.sm, padding: Space.md },
-    previewTitle: { ...TypeStyle.title, color: colors.text, textAlign: 'center' },
+    previewCard: { width: '100%', maxWidth: 520, gap: Space.md, padding: Space.xs },
+    previewTitle: {
+      ...TypeStyle.title,
+      color: colors.text,
+      textAlign: 'center',
+      marginBottom: Space.xs,
+    },
     previewRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingVertical: Space.xs,
+      gap: Space.md,
+      minHeight: 64,
+      paddingHorizontal: Space.base,
+      paddingVertical: Space.sm,
+      borderRadius: Radius.card,
+      borderWidth: 1,
+      borderColor: colors.line ?? colors.border ?? colors.textLight,
+      backgroundColor: colors.surface ?? colors.cardFront ?? colors.background,
     },
-    previewCategoryLabel: { ...TypeStyle.bodyMedium, color: colors.text },
-    previewExamples: { flexDirection: 'row', alignItems: 'center', gap: Space.xs },
+    previewCategoryLabel: { ...TypeStyle.label, color: colors.text, flexShrink: 1 },
+    previewExamples: { flexDirection: 'row', alignItems: 'center', gap: Space.sm },
   });

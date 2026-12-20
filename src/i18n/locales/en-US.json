@@ -561,6 +561,8 @@
       "resetSession": "Reset Session",
       "inhale": "Breathe In",
       "exhale": "Breathe Out",
+      "phaseIn": "In",
+      "phaseOut": "Out",
       "changeColor": "Color",
       "breaths": "Breaths: {{count}}",
       "musicOn": "Play music",

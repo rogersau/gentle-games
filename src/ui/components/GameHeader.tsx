@@ -7,9 +7,10 @@ import { useThemeColors } from '../../utils/theme';
 import { HitTarget, Radius, Space, TypeStyle, tonalLip } from '../tokens';
 
 /**
- * The same visible exit and sound control in every activity (Pebble & Paper top bar).
- * Home always sits top-left and Sound top-right; both are paper sheets with a tonal lip.
- * When sound is on, the control takes the calm moss tint and its paired ink.
+ * The same quiet top bar in every activity (Pebble & Paper `.topbar`).
+ * Back always sits top-left and Sound top-right; both are round paper sheets with a
+ * solid tonal lip that sink 2px when pressed. When sound is on, the control takes the
+ * calm moss tint and its paired ink. The title sits calmly in the middle.
  */
 export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => {
   const { t } = useTranslation();
@@ -20,12 +21,13 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
   const lip = colors.lip ?? colors.border;
   const mossFill = colors.moss ?? colors.sage ?? colors.surface;
   const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
-  const soundInk = soundEnabled ? mossInk : colors.text;
+  const soundInk = soundEnabled ? mossInk : (colors.textLight ?? colors.text);
 
   return (
     <View style={[styles.header, { backgroundColor: colors.background }]}>
       <Pressable
         onPress={onBack}
+        hitSlop={4}
         style={({ pressed }) => [
           styles.control,
           { backgroundColor: colors.surface, borderColor: line },
@@ -35,19 +37,16 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
         accessibilityLabel={t('common.home')}
         testID='game-home'
       >
-        <Svg width={22} height={22} viewBox='0 0 24 24' aria-hidden accessible={false}>
+        <Svg width={24} height={24} viewBox='0 0 24 24' aria-hidden accessible={false}>
           <Path
-            d='M3 10 12 3 21 10 M5 9v12h5v-7h4v7h5V9'
+            d='M15 5.5 8.5 12 15 18.5'
             fill='none'
             stroke={colors.text}
-            strokeWidth={1.8}
+            strokeWidth={2.2}
             strokeLinecap='round'
             strokeLinejoin='round'
           />
         </Svg>
-        <Text style={[styles.label, { color: colors.text }]} numberOfLines={1}>
-          {t('common.home')}
-        </Text>
       </Pressable>
       <Text
         style={[styles.title, { color: colors.text }]}
@@ -58,6 +57,7 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
       </Text>
       <Pressable
         onPress={() => void updateSettings({ soundEnabled: !soundEnabled })}
+        hitSlop={4}
         style={({ pressed }) => [
           styles.control,
           soundEnabled
@@ -72,52 +72,49 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
         accessibilityHint={t(soundEnabled ? 'common.muteSound' : 'common.enableSound')}
         testID='game-sound'
       >
-        <Svg width={22} height={22} viewBox='0 0 24 24' aria-hidden accessible={false}>
+        <Svg width={24} height={24} viewBox='0 0 24 24' aria-hidden accessible={false}>
           <Path
-            d='M3 9h4l5-5v16l-5-5H3Z'
-            fill='none'
+            d='M4 9.5h3.5L12 5.5v13l-4.5-4H4Z'
+            fill={soundEnabled ? mossInk : 'none'}
+            fillOpacity={soundEnabled ? 0.18 : 0}
             stroke={soundInk}
-            strokeWidth={1.8}
+            strokeWidth={1.9}
             strokeLinejoin='round'
           />
           <Path
-            d={soundEnabled ? 'M16 8q4 4 0 8 M19 4q7 8 0 16' : 'M16 9l6 6 M22 9l-6 6'}
+            d={soundEnabled ? 'M15.5 9q2.5 3 0 6 M18.5 6.5q5 5.5 0 11' : 'M16 10l4 4 M20 10l-4 4'}
             fill='none'
             stroke={soundInk}
-            strokeWidth={1.8}
+            strokeWidth={1.9}
             strokeLinecap='round'
           />
         </Svg>
-        <Text style={[styles.label, { color: soundInk }]} numberOfLines={1}>
-          {t('settings.sound.label')}
-        </Text>
       </Pressable>
     </View>
   );
 };
 
+const CONTROL_SIZE = HitTarget.comfortable;
+
 const styles = StyleSheet.create({
   header: {
-    minHeight: 72,
+    minHeight: CONTROL_SIZE + Space.md + Space.xs,
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Space.md,
+    paddingHorizontal: Space.base,
     paddingTop: Space.xs,
     paddingBottom: Space.sm,
-    gap: Space.sm,
+    gap: Space.md,
   },
   control: {
-    minWidth: 72,
-    minHeight: HitTarget.comfortable,
+    width: CONTROL_SIZE,
+    height: CONTROL_SIZE,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Space.xxs,
-    borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    paddingHorizontal: Space.sm,
-    paddingVertical: Space.xs,
+    borderRadius: Radius.full,
+    borderWidth: 1,
   },
-  label: { ...TypeStyle.helper, fontFamily: TypeStyle.label.fontFamily, textAlign: 'center' },
   title: { ...TypeStyle.title, flex: 1, textAlign: 'center' },
 });

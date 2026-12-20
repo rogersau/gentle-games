@@ -16,6 +16,7 @@ import {
   useOfflineSpeechAvailable,
 } from '../../utils/offlineNarration';
 import { useThemeColors } from '../../utils/theme';
+import { Mochi } from '../../components/Mochi';
 import { HitTarget, Radius, Space, TypeStyle, tonalLip } from '../tokens';
 import { AppButton } from './AppButton';
 import { AppModal } from './AppModal';
@@ -140,19 +141,17 @@ export const GamePrompt: React.FC<{ prompt: string }> = ({ prompt }) => {
     };
   }, [owner, prompt, audible, settings.language]);
 
+  // A quiet line of words above the well: no boxed sheet, just calm ink on paper.
   return (
-    <View
-      style={[
-        styles.prompt,
-        { backgroundColor: colors.surface, borderColor: colors.line ?? colors.border },
-        tonalLip(colors.lip ?? colors.border, false, Space.sm),
-      ]}
-    >
+    <View style={styles.prompt}>
       {speechAvailable && (
         <Pressable
           style={({ pressed }) => [
             styles.hearButton,
-            { backgroundColor: colors.sea ?? colors.sky ?? colors.surface },
+            {
+              backgroundColor: colors.sea ?? colors.sky ?? colors.surface,
+              borderColor: colors.line ?? colors.border,
+            },
             tonalLip(colors.lip ?? colors.border, pressed),
           ]}
           hitSlop={4}
@@ -164,7 +163,7 @@ export const GamePrompt: React.FC<{ prompt: string }> = ({ prompt }) => {
           <ControlIcon
             name='sound'
             color={colors.seaInk ?? colors.skyInk ?? colors.text}
-            size={22}
+            size={20}
           />
         </Pressable>
       )}
@@ -186,24 +185,40 @@ export const GameCompletion: React.FC<{
 }> = ({ message, onReplay, onHome, testID }) => {
   const { t } = useTranslation();
   const { colors } = useThemeColors();
-  // Pebble & Paper success: moss fill with a 2px moss-ink ring and tick.
+  const { settings } = useSettings();
+  // Pebble & Paper `.done`: a calm paper sheet with a moss tick (and sleepy Mochi when a
+  // grown-up has Mochi turned on), the words, then one clear Play again pill.
   const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
   const mossFill = colors.moss ?? colors.sage ?? colors.success;
+  const showMochi = settings?.showMochiInGames === true;
   return (
     <View
-      style={[styles.completion, { backgroundColor: mossFill, borderColor: mossInk }]}
+      style={[
+        styles.completion,
+        { backgroundColor: colors.surface, borderColor: colors.line ?? colors.border },
+        tonalLip(colors.lip ?? colors.border, false, Space.xs),
+      ]}
       testID={testID}
     >
       <View
-        style={[styles.completionBadge, { backgroundColor: colors.surface, borderColor: mossInk }]}
+        style={styles.completionArt}
         aria-hidden
         accessibilityElementsHidden
         importantForAccessibility='no-hide-descendants'
       >
-        <ControlIcon name='check' color={mossInk} size={24} strokeWidth={2.5} />
+        {showMochi ? <Mochi size='sm' animate={false} testID='game-completion-mochi' /> : null}
+        <View
+          style={[
+            styles.completionBadge,
+            showMochi && styles.completionBadgeTucked,
+            { backgroundColor: mossFill, borderColor: mossInk },
+          ]}
+        >
+          <ControlIcon name='check' color={mossInk} size={showMochi ? 18 : 24} strokeWidth={2.5} />
+        </View>
       </View>
       <Text
-        style={[TypeStyle.prompt, styles.completionText, { color: mossInk }]}
+        style={[TypeStyle.title, styles.completionText, { color: colors.text }]}
         accessibilityLiveRegion='polite'
       >
         {message}
@@ -213,7 +228,7 @@ export const GameCompletion: React.FC<{
           label={t('common.playAgain')}
           icon='repeat'
           onPress={onReplay}
-          variant='secondary'
+          variant='primary'
           size='lg'
           fullWidth
           testID='game-play-again'
@@ -241,17 +256,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.md,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    paddingHorizontal: Space.md,
-    minHeight: HitTarget.comfortable,
-    paddingVertical: Space.sm,
-    marginBottom: Space.sm,
+    paddingHorizontal: Space.xs,
+    minHeight: HitTarget.min,
+    paddingBottom: Space.sm,
   },
   hearButton: {
     width: HitTarget.min,
     height: HitTarget.min,
     borderRadius: Radius.full,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -284,11 +297,17 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 460,
     borderRadius: Radius.card,
-    borderWidth: 2,
-    padding: Space.lg,
+    borderWidth: 1,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.xl,
+    paddingBottom: Space.lg,
     gap: Space.md,
     alignItems: 'center',
-    marginVertical: Space.xs,
+    marginTop: Space.xs,
+  },
+  completionArt: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   completionBadge: {
     width: HitTarget.min,
@@ -297,6 +316,13 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  completionBadgeTucked: {
+    position: 'absolute',
+    right: -Space.md,
+    bottom: 0,
+    width: 32,
+    height: 32,
   },
   completionText: { textAlign: 'center' },
   completionActions: {

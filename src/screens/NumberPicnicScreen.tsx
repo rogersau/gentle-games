@@ -8,7 +8,7 @@ import { useSettings } from '../context/SettingsContext';
 import { getNumberPicnicPoolSize, useNumberPicnicGame } from '../utils/numberPicnicLogic';
 import { useThemeColors } from '../utils/theme';
 import { AppScreen, GameHeader, AppCard, AppButton } from '../ui/components';
-import { Space, TypeStyle } from '../ui/tokens';
+import { Radius, Space, TypeStyle } from '../ui/tokens';
 import { useLayout } from '../ui/useLayout';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import {
@@ -17,6 +17,7 @@ import {
   PicnicBasket,
   PicnicBlanket,
 } from '../components/numberpicnic';
+import type { NumberPicnicChoiceTone } from '../components/numberpicnic/NumberPicnicChoice';
 import { getGameSettings, maxQuantityToStage } from '../games/settings';
 import type { TranslationKey } from '../i18n/types';
 
@@ -60,6 +61,20 @@ export const NumberPicnicScreen: React.FC = () => {
   });
 
   const { mode, targetCount, representation, comparison } = prompt;
+  // Visual-only memory of the last tapped choice, scoped to the current prompt.
+  const [lastPick, setLastPick] = useState<{
+    prompt: typeof prompt;
+    id: string;
+    correct: boolean;
+  } | null>(null);
+  const wrongPickId =
+    lastPick && lastPick.prompt === prompt && !lastPick.correct ? lastPick.id : null;
+  useEffect(() => {
+    if (!wrongPickId) return;
+    // A mismatch gently dims, then quietly returns.
+    const timer = setTimeout(() => setLastPick(null), 1200);
+    return () => clearTimeout(timer);
+  }, [wrongPickId]);
   useEffect(() => {
     if (!autoAdvance || !isComplete) return;
     const timer = setTimeout(() => {
@@ -121,6 +136,23 @@ export const NumberPicnicScreen: React.FC = () => {
             : best,
         )
       : undefined;
+  const correctChoiceId = (() => {
+    if (mode === 'more-fewer') {
+      if (!comparison || prompt.groups.length === 0) return undefined;
+      return prompt.groups.reduce((best, group) =>
+        (comparison === 'more' ? group.quantity > best.quantity : group.quantity < best.quantity)
+          ? group
+          : best,
+      ).id;
+    }
+    return prompt.choices.find((choice) => choice.quantity === targetCount)?.id;
+  })();
+  const choiceTone = (id: string): NumberPicnicChoiceTone => {
+    if (isComplete) return id === correctChoiceId ? 'matched' : 'idle';
+    if (id === wrongPickId) return 'dimmed';
+    if (phase === 'modelled' && id === correctChoiceId) return 'hint';
+    return 'idle';
+  };
   const groupTitle = (id: string) =>
     t(id === 'left' ? 'games.numberPicnic.groups.left' : 'games.numberPicnic.groups.right');
   const groupLabel = (group: { id: string; quantity: number }) =>
@@ -247,7 +279,11 @@ export const NumberPicnicScreen: React.FC = () => {
                           <View key={index} style={styles.exampleDot} />
                         ))}
                         {isExampleAnswer && (
-                          <ControlIcon name='check' color={colors.text} size={18} />
+                          <ControlIcon
+                            name='check'
+                            color={colors.mossInk ?? colors.sageInk ?? colors.text}
+                            size={18}
+                          />
                         )}
                       </View>
                     );
@@ -338,8 +374,11 @@ export const NumberPicnicScreen: React.FC = () => {
                       ? 'games.numberPicnic.numeralChoiceHint'
                       : 'games.numberPicnic.choiceHint',
                   )}
-                  onPress={() => handleChoice(choice.id)}
+                  onPress={() =>
+                    setLastPick({ prompt, id: choice.id, correct: handleChoice(choice.id) })
+                  }
                   disabled={isComplete}
+                  tone={choiceTone(choice.id)}
                   testID={`number-picnic-choice-${choice.id}`}
                 />
               ))}
@@ -426,10 +465,11 @@ const createStyles = (colors: ThemeColors) =>
     compactBasket: { marginBottom: Space.base, zIndex: 1 },
     blanket: { marginBottom: Space.md },
     feedback: {
-      ...TypeStyle.bodySm,
+      ...TypeStyle.body,
       color: colors.text,
       textAlign: 'center',
       marginBottom: Space.sm,
+      maxWidth: 432,
     },
     controls: {
       width: '100%',
@@ -444,15 +484,15 @@ const createStyles = (colors: ThemeColors) =>
       paddingVertical: Space.xs,
       paddingHorizontal: Space.xs,
       backgroundColor: colors.background,
-      borderTopWidth: 1,
-      borderTopColor: colors.borderSubtle,
+      borderTopWidth: 1.5,
+      borderTopColor: colors.line ?? colors.borderSubtle,
     },
     choices: {
       width: '100%',
       maxWidth: 568,
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: Space.sm,
+      gap: Space.md,
       justifyContent: 'center',
       marginBottom: Space.md,
     },
@@ -464,10 +504,18 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       borderWidth: 2,
       borderColor: 'transparent',
-      borderRadius: 12,
+      borderRadius: Radius.control,
       paddingHorizontal: Space.sm,
       gap: Space.xs,
     },
-    exampleAnswer: { borderColor: colors.primary },
-    exampleDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.textLight },
+    exampleAnswer: {
+      backgroundColor: colors.moss ?? colors.sage ?? colors.success,
+      borderColor: colors.mossInk ?? colors.sageInk ?? colors.text,
+    },
+    exampleDot: {
+      width: 12,
+      height: 12,
+      borderRadius: Radius.full,
+      backgroundColor: colors.honeyInk ?? colors.textLight,
+    },
   });

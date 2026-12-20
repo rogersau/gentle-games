@@ -1,7 +1,9 @@
 import { GamePicture } from '../../ui/components/GamePicture';
 import React, { useEffect, useRef, useMemo } from 'react';
 import { Animated, TouchableOpacity, StyleSheet, View, ViewStyle, Easing } from 'react-native';
-import { Space } from '../../ui/tokens';
+import { Lip, Radius, Space } from '../../ui/tokens';
+import type { ThemeColors } from '../../types';
+import { useThemeColors } from '../../utils/theme';
 import { useAnimationEnabled } from '../../ui/animations';
 
 interface PicnicItemProps {
@@ -28,6 +30,8 @@ export const PicnicItem: React.FC<PicnicItemProps> = ({
   testID,
 }) => {
   const animationsEnabled = useAnimationEnabled();
+  const { colors } = useThemeColors();
+  const themed = useMemo(() => createThemedStyles(colors), [colors]);
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const translateY = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(1)).current;
@@ -88,7 +92,7 @@ export const PicnicItem: React.FC<PicnicItemProps> = ({
       accessibilityHint={accessibilityHint}
       testID={testID}
     >
-      <Animated.View style={[styles.container, animatedStyle, style]}>
+      <Animated.View style={[styles.container, themed.tile, animatedStyle, style]}>
         <GamePicture name={emoji} size={36} />
       </Animated.View>
     </TouchableOpacity>
@@ -99,11 +103,32 @@ interface PicnicItemPlaceholderProps {
   style?: ViewStyle;
 }
 
-export const PicnicItemPlaceholder: React.FC<PicnicItemPlaceholderProps> = ({ style }) => (
-  <View style={[styles.container, styles.placeholder, style]}>
-    <View style={styles.placeholderInner} />
-  </View>
-);
+export const PicnicItemPlaceholder: React.FC<PicnicItemPlaceholderProps> = ({ style }) => {
+  const { colors } = useThemeColors();
+  const themed = useMemo(() => createThemedStyles(colors), [colors]);
+  return (
+    <View style={[styles.container, styles.placeholder, themed.placeholder, style]}>
+      <View style={[styles.placeholderInner, themed.placeholderInner]} />
+    </View>
+  );
+};
+
+// Paper tiles with a solid tonal lip; empty spots are quiet dashed wells (no black tints).
+const createThemedStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    tile: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line ?? colors.border,
+      borderBottomColor: colors.lip ?? colors.border,
+    },
+    placeholder: {
+      backgroundColor: colors.sunken ?? colors.surfaceGame,
+      borderColor: colors.line ?? colors.border,
+    },
+    placeholderInner: {
+      backgroundColor: colors.lip ?? colors.border,
+    },
+  });
 
 const styles = StyleSheet.create({
   container: {
@@ -112,18 +137,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     margin: Space.xs,
+    borderRadius: Radius.control,
+    borderWidth: 1.5,
+    borderBottomWidth: Lip.width,
   },
   placeholder: {
-    backgroundColor: 'rgba(0, 0, 0, 0.03)',
-    borderRadius: 12,
-    borderWidth: 2,
+    borderBottomWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(0, 0, 0, 0.1)',
   },
   placeholderInner: {
     width: 24,
     height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+    borderRadius: Radius.full,
+    opacity: 0.6,
   },
 });

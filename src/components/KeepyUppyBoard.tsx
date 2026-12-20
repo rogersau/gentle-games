@@ -406,15 +406,17 @@ const createStyles = (colors: ThemeColors, isDark: boolean) => {
       borderWidth: 1.5,
       borderColor: line,
     },
+    // A soft matte tonal patch (gouache shading), not a glossy highlight.
     balloonShine: {
       position: 'absolute',
-      top: 11,
-      left: 10,
-      width: 16,
-      height: 16,
+      top: 10,
+      left: 9,
+      width: 13,
+      height: 20,
       borderRadius: Radius.full,
       backgroundColor: paper,
-      opacity: isDark ? 0.25 : 0.45,
+      opacity: isDark ? 0.16 : 0.3,
+      transform: [{ rotate: '18deg' }],
     },
     balloonKnot: {
       width: 0,

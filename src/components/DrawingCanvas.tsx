@@ -27,7 +27,7 @@ import Svg, { Path, Circle, Rect, Polygon, Line } from 'react-native-svg';
 import { ThemeColors } from '../types';
 import { useThemeColors } from '../utils/theme';
 import { webGameDragSurface } from '../utils/pwaInteractionGuards';
-import { Space, Radius, TypeStyle, ON_ACCENT_TEXT } from '../ui/tokens';
+import { Space, Radius, TypeStyle, ON_ACCENT_TEXT, Lip, tonalLip } from '../ui/tokens';
 import type { TranslationKey } from '../i18n/types';
 import {
   compactDrawingHistory,
@@ -219,11 +219,14 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
       onHistoryChange,
       onInstructionChange,
       hideClear = false,
-      canvasBackgroundColor = '#FFFFFF',
+      canvasBackgroundColor: canvasBackgroundColorProp,
     },
     ref,
   ) => {
     const { colors } = useThemeColors();
+    const canvasBackgroundColor = canvasBackgroundColorProp ?? colors.surface;
+    const activeInk = colors.actionInk ?? ON_ACCENT_TEXT;
+    const guideColor = colors.seaInk ?? colors.outline;
     const { t } = useTranslation();
     const themedStyles = useMemo(() => createThemedStyles(colors), [colors]);
     const [drawing, setDrawing] = useState(() => ({
@@ -565,9 +568,10 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
             y1={0}
             x2={centerX}
             y2={height}
-            stroke='#A8D8EA'
-            strokeWidth={2}
-            strokeDasharray='8,4'
+            stroke={guideColor}
+            strokeOpacity={0.55}
+            strokeWidth={1.5}
+            strokeDasharray='6,6'
           />
         );
       }
@@ -580,18 +584,20 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               y1={0}
               x2={centerX}
               y2={height}
-              stroke='#A8D8EA'
-              strokeWidth={2}
-              strokeDasharray='8,4'
+              stroke={guideColor}
+              strokeOpacity={0.55}
+              strokeWidth={1.5}
+              strokeDasharray='6,6'
             />
             <Line
               x1={0}
               y1={centerY}
               x2={width}
               y2={centerY}
-              stroke='#A8D8EA'
-              strokeWidth={2}
-              strokeDasharray='8,4'
+              stroke={guideColor}
+              strokeOpacity={0.55}
+              strokeWidth={1.5}
+              strokeDasharray='6,6'
             />
           </>
         );
@@ -602,39 +608,47 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
     return (
       <View style={styles.container}>
-        {/* Canvas */}
+        {/* Canvas: a paper sheet resting on the table, with a solid tonal lip */}
         <View
-          testID='drawing-canvas-container'
           style={[
-            styles.canvasContainer,
-            { width, height, backgroundColor: canvasBackgroundColor },
+            styles.canvasFrame,
+            themedStyles.canvasFrame,
+            { backgroundColor: canvasBackgroundColor },
           ]}
         >
-          <Svg
-            width={width}
-            height={height}
-            style={[styles.canvas, { backgroundColor: canvasBackgroundColor }]}
-          >
-            {glitterDefs}
-            {/* Canvas background */}
-            <Path d={`M 0 0 H ${width} V ${height} H 0 Z`} fill={canvasBackgroundColor} />
-
-            {renderedHistory}
-
-            {activeGesture && getGestureEntries(activeGesture).map(renderHistoryEntry)}
-
-            {renderSymmetryGuides()}
-          </Svg>
-
           <View
-            {...webGameDragSurface}
-            collapsable={false}
+            testID='drawing-canvas-container'
             style={[
-              styles.touchOverlay,
-              Platform.OS === 'web' && ({ touchAction: 'none' } as ViewStyle),
+              styles.canvasContainer,
+              { width, height, backgroundColor: canvasBackgroundColor },
             ]}
-            {...panResponder.panHandlers}
-          />
+          >
+            <Svg
+              width={width}
+              height={height}
+              style={[styles.canvas, { backgroundColor: canvasBackgroundColor }]}
+            >
+              {glitterDefs}
+              {/* Canvas background */}
+              <Path d={`M 0 0 H ${width} V ${height} H 0 Z`} fill={canvasBackgroundColor} />
+
+              {renderedHistory}
+
+              {activeGesture && getGestureEntries(activeGesture).map(renderHistoryEntry)}
+
+              {renderSymmetryGuides()}
+            </Svg>
+
+            <View
+              {...webGameDragSurface}
+              collapsable={false}
+              style={[
+                styles.touchOverlay,
+                Platform.OS === 'web' && ({ touchAction: 'none' } as ViewStyle),
+              ]}
+              {...panResponder.panHandlers}
+            />
+          </View>
         </View>
 
         {!onInstructionChange && (
@@ -644,7 +658,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
         )}
         {/* Toolbar */}
         <View style={[styles.toolbar, { paddingBottom: Math.max(8, bottomInset) }]}>
-          <View style={styles.colorPalette}>
+          <View style={[styles.colorPalette, themedStyles.tray]}>
             {allColors.map((color) => {
               const isCustomColor = customColors.includes(color);
               const isSelected = selectedColor === color && tool !== 'eraser';
@@ -654,8 +668,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                   testID='palette-color-button'
                   style={[
                     styles.colorButton,
-                    { backgroundColor: color },
-                    isSelected ? styles.selectedColor : undefined,
+                    isSelected ? themedStyles.swatchRingSelected : undefined,
                   ]}
                   onPress={() => handleColorSelect(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
@@ -664,13 +677,15 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                   accessibilityHint={colorButtonHint}
                   accessibilityState={{ selected: isSelected }}
                   {...{ 'aria-pressed': isSelected }}
-                />
+                >
+                  <View style={[styles.swatch, themedStyles.swatch, { backgroundColor: color }]} />
+                </TouchableOpacity>
               );
             })}
 
             <TouchableOpacity
               testID='open-color-picker'
-              style={[styles.colorButton, styles.customColorButton, themedStyles.toolButton]}
+              style={[styles.colorButton, styles.customColorButton, themedStyles.customColorButton]}
               onPress={handleOpenColorPicker}
               hitSlop={COLOR_BUTTON_HIT_SLOP}
               accessibilityRole='button'
@@ -694,9 +709,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               accessibilityState={{ selected: tool === 'pen' }}
             >
               <GamePicture name='pencil' size={26} />
-              <Text
-                style={[styles.toolLabel, { color: tool === 'pen' ? ON_ACCENT_TEXT : colors.text }]}
-              >
+              <Text style={[styles.toolLabel, { color: tool === 'pen' ? activeInk : colors.text }]}>
                 {t('games.drawing.tools.pen')}
               </Text>
             </TouchableOpacity>
@@ -715,14 +728,11 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
             >
               <ControlIcon
                 name='sparkle'
-                color={tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text}
+                color={tool === 'sparkle' ? activeInk : colors.text}
                 size={26}
               />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'sparkle' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'sparkle' ? activeInk : colors.text }]}
               >
                 {t('games.drawing.tools.sparkle')}
               </Text>
@@ -741,14 +751,11 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
             >
               <ControlIcon
                 name={shape.type}
-                color={tool === 'shape' ? ON_ACCENT_TEXT : colors.text}
+                color={tool === 'shape' ? activeInk : colors.text}
                 size={26}
               />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'shape' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'shape' ? activeInk : colors.text }]}
               >
                 {t('games.drawing.tools.shapes')}
               </Text>
@@ -771,7 +778,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               <Text
                 style={[
                   styles.toolLabel,
-                  { color: symmetryMode !== 'none' ? ON_ACCENT_TEXT : colors.text },
+                  { color: symmetryMode !== 'none' ? activeInk : colors.text },
                 ]}
               >
                 {t(`games.drawing.mirrorState.${symmetryMode}`)}
@@ -791,14 +798,11 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
             >
               <ControlIcon
                 name='eraser'
-                color={tool === 'eraser' ? ON_ACCENT_TEXT : colors.text}
+                color={tool === 'eraser' ? activeInk : colors.text}
                 size={26}
               />
               <Text
-                style={[
-                  styles.toolLabel,
-                  { color: tool === 'eraser' ? ON_ACCENT_TEXT : colors.text },
-                ]}
+                style={[styles.toolLabel, { color: tool === 'eraser' ? activeInk : colors.text }]}
               >
                 {t('games.drawing.tools.eraser')}
               </Text>
@@ -808,7 +812,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               style={[
                 styles.toolButton,
                 themedStyles.toolButton,
-                !canUndo && { backgroundColor: colors.sunken, borderColor: colors.line },
+                !canUndo && themedStyles.toolButtonDisabled,
               ]}
               onPress={handleUndo}
               disabled={!canUndo}
@@ -833,7 +837,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                 style={[
                   styles.toolButton,
                   themedStyles.toolButton,
-                  !canClear && { backgroundColor: colors.sunken, borderColor: colors.outline },
+                  !canClear && themedStyles.toolButtonDisabled,
                 ]}
                 onPress={handleClear}
                 disabled={!canClear}
@@ -842,8 +846,14 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                 accessibilityHint={t('games.drawing.clearHint')}
                 accessibilityState={{ disabled: !canClear }}
               >
-                <ControlIcon name='bin' color={colors.text} size={26} />
-                <Text style={[styles.toolLabel, { color: colors.text }]}>
+                <ControlIcon
+                  name='bin'
+                  color={canClear ? colors.text : colors.textLight}
+                  size={26}
+                />
+                <Text
+                  style={[styles.toolLabel, { color: canClear ? colors.text : colors.textLight }]}
+                >
                   {t('games.drawing.tools.clear')}
                 </Text>
               </TouchableOpacity>
@@ -902,9 +912,8 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                   key={color}
                   testID='color-picker-preset-button'
                   style={[
-                    styles.gridColorButton,
-                    { backgroundColor: color },
-                    isSelected ? styles.gridColorSelected : undefined,
+                    styles.colorButton,
+                    isSelected ? themedStyles.swatchRingSelected : undefined,
                   ]}
                   onPress={() => selectPresetColor(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
@@ -913,7 +922,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                   accessibilityHint={t('games.drawing.colourPickerPresetHint')}
                   accessibilityState={{ selected: isSelected }}
                   {...{ 'aria-pressed': isSelected }}
-                />
+                >
+                  <View style={[styles.swatch, themedStyles.swatch, { backgroundColor: color }]} />
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -946,15 +957,11 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                   accessibilityLabel={label}
                   accessibilityState={{ selected }}
                 >
-                  <ControlIcon
-                    name={type}
-                    color={selected ? ON_ACCENT_TEXT : colors.text}
-                    size={32}
-                  />
+                  <ControlIcon name={type} color={selected ? activeInk : colors.text} size={32} />
                   <Text
                     style={[
                       styles.shapeLabel,
-                      selected ? styles.selectedLabel : themedStyles.modalText,
+                      selected ? themedStyles.selectedLabel : themedStyles.modalText,
                     ]}
                   >
                     {label}
@@ -984,13 +991,13 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
                 >
                   <ControlIcon
                     name={shapeChoice.type}
-                    color={selected ? ON_ACCENT_TEXT : colors.text}
+                    color={selected ? activeInk : colors.text}
                     size={iconSize}
                   />
                   <Text
                     style={[
                       styles.sizeControlText,
-                      selected ? styles.selectedLabel : themedStyles.modalText,
+                      selected ? themedStyles.selectedLabel : themedStyles.modalText,
                     ]}
                   >
                     {t(label)}
@@ -1021,15 +1028,40 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
   },
 );
 
-const createThemedStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+const createThemedStyles = (colors: ThemeColors) => {
+  const line = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+  const actionFill = colors.action ?? colors.primary;
+  const actionLip = colors.actionLip ?? actionFill;
+  const sunken = colors.sunken ?? colors.surfaceGame;
+  return StyleSheet.create({
     modalText: { color: colors.text },
-    toolButton: { backgroundColor: colors.surface, borderColor: colors.border },
+    selectedLabel: { color: colors.actionInk ?? ON_ACCENT_TEXT },
+    canvasFrame: { borderColor: line, borderBottomColor: lip },
+    tray: { backgroundColor: sunken },
+    swatch: { borderColor: line },
+    swatchRingSelected: { borderColor: colors.text },
+    customColorButton: { backgroundColor: colors.surface, borderColor: colors.outline ?? line },
+    toolButton: {
+      backgroundColor: colors.surface,
+      borderColor: line,
+      ...tonalLip(lip),
+    },
     toolButtonActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: actionFill,
+      borderColor: actionLip,
+      borderBottomColor: actionLip,
+    },
+    // Disabled: flat on the well, no lip. The margin keeps neighbours from moving.
+    toolButtonDisabled: {
+      backgroundColor: sunken,
+      borderColor: line,
+      borderBottomColor: line,
+      borderBottomWidth: 1.5,
+      marginBottom: Lip.width - 1.5,
     },
   });
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -1037,20 +1069,18 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
   },
+  canvasFrame: {
+    borderRadius: Radius.card,
+    borderWidth: 1.5,
+    borderBottomWidth: Lip.width,
+    overflow: 'hidden',
+  },
   canvasContainer: {
     position: 'relative',
-    borderRadius: Radius.lg,
+    borderRadius: Radius.card - 2,
     overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
-  canvas: {
-    backgroundColor: '#FFFFFF',
-  },
+  canvas: {},
   touchOverlay: {
     position: 'absolute',
     top: 0,
@@ -1068,239 +1098,123 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    paddingHorizontal: Space.xs,
+    alignSelf: 'center',
+    maxWidth: '100%',
+    paddingHorizontal: Space.sm,
     paddingVertical: Space.xs,
     gap: Space.sm,
     alignItems: 'center',
+    borderRadius: Radius.card,
   },
-  toolbarScroll: {
-    width: '100%',
-    flexGrow: 0,
-  },
+  // A constant 2.5px ring: transparent until selected, so nothing grows or jumps.
   colorButton: {
     width: 48,
     height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
+    borderRadius: Radius.full,
+    borderWidth: 2.5,
+    borderColor: 'transparent',
+    padding: 2,
+  },
+  swatch: {
+    flex: 1,
+    borderRadius: Radius.full,
+    borderWidth: 1.5,
   },
   customColorButton: {
-    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    padding: 0,
     justifyContent: 'center',
     alignItems: 'center',
   },
   plusText: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: '#5A5A5A',
-  },
-  selectedColor: {
-    borderColor: '#5A5A5A',
-    borderWidth: 3,
-    transform: [{ scale: 1.1 }],
+    ...TypeStyle.title,
+    textAlign: 'center',
   },
   toolButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     width: '100%',
-    gap: 8,
-    marginTop: 8,
+    gap: Space.sm,
+    marginTop: Space.sm,
     paddingHorizontal: Space.xs,
     alignItems: 'center',
   },
   toolButton: {
-    backgroundColor: '#FFFFFF',
     width: '30%',
     maxWidth: 112,
     minHeight: 60,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
-    paddingVertical: 10,
+    paddingHorizontal: Space.xs,
+    paddingVertical: Space.sm,
     borderRadius: Radius.full,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
+    borderWidth: 1.5,
   },
   drawingInstruction: { ...TypeStyle.bodySm, textAlign: 'center', marginTop: Space.sm },
-  toolLabel: { ...TypeStyle.bodySm, color: ON_ACCENT_TEXT, textAlign: 'center' },
-  toolIndicator: {
-    marginTop: 8,
-    alignItems: 'center',
-  },
-  toolIndicatorText: {
-    fontSize: 15,
-    color: '#5A5A5A',
-    marginBottom: 4,
-  },
-  sizeControls: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  sizeButton: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 15,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
-  },
-  sizeButtonText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#5A5A5A',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalContent: {
-    backgroundColor: '#FFFEF7',
-    borderRadius: Radius.xl,
-    padding: Space.lg,
-    width: '100%',
-    maxWidth: 400,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 10,
-  },
-  modalTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#5A5A5A',
-    textAlign: 'center',
-    marginBottom: 20,
-  },
+  toolLabel: { ...TypeStyle.label, fontSize: 15, textAlign: 'center' },
   modalText: {
-    fontSize: 16,
-    color: '#5A5A5A',
+    ...TypeStyle.body,
     textAlign: 'center',
-    marginBottom: 20,
-    lineHeight: 22,
-  },
-  previewContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space.sm,
-    marginBottom: Space.md,
-  },
-  colorPreview: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 4,
-    borderColor: '#E8E4E1',
-  },
-  colorHex: {
-    fontSize: 15,
-    color: '#5A5A5A',
-    fontWeight: '600',
+    marginBottom: Space.lg,
   },
   colorGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 24,
-  },
-  gridColorButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
-  },
-  gridColorSelected: {
-    borderColor: '#5A5A5A',
-    borderWidth: 3,
-    transform: [{ scale: 1.1 }],
+    gap: Space.sm,
+    marginBottom: Space.xl,
   },
   modalButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: Space.md,
     justifyContent: 'center',
-  },
-  pickerFooter: { marginTop: Space.sm },
-  cancelButton: {
-    backgroundColor: '#E8E4E1',
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 25,
-  },
-  cancelButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#5A5A5A',
-  },
-  selectButton: {
-    backgroundColor: '#A8D8EA',
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 25,
-  },
-  selectButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
   },
   shapeGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 24,
+    gap: Space.sm,
+    marginBottom: Space.xl,
   },
   shapeButton: {
-    backgroundColor: '#FFFFFF',
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
+    padding: Space.md,
+    borderRadius: Radius.card,
+    borderWidth: 1.5,
     alignItems: 'center',
-    minWidth: 80,
+    minWidth: 88,
     minHeight: 104,
     justifyContent: 'center',
+    gap: Space.xs,
   },
   shapeLabel: {
+    ...TypeStyle.label,
     fontSize: 15,
-    color: '#5A5A5A',
-    fontWeight: '600',
   },
   sizeLabel: {
-    fontSize: 16,
-    color: '#5A5A5A',
+    ...TypeStyle.label,
     textAlign: 'center',
-    marginBottom: 12,
-    fontWeight: '600',
+    marginBottom: Space.md,
   },
   sizeOptions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 20,
+    gap: Space.sm,
+    marginBottom: Space.lg,
   },
   sizeControlButton: {
-    backgroundColor: '#FFFFFF',
-    minHeight: 48,
-    minWidth: 72,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
+    minHeight: 56,
+    minWidth: 80,
+    paddingHorizontal: Space.md,
+    paddingVertical: Space.sm,
+    borderRadius: Radius.control,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: Space.xs,
   },
-  selectedLabel: { color: ON_ACCENT_TEXT },
   accessibilityAnnouncement: {
     position: 'absolute',
     left: -1000,
@@ -1308,9 +1222,8 @@ const styles = StyleSheet.create({
     height: 1,
   },
   sizeControlText: {
+    ...TypeStyle.body,
     fontSize: 15,
-    color: '#5A5A5A',
-    fontWeight: '500',
   },
 });
 

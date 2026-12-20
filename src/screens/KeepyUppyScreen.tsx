@@ -10,7 +10,7 @@ import { ThemeColors } from '../types';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 import { AppButton } from '../ui/components';
 import { GameShell } from '../ui/components/GameShell';
-import { Space, TypeStyle } from '../ui/tokens';
+import { Radius, Space, TypeStyle } from '../ui/tokens';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { getGameSettings } from '../games/settings';
@@ -147,11 +147,19 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       justifyContent: 'center',
-      gap: Space.md,
-      marginBottom: Space.md,
+      gap: Space.sm,
+      marginBottom: Space.sm,
     },
+    // Quiet status pills: flat paper chips with a hairline edge (no lip; they are not buttons).
     statText: {
-      ...TypeStyle.buttonSm,
+      ...TypeStyle.label,
       color: colors.text,
+      backgroundColor: colors.surface ?? colors.cardFront,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border ?? colors.cardBack,
+      borderRadius: Radius.full,
+      paddingHorizontal: Space.md,
+      paddingVertical: Space.xxs,
+      overflow: 'hidden',
     },
   });
