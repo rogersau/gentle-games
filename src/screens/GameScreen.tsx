@@ -8,7 +8,6 @@ import { SegmentedControl } from '../ui/components';
 import { GameShell } from '../ui/components/GameShell';
 import { Space, TypeStyle } from '../ui/tokens';
 import { useThemeColors } from '../utils/theme';
-import { useMochi } from '../hooks/useMochi';
 import { useSettings } from '../context/SettingsContext';
 import { getGameSettings, MemorySnapPairCount } from '../games/settings';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
@@ -18,14 +17,9 @@ export const GameScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const { colors } = useThemeColors();
   const { t } = useTranslation();
-  const { celebrate } = useMochi();
   const { settings, updateGameSettings } = useSettings();
   const memorySettings = getGameSettings(settings, 'memory-snap');
-  const { showPressureMetrics, showMilestoneCelebrations } = getGamePresentationPolicy(settings);
-
-  const handleGameComplete = (_time: number) => {
-    celebrate();
-  };
+  const { showPressureMetrics } = getGamePresentationPolicy(settings);
 
   const handleBackPress = () => {
     navigation.goBack();
@@ -67,10 +61,9 @@ export const GameScreen: React.FC = () => {
           {board}
         </GameShell>
       )}
-      onGameComplete={showMilestoneCelebrations ? handleGameComplete : () => undefined}
+      onGameComplete={() => undefined}
       onBackPress={handleBackPress}
       bottomInset={insets.bottom}
-      onPositiveEvent={showMilestoneCelebrations ? celebrate : undefined}
       renderStats={
         showPressureMetrics
           ? ({ time, moves }) => (

@@ -87,3 +87,26 @@ export const DRAWING_COLOR_TRANSLATION_KEYS: Record<string, TranslationKey> = {
   '#008B8B': 'games.drawing.colors.darkCyan',
   '#5F9EA0': 'games.drawing.colors.cadetBlue',
 };
+
+export const toHex = (value: number): string =>
+  Math.max(0, Math.min(255, Math.round(value)))
+    .toString(16)
+    .padStart(2, '0')
+    .toUpperCase();
+
+export const parseHexColor = (hex: string): [number, number, number] | null => {
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (cleaned.length === 3) {
+    const r = Number.parseInt(cleaned[0] + cleaned[0], 16);
+    const g = Number.parseInt(cleaned[1] + cleaned[1], 16);
+    const b = Number.parseInt(cleaned[2] + cleaned[2], 16);
+    return Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b) ? [r, g, b] : null;
+  }
+  if (cleaned.length === 6) {
+    const r = Number.parseInt(cleaned.slice(0, 2), 16);
+    const g = Number.parseInt(cleaned.slice(2, 4), 16);
+    const b = Number.parseInt(cleaned.slice(4, 6), 16);
+    return Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b) ? [r, g, b] : null;
+  }
+  return null;
+};

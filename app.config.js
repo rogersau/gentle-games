@@ -74,7 +74,6 @@ module.exports = {
     'expo-asset',
     'expo-audio',
     'expo-font',
-    'expo-localization',
     [
       '@sentry/react-native/expo',
       {

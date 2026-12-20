@@ -93,15 +93,11 @@ describe('prepare-pwa', () => {
   });
 
   describe('writeManifest', () => {
-    it('generates manifest.json with correct fields', () => {
+    it('generates manifest.webmanifest with required fields and maskable icons', () => {
       pwa.writeManifest();
 
-      expect(mockWriteFileSync).toHaveBeenCalledWith(
-        expect.stringContaining('manifest.webmanifest'),
-        expect.stringContaining('"name": "Gentle Games"'),
-      );
-
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
+      const [writtenPath, writtenContent] = mockWriteFileSync.mock.calls[0];
+      expect(writtenPath).toContain('manifest.webmanifest');
       const manifest = JSON.parse(writtenContent);
 
       expect(manifest.name).toBe('Gentle Games');
@@ -114,16 +110,7 @@ describe('prepare-pwa', () => {
       expect(manifest.categories).toEqual(['games', 'kids', 'education']);
       expect(manifest.prefer_related_applications).toBe(false);
       expect(manifest.icons).toHaveLength(5);
-    });
-
-    it('includes maskable icons with purpose property', () => {
-      pwa.writeManifest();
-
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
-      const manifest = JSON.parse(writtenContent);
-
-      const maskableIcons = manifest.icons.filter((icon) => icon.purpose === 'maskable');
-      expect(maskableIcons).toHaveLength(2);
+      expect(manifest.icons.filter((icon) => icon.purpose === 'maskable')).toHaveLength(2);
     });
   });
 
@@ -152,15 +139,6 @@ describe('prepare-pwa', () => {
       expect(swContent).not.toContain('./metadata.json');
     });
 
-    it('generates service worker with cache name', () => {
-      pwa.writeServiceWorker();
-
-      expect(mockWriteFileSync).toHaveBeenCalledWith(
-        expect.stringContaining('sw.js'),
-        expect.stringContaining('const CACHE_NAME'),
-      );
-    });
-
     it('includes install event handler without automatic skipWaiting and activates on explicit update message', () => {
       pwa.writeServiceWorker();
 
@@ -175,87 +153,33 @@ describe('prepare-pwa', () => {
       expect(swContent).toContain('ACTIVATE_UPDATE');
       expect(swContent).toContain('self.skipWaiting()');
     });
-
-    it('includes activate event handler', () => {
-      pwa.writeServiceWorker();
-
-      const swContent = mockWriteFileSync.mock.calls[0][1];
-      expect(swContent).toContain("self.addEventListener('activate'");
-      expect(swContent).toContain('caches.delete');
-    });
-
-    it('includes fetch event handler for navigation requests', () => {
-      pwa.writeServiceWorker();
-
-      const swContent = mockWriteFileSync.mock.calls[0][1];
-      expect(swContent).toContain("self.addEventListener('fetch'");
-      expect(swContent).toContain("request.mode === 'navigate'");
-      expect(swContent).toContain('caches.match');
-    });
-
-    it('includes cache entries for all required icons', () => {
-      pwa.writeServiceWorker();
-
-      const swContent = mockWriteFileSync.mock.calls[0][1];
-      expect(swContent).toContain('./icons/icon-192x192.png');
-      expect(swContent).toContain('./icons/icon-512x512.png');
-    });
   });
 
   describe('patchIndexHtml', () => {
-    it('adds manifest link when not present', () => {
-      mockReadFileSync.mockReturnValue('<html><head></head><body></body></html>');
-
-      pwa.patchIndexHtml();
-
-      expect(mockWriteFileSync).toHaveBeenCalledWith(
-        expect.stringContaining('index.html'),
-        expect.stringContaining('rel="manifest"'),
+    it('adds manifest, icons, viewport meta, and service worker tags while preserving existing content', () => {
+      mockReadFileSync.mockReturnValue(
+        '<html><head><title>Test</title></head><body><div>Content</div></body></html>',
       );
-    });
-
-    it('adds apple-touch-icon link', () => {
-      mockReadFileSync.mockReturnValue('<html><head></head><body></body></html>');
 
       pwa.patchIndexHtml();
 
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
+      const [writtenPath, writtenContent] = mockWriteFileSync.mock.calls[0];
+      expect(writtenPath).toContain('index.html');
+      expect(writtenContent).toContain('rel="manifest"');
       expect(writtenContent).toContain('rel="apple-touch-icon"');
       expect(writtenContent).toContain('./icons/icon-180x180.png');
-    });
-
-    it('adds favicon links', () => {
-      mockReadFileSync.mockReturnValue('<html><head></head><body></body></html>');
-
-      pwa.patchIndexHtml();
-
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
       expect(writtenContent).toContain('rel="icon"');
       expect(writtenContent).toContain('./icons/icon-32x32.png');
-    });
-
-    it('adds service worker registration script', () => {
-      mockReadFileSync.mockReturnValue('<html><head></head><body></body></html>');
-
-      pwa.patchIndexHtml();
-
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
       expect(writtenContent).toContain('serviceWorker.register');
       expect(writtenContent).toContain('navigator.serviceWorker');
-    });
-
-    it('adds kid-safe viewport and installed-app meta tags', () => {
-      mockReadFileSync.mockReturnValue('<html><head></head><body></body></html>');
-
-      pwa.patchIndexHtml();
-
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
       expect(writtenContent).toContain(
         `<meta name="viewport" content="${pwa.VIEWPORT_CONTENT}" />`,
       );
       expect(writtenContent).toContain('apple-mobile-web-app-capable');
       expect(writtenContent).toContain('mobile-web-app-capable');
       expect(writtenContent).toContain('format-detection');
+      expect(writtenContent).toContain('<title>Test</title>');
+      expect(writtenContent).toContain('<div>Content</div>');
     });
 
     it('updates existing manifest link with version', () => {
@@ -304,18 +228,6 @@ describe('prepare-pwa', () => {
       expect(writtenContent.match(/serviceWorker\.register\(/g)).toHaveLength(1);
       expect(writtenContent).toContain("register('./sw.js', { updateViaCache: 'none' })");
       expect(writtenContent).toContain('registration.update()');
-    });
-
-    it('preserves existing content when adding manifest', () => {
-      mockReadFileSync.mockReturnValue(
-        '<html><head><title>Test</title></head><body><div>Content</div></body></html>',
-      );
-
-      pwa.patchIndexHtml();
-
-      const writtenContent = mockWriteFileSync.mock.calls[0][1];
-      expect(writtenContent).toContain('<title>Test</title>');
-      expect(writtenContent).toContain('<div>Content</div>');
     });
   });
 
@@ -374,15 +286,7 @@ describe('prepare-pwa', () => {
       }).toThrow('PWA asset not found');
     });
 
-    it('creates icons output directory', () => {
-      pwa.run();
-
-      expect(mockMkdirSync).toHaveBeenCalledWith(expect.stringContaining('icons'), {
-        recursive: true,
-      });
-    });
-
-    it('copies all PNG files from PWA assets', () => {
+    it('copies PNG icons, generates manifest and service worker, and patches index.html', () => {
       mockReaddirSync.mockReturnValue([
         'icon-32x32.png',
         'icon-180x180.png',
@@ -395,39 +299,20 @@ describe('prepare-pwa', () => {
 
       pwa.run();
 
+      expect(mockMkdirSync).toHaveBeenCalledWith(expect.stringContaining('icons'), {
+        recursive: true,
+      });
       expect(mockCopyFileSync).toHaveBeenCalledTimes(6);
-    });
-
-    it('outputs success message when complete', () => {
-      pwa.run();
-
-      expect(consoleLogSpy).toHaveBeenCalledWith('PWA assets prepared in dist/');
-    });
-
-    it('calls writeManifest during run', () => {
-      pwa.run();
-
       expect(mockWriteFileSync).toHaveBeenCalledWith(
         expect.stringContaining('manifest.webmanifest'),
         expect.any(String),
       );
-    });
-
-    it('calls writeServiceWorker during run', () => {
-      pwa.run();
-
       expect(mockWriteFileSync).toHaveBeenCalledWith(
         expect.stringContaining('sw.js'),
         expect.any(String),
       );
-    });
-
-    it('calls patchIndexHtml during run', () => {
-      mockReadFileSync.mockReturnValue('<html><head></head><body></body></html>');
-
-      pwa.run();
-
       expect(mockReadFileSync).toHaveBeenCalledWith(expect.stringContaining('index.html'), 'utf8');
+      expect(consoleLogSpy).toHaveBeenCalledWith('PWA assets prepared in dist/');
     });
   });
 });

@@ -10,7 +10,6 @@ jest.mock('../../utils/theme', () => ({
       border: '#E8E4E1',
       primary: '#A8D8EA',
       success: '#B8E6B8',
-      danger: '#E8A0A0',
       text: '#5A5A5A',
       textLight: '#8A8A8A',
     },

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, View, ViewStyle } from 'react-native';
 import type { GameId } from '../../games/registry';
 import { useThemeColors } from '../../utils/theme';
-import { GameIcon } from './GameIcon';
 
 interface GameArtworkProps {
   gameId: GameId;
@@ -53,7 +52,7 @@ const DUSK_ARTWORK_OPACITY = 0.88;
 /** Stone: a soft paper veil lowers saturation for colour-sensitive play. */
 const STONE_VEIL_OPACITY = 0.32;
 
-export const pebbleRadii = (gameId: GameId, size: number): ViewStyle => {
+const pebbleRadii = (gameId: GameId, size: number): ViewStyle => {
   const [tl, tr, br, bl] = PEBBLE_CORNERS[gameId] ?? DEFAULT_CORNERS;
   return {
     borderTopLeftRadius: Math.round(size * tl),
@@ -73,20 +72,29 @@ export const GameArtwork: React.FC<GameArtworkProps> = ({
   const { colors, resolvedMode } = useThemeColors();
   const [loadFailed, setLoadFailed] = useState(false);
   const source = GAME_ARTWORK[gameId];
+  const radii = pebbleRadii(gameId, size);
 
-  if (!source) {
-    return <GameIcon gameId={gameId} color={fallbackColor} size={size} testID={testID} />;
-  }
-
-  if (loadFailed) {
+  if (!source || loadFailed) {
     return (
-      <GameIcon gameId={gameId} color={fallbackColor} size={size} testID={`${testID}-fallback`} />
+      <View
+        style={[
+          styles.pebble,
+          radii,
+          {
+            width: size,
+            height: size,
+            backgroundColor: fallbackColor ?? colors.sunken ?? colors.surface,
+          },
+          style,
+        ]}
+        testID={loadFailed ? `${testID}-fallback` : testID}
+        pointerEvents='none'
+      />
     );
   }
 
   const isDusk = resolvedMode === 'dark';
   const isStone = resolvedMode === 'stone';
-  const radii = pebbleRadii(gameId, size);
 
   return (
     <View

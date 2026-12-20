@@ -1,8 +1,7 @@
-import { OAT_COLORS, PebbleTint } from '../types';
+import type { PebbleTint } from '../types';
 import type { AppRouteName } from '../types/navigation';
 import { APP_ROUTES } from '../types/navigation';
 import type { TranslationKey } from '../i18n/types';
-import { GAME_OUTCOMES, GameOutcomeDefinition } from './outcomes';
 
 export type GameId =
   | 'memory-snap'
@@ -16,7 +15,6 @@ export type GameId =
   | 'pattern-train'
   | 'number-picnic'
   | 'domino-trail';
-export type GameLaunchMode = 'direct' | 'difficulty-select';
 
 export interface VisibleGamesOptions {
   hiddenGames: readonly GameId[];
@@ -34,11 +32,7 @@ export interface GameDefinition {
    * (fill) and `colors[tintInkKey(tint)]` (ink).
    */
   tint: PebbleTint;
-  /** Oat-palette value of `tint`, kept for consumers that need a static colour. */
-  accentColor: string;
   isUnfinished: boolean;
-  launchMode: GameLaunchMode;
-  outcome: GameOutcomeDefinition;
 }
 
 export const GAME_REGISTRY: readonly GameDefinition[] = [
@@ -48,10 +42,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.memorySnap.name',
     descriptionKey: 'games.memorySnap.description',
     tint: 'sea',
-    accentColor: OAT_COLORS.sea,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['memory-snap'],
   },
   {
     id: 'drawing',
@@ -59,10 +50,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.drawing.name',
     descriptionKey: 'games.drawing.description',
     tint: 'clay',
-    accentColor: OAT_COLORS.clay,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES.drawing,
   },
   {
     id: 'coloring-in',
@@ -70,10 +58,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.coloringIn.name',
     descriptionKey: 'games.coloringIn.description',
     tint: 'rose',
-    accentColor: OAT_COLORS.rose,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['coloring-in'],
   },
   {
     id: 'glitter-fall',
@@ -81,10 +66,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.glitterFall.name',
     descriptionKey: 'games.glitterFall.description',
     tint: 'dusk',
-    accentColor: OAT_COLORS.dusk,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['glitter-fall'],
   },
   {
     id: 'bubble-pop',
@@ -92,10 +74,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.bubblePop.name',
     descriptionKey: 'games.bubblePop.description',
     tint: 'sea',
-    accentColor: OAT_COLORS.sea,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['bubble-pop'],
   },
   {
     id: 'category-match',
@@ -103,10 +82,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.categoryMatch.name',
     descriptionKey: 'games.categoryMatch.description',
     tint: 'honey',
-    accentColor: OAT_COLORS.honey,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['category-match'],
   },
   {
     id: 'keepy-uppy',
@@ -114,10 +90,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.keepyUppy.name',
     descriptionKey: 'games.keepyUppy.description',
     tint: 'rose',
-    accentColor: OAT_COLORS.rose,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['keepy-uppy'],
   },
   {
     id: 'breathing-garden',
@@ -125,10 +98,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.breathingGarden.name',
     descriptionKey: 'games.breathingGarden.description',
     tint: 'moss',
-    accentColor: OAT_COLORS.moss,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['breathing-garden'],
   },
   {
     id: 'pattern-train',
@@ -136,10 +106,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.patternTrain.name',
     descriptionKey: 'games.patternTrain.description',
     tint: 'clay',
-    accentColor: OAT_COLORS.clay,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['pattern-train'],
   },
   {
     id: 'number-picnic',
@@ -147,10 +114,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.numberPicnic.name',
     descriptionKey: 'games.numberPicnic.description',
     tint: 'honey',
-    accentColor: OAT_COLORS.honey,
     isUnfinished: true,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['number-picnic'],
   },
   {
     id: 'domino-trail',
@@ -158,10 +122,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.dominoTrail.name',
     descriptionKey: 'games.dominoTrail.description',
     tint: 'dusk',
-    accentColor: OAT_COLORS.dusk,
     isUnfinished: false,
-    launchMode: 'direct',
-    outcome: GAME_OUTCOMES['domino-trail'],
   },
 ] as const;
 

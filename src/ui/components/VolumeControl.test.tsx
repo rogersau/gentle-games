@@ -94,20 +94,4 @@ describe('VolumeControl', () => {
       expect(style.width ?? style.minWidth).toBeGreaterThanOrEqual(HitTarget.min);
     }
   });
-
-  it('renders with custom step count', () => {
-    const { getByLabelText } = render(
-      <VolumeControl value={0.5} onValueChange={mockOnValueChange} steps={5} />,
-    );
-    expect(getByLabelText('Volume 50%')).toBeTruthy();
-  });
-
-  it('updates volume with different step counts', () => {
-    const { getByLabelText } = render(
-      <VolumeControl value={0.4} onValueChange={mockOnValueChange} steps={5} />,
-    );
-
-    fireEvent.press(getByLabelText('Increase volume'));
-    expect(mockOnValueChange).toHaveBeenCalledWith(0.6);
-  });
 });

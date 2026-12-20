@@ -1,9 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../context/SettingsContext';
-import { useMochi } from '../hooks/useMochi';
 import { KeepyUppyBoard, KeepyUppyBoardRef } from '../components/KeepyUppyBoard';
 import { KeepyUppyBounds, MAX_BALLOONS } from '../utils/keepyUppyLogic';
 import { ThemeColors } from '../types';
@@ -16,48 +15,21 @@ import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { getGameSettings } from '../games/settings';
 import { playFlipSound } from '../utils/sounds';
 
-const MILESTONES = [10, 25, 50];
-
 export const KeepyUppyScreen: React.FC = () => {
   const navigation = useNavigation();
   const { settings } = useSettings();
-  const { showPressureMetrics, showMilestoneCelebrations } = getGamePresentationPolicy(settings);
+  const { showPressureMetrics } = getGamePresentationPolicy(settings);
   const { colors } = useThemeColors();
   const canAnimate = !useReducedMotion();
   const [paused, setPaused] = useState(false);
   const motionEnabled = canAnimate && !paused;
   const { t } = useTranslation();
-  const { showMochi } = useMochi();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const boardRef = useRef<KeepyUppyBoardRef>(null);
   const { viewport, onLayout } = useMeasuredGameViewport();
   const [score, setScore] = useState(0);
   const [balloonCount, setBalloonCount] = useState(1);
   const [popped, setPopped] = useState(0);
-  const lastPhraseIndexRef = useRef(-1);
-
-  const pickPhrase = (phrases: string[], lastIndex: number): { phrase: string; index: number } => {
-    let idx: number;
-    do {
-      idx = Math.floor(Math.random() * phrases.length);
-    } while (idx === lastIndex && phrases.length > 1);
-    return { phrase: phrases[idx], index: idx };
-  };
-
-  const handleScoreChange = useCallback(
-    (newScore: number) => {
-      setScore(newScore);
-      if (MILESTONES.includes(newScore) && settings.showMochiInGames && showMilestoneCelebrations) {
-        const { phrase, index } = pickPhrase(
-          t('mascot.keepyUppyPhrases', { returnObjects: true }) as string[],
-          lastPhraseIndexRef.current,
-        );
-        lastPhraseIndexRef.current = index;
-        showMochi(phrase, 'happy');
-      }
-    },
-    [settings.showMochiInGames, showMilestoneCelebrations, showMochi, t],
-  );
 
   const bounds = useMemo<KeepyUppyBounds>(() => {
     return calculateGameBoardSize(viewport, {
@@ -136,7 +108,7 @@ export const KeepyUppyScreen: React.FC = () => {
       <KeepyUppyBoard
         ref={boardRef}
         bounds={bounds}
-        onScoreChange={handleScoreChange}
+        onScoreChange={setScore}
         onBalloonCountChange={setBalloonCount}
         onPoppedChange={setPopped}
         onBalloonTap={() => void playFlipSound(settings)}

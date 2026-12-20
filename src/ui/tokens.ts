@@ -13,8 +13,6 @@ export const Space = {
   xl: 24,
   '2xl': 32,
   '3xl': 40,
-  '4xl': 48,
-  '5xl': 64,
 } as const;
 
 // ─── Border Radii ────────────────────────────────────────────────
@@ -24,9 +22,7 @@ export const Radius = {
   sm: 12,
   md: 16,
   lg: 20,
-  xl: 24,
   '2xl': 28,
-  playSurface: 28,
   control: 16,
   card: 24,
   tile: 26,
@@ -37,8 +33,7 @@ export const Radius = {
 // ─── Typography ──────────────────────────────────────────────────
 // Lexend, two weights only (400 / 600), sentence case, left-aligned.
 // Body and controls 15–18, headings 20–28. Nothing smaller than 15.
-export const FontSize = {
-  xs: 15,
+const FontSize = {
   sm: 15,
   helper: 15,
   base: 16,
@@ -50,8 +45,7 @@ export const FontSize = {
   '3xl': 28,
 } as const;
 
-export const LineHeight = {
-  xs: 22,
+const LineHeight = {
   sm: 22,
   helper: 22,
   base: 24,
@@ -81,11 +75,6 @@ export const TypeStyle = {
     fontSize: FontSize.helper,
     lineHeight: LineHeight.helper,
   },
-  h1: {
-    fontFamily: FontFamily.semiBold,
-    fontSize: FontSize['3xl'],
-    lineHeight: LineHeight['3xl'],
-  },
   h2: {
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize['2xl'],
@@ -112,11 +101,6 @@ export const TypeStyle = {
     fontSize: FontSize.base,
     lineHeight: LineHeight.base,
   },
-  bodyMedium: {
-    fontFamily: FontFamily.medium,
-    fontSize: FontSize.base,
-    lineHeight: LineHeight.base,
-  },
   bodySm: {
     fontFamily: FontFamily.regular,
     fontSize: FontSize.sm,
@@ -127,11 +111,6 @@ export const TypeStyle = {
     fontFamily: FontFamily.semiBold,
     fontSize: FontSize.base,
     lineHeight: 22,
-  },
-  caption: {
-    fontFamily: FontFamily.regular,
-    fontSize: FontSize.xs,
-    lineHeight: LineHeight.xs,
   },
   /** Pill button — 17 / 24 · 600 */
   button: {
@@ -148,22 +127,6 @@ export const TypeStyle = {
 
 // ─── Elevation: flat tonal paper, never blurred shadows ──────────
 // Depth comes from stacked paper tones (Paper → Sheet → Well) plus a solid 3px lip.
-// `Shadow` is kept so existing styles still spread it, but every level is now flat:
-// no black shadow colour, no blur, no Android elevation. Use `tonalLip()` for depth.
-const FLAT = {
-  shadowColor: 'transparent',
-  shadowOffset: { width: 0, height: 0 },
-  shadowOpacity: 0,
-  shadowRadius: 0,
-  elevation: 0,
-} as const;
-
-export const Shadow = {
-  sm: FLAT,
-  md: FLAT,
-  lg: FLAT,
-} as const;
-
 /** Solid tonal lip sizes. A pressed surface sinks 2px into its 3px lip. */
 export const Lip = {
   width: 3,

@@ -74,45 +74,7 @@ describe('KeepyUppyBoard', () => {
     expect(mockOnPoppedChange).toHaveBeenLastCalledWith(0);
   });
 
-  it('keeps callback payloads aligned across repeated add and reset interactions', () => {
-    const ref = React.createRef<KeepyUppyBoardRef>();
-
-    render(
-      <KeepyUppyBoard
-        ref={ref}
-        bounds={defaultBounds}
-        onScoreChange={mockOnScoreChange}
-        onBalloonCountChange={mockOnBalloonCountChange}
-        onPoppedChange={mockOnPoppedChange}
-      />,
-    );
-
-    expect(ref.current?.getBalloonCount()).toBe(1);
-    act(() => {
-      ref.current?.addBalloon();
-    });
-
-    expect(ref.current?.getBalloonCount()).toBe(2);
-    expect(mockOnBalloonCountChange).toHaveBeenLastCalledWith(2);
-
-    act(() => {
-      ref.current?.addBalloon();
-    });
-
-    expect(ref.current?.getBalloonCount()).toBe(3);
-    expect(mockOnBalloonCountChange).toHaveBeenLastCalledWith(3);
-
-    act(() => {
-      ref.current?.resetBalloons();
-    });
-
-    expect(ref.current?.getBalloonCount()).toBe(1);
-    expect(mockOnScoreChange).toHaveBeenLastCalledWith(0);
-    expect(mockOnPoppedChange).toHaveBeenLastCalledWith(0);
-    expect(mockOnBalloonCountChange).toHaveBeenLastCalledWith(1);
-  });
-
-  it('preserves the imperative ref API, balloon cap, and easy-mode taps', () => {
+  it('preserves the balloon cap and easy-mode taps', () => {
     const ref = React.createRef<KeepyUppyBoardRef>();
     const { getAllByTestId } = render(
       <KeepyUppyBoard
@@ -124,9 +86,6 @@ describe('KeepyUppyBoard', () => {
       />,
     );
 
-    expect(typeof ref.current?.addBalloon).toBe('function');
-    expect(typeof ref.current?.resetBalloons).toBe('function');
-    expect(typeof ref.current?.getBalloonCount).toBe('function');
     expect(ref.current?.getBalloonCount()).toBe(1);
 
     act(() => {

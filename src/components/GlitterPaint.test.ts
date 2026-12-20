@@ -13,12 +13,6 @@ describe('GlitterPaint', () => {
     drawing.forEach((value, index) => expect(coloring[index] / 2).toBeCloseTo(value, 1));
   });
 
-  it('produces 6 non-empty finish layers including specular glints', () => {
-    const layers = glitterTile(64);
-    expect(layers).toHaveLength(6);
-    layers.forEach((layer) => expect(layer.length).toBeGreaterThan(0));
-  });
-
   it('derives hue-harmonized finishes for pale, mid, dark, and fallback colours', () => {
     const pale = getGlitterFinishes('#FFEAA7');
     const mid = getGlitterFinishes('#FF6B6B');

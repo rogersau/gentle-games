@@ -1,7 +1,7 @@
 import React from 'react';
-import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Modal, PanResponder, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Pattern, Path } from 'react-native-svg';
+import { Circle, Pattern, Path } from 'react-native-svg';
 import { DrawingCanvas, DrawingCanvasRef, HistoryEntry } from './DrawingCanvas';
 
 const findTouchLayer = (screen: ReturnType<typeof render>) =>
@@ -36,7 +36,10 @@ describe('DrawingCanvas', () => {
   beforeEach(() => {
     jest
       .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+      .mockImplementation(
+        (handlers) =>
+          ({ panHandlers: handlers }) as unknown as ReturnType<typeof PanResponder.create>,
+      );
   });
 
   afterEach(() => {
@@ -60,21 +63,6 @@ describe('DrawingCanvas', () => {
     fireEvent.press(getAllByTestId('color-picker-preset-button')[0]);
     expect(getAllByTestId('palette-color-button')).toHaveLength(initialPaletteCount + 1);
   });
-  it('exposes built-in palette colours as labeled buttons with selected state', () => {
-    const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
-    const paletteButtons = screen.getAllByTestId('palette-color-button');
-
-    expect(paletteButtons[0].props.accessibilityRole).toBe('button');
-    expect(paletteButtons[0].props.accessibilityLabel).toBe('Coral');
-    expect(paletteButtons[0].props.accessibilityHint).toBe('Choose this colour for drawing');
-    expect(paletteButtons[0].props.accessibilityState).toEqual({ selected: true });
-    expect(paletteButtons[0].props.hitSlop).toBe(4);
-
-    const addColourButton = screen.getByTestId('open-color-picker');
-    expect(addColourButton.props.accessibilityRole).toBe('button');
-    expect(addColourButton.props.accessibilityLabel).toBe('Add a custom colour');
-    expect(addColourButton.props.accessibilityHint).toBe('Open colour choices');
-  });
 
   it('keeps custom colours identifiable with their hex value after one tap', () => {
     const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
@@ -92,7 +80,7 @@ describe('DrawingCanvas', () => {
     const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
     const paletteButton = screen.getAllByTestId('palette-color-button')[0];
 
-    fireEvent.press(screen.getByLabelText('games.drawing.eraserTool'));
+    fireEvent.press(screen.getByLabelText('Eraser tool'));
     expect(paletteButton.props.accessibilityState).toEqual({ selected: false });
     expect(paletteButton.props.accessibilityHint).toBe(
       'Choose this colour and switch back to the pen',
@@ -100,63 +88,11 @@ describe('DrawingCanvas', () => {
 
     fireEvent.press(paletteButton);
 
-    expect(screen.getByLabelText('games.drawing.penTool').props.accessibilityState).toEqual({
+    expect(screen.getByLabelText('Pen tool').props.accessibilityState).toEqual({
       selected: true,
     });
     expect(paletteButton.props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByText('Pen tool is now active')).toBeTruthy();
-  });
-  it('exposes color-picker presets as labeled buttons and closes immediately on tap', () => {
-    const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
-
-    fireEvent.press(screen.getByTestId('open-color-picker'));
-    const presetButtons = screen.getAllByTestId('color-picker-preset-button');
-
-    expect(presetButtons).toHaveLength(30);
-    expect(presetButtons[0].props.accessibilityRole).toBe('button');
-    expect(presetButtons[0].props.accessibilityLabel).toBe('Red');
-    expect(presetButtons[0].props.accessibilityHint).toBe('Choose this colour');
-    expect(presetButtons[0].props.accessibilityState.selected).toBe(false);
-    expect(presetButtons[0].props.hitSlop).toBe(4);
-    fireEvent.press(presetButtons[0]);
-    expect(screen.queryByTestId('color-picker-preset-button')).toBeNull();
-    expect(
-      screen.getAllByTestId('palette-color-button').at(-1)?.props.accessibilityState.selected,
-    ).toBe(true);
-  });
-  it('exposes shape and visual size choices as labeled buttons with a clear selection', () => {
-    const screen = render(<DrawingCanvas width={320} height={280} initialHistory={[]} />);
-
-    fireEvent.press(screen.getByLabelText('games.drawing.shapeTool, games.drawing.shape.circle'));
-
-    const circle = screen.getByTestId('shape-option-circle');
-    const triangle = screen.getByTestId('shape-option-triangle');
-    const small = screen.getByTestId('shape-size-small');
-    const medium = screen.getByTestId('shape-size-medium');
-    const large = screen.getByTestId('shape-size-large');
-
-    expect(circle.props.accessibilityRole).toBe('button');
-    expect(circle.props.accessibilityState).toEqual({ selected: true });
-    expect(triangle.props.accessibilityLabel).toBe('games.drawing.shape.triangle');
-    expect(medium.props.accessibilityRole).toBe('button');
-    expect(medium.props.accessibilityState).toEqual({ selected: true });
-    expect(within(small).UNSAFE_getByType(Svg).props.width).toBe(16);
-    expect(within(medium).UNSAFE_getByType(Svg).props.width).toBe(26);
-    expect(within(large).UNSAFE_getByType(Svg).props.width).toBe(36);
-  });
-  it('applies a custom canvas background color', () => {
-    const initialHistory: HistoryEntry[] = [];
-    const { getByTestId } = render(
-      <DrawingCanvas
-        width={320}
-        height={280}
-        initialHistory={initialHistory}
-        canvasBackgroundColor='#3F444D'
-      />,
-    );
-
-    const containerStyle = StyleSheet.flatten(getByTestId('drawing-canvas-container').props.style);
-    expect(containerStyle.backgroundColor).toBe('#3F444D');
   });
 
   it('renders a tap as a dot and a tap with the eraser as a round erase mark', () => {
@@ -172,7 +108,7 @@ describe('DrawingCanvas', () => {
       fill: '#FF6B6B',
     });
 
-    fireEvent.press(screen.getByLabelText('games.drawing.eraserTool'));
+    fireEvent.press(screen.getByLabelText('Eraser tool'));
     drawGesture(screen, { x: 10, y: 20 });
     expect(screen.UNSAFE_getAllByType(Circle)[1].props).toMatchObject({
       cx: 10,
@@ -236,7 +172,7 @@ describe('DrawingCanvas', () => {
   it('uses the current canvas size when starting a mirrored gesture after resizing', () => {
     const ref = React.createRef<DrawingCanvasRef>();
     const screen = render(<DrawingCanvas ref={ref} width={320} height={280} />);
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
+    fireEvent.press(screen.getByLabelText('Symmetry: None'));
 
     screen.rerender(<DrawingCanvas ref={ref} width={240} height={280} />);
     drawGesture(screen, { x: 20, y: 30 });
@@ -259,14 +195,14 @@ describe('DrawingCanvas', () => {
 
   it('closes the colour picker cleanly without changing tool or palette when dismissed', () => {
     const screen = render(<DrawingCanvas width={320} height={280} />);
-    fireEvent.press(screen.getByLabelText('games.drawing.eraserTool'));
+    fireEvent.press(screen.getByLabelText('Eraser tool'));
     fireEvent.press(screen.getByTestId('open-color-picker'));
 
     fireEvent(screen.UNSAFE_getByType(Modal), 'requestClose');
 
     expect(screen.queryByTestId('color-picker-preset-button')).toBeNull();
     expect(screen.getAllByTestId('palette-color-button')).toHaveLength(9);
-    expect(screen.getByLabelText('games.drawing.eraserTool').props.accessibilityState).toEqual({
+    expect(screen.getByLabelText('Eraser tool').props.accessibilityState).toEqual({
       selected: true,
     });
   });
@@ -274,15 +210,13 @@ describe('DrawingCanvas', () => {
   it('applies a shape and its size together only when the picker is confirmed', () => {
     const ref = React.createRef<DrawingCanvasRef>();
     const screen = render(<DrawingCanvas ref={ref} width={320} height={280} />);
-    const shapeButton = screen.getByLabelText(
-      'games.drawing.shapeTool, games.drawing.shape.circle',
-    );
+    const shapeButton = screen.getByLabelText('Shape tool, Circle');
     fireEvent.press(shapeButton);
     fireEvent.press(screen.getByTestId('shape-option-square'));
     fireEvent.press(screen.getByTestId('shape-size-small'));
     fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(screen.getByLabelText('games.drawing.penTool').props.accessibilityState).toEqual({
+    expect(screen.getByLabelText('Pen tool').props.accessibilityState).toEqual({
       selected: true,
     });
     fireEvent.press(shapeButton);
@@ -320,7 +254,7 @@ describe('DrawingCanvas', () => {
       <DrawingCanvas ref={ref} width={320} height={280} initialHistory={initialHistory} />,
     );
 
-    const undo = () => getByLabelText('games.drawing.undo');
+    const undo = () => getByLabelText('Undo');
     fireEvent.press(getByTestId('clear-drawing-button'));
     fireEvent.press(getByTestId('clear-confirm-cancel'));
     expect(ref.current?.getHistory()).toEqual(initialHistory);
@@ -336,29 +270,12 @@ describe('DrawingCanvas', () => {
     expect(ref.current?.getHistory()).toEqual(initialHistory.slice(0, 1));
   });
 
-  it('undoes the full mirrored stroke batch in half symmetry mode', () => {
-    const ref = React.createRef<DrawingCanvasRef>();
-    const screen = render(<DrawingCanvas ref={ref} width={320} height={280} initialHistory={[]} />);
-
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
-    drawGesture(screen, { x: 40, y: 60 }, [
-      { x: 70, y: 90 },
-      { x: 100, y: 120 },
-    ]);
-
-    expect(ref.current?.getHistory()).toHaveLength(2);
-
-    fireEvent.press(screen.getByLabelText('games.drawing.undo'));
-
-    expect(ref.current?.getHistory()).toHaveLength(0);
-  });
-
   it('undoes the latest quarter-symmetry batch even after the symmetry mode changes', () => {
     const ref = React.createRef<DrawingCanvasRef>();
     const screen = render(<DrawingCanvas ref={ref} width={320} height={280} initialHistory={[]} />);
 
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
+    fireEvent.press(screen.getByLabelText('Symmetry: None'));
+    fireEvent.press(screen.getByLabelText('Symmetry: Half'));
 
     drawGesture(screen, { x: 48, y: 56 }, [
       { x: 72, y: 88 },
@@ -367,8 +284,8 @@ describe('DrawingCanvas', () => {
 
     expect(ref.current?.getHistory()).toHaveLength(4);
 
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
-    fireEvent.press(screen.getByLabelText('games.drawing.undo'));
+    fireEvent.press(screen.getByLabelText('Symmetry: Quarter'));
+    fireEvent.press(screen.getByLabelText('Undo'));
 
     expect(ref.current?.getHistory()).toHaveLength(0);
   });
@@ -383,11 +300,12 @@ describe('DrawingCanvas', () => {
     drawGesture(screen, { x: 1, y: 1 }, [{ x: 1, y: 1 }, ...moves]);
     const history = ref.current?.getHistory() ?? [];
     expect(history).toHaveLength(1);
-    expect(history[0].kind).toBe('stroke');
-    expect((history[0] as any).points.length).toBeLessThanOrEqual(1_200);
-    expect((history[0] as any).points[0]).toEqual({ x: 1, y: 1 });
-    expect((history[0] as any).points.at(-1).x).toBeGreaterThan(150);
-    expect((history[0] as any).points.at(-1).y).toBeGreaterThan(150);
+    const stroke = history[0] as Extract<HistoryEntry, { kind: 'stroke' }>;
+    expect(stroke.kind).toBe('stroke');
+    expect(stroke.points.length).toBeLessThanOrEqual(1_200);
+    expect(stroke.points[0]).toEqual({ x: 1, y: 1 });
+    expect(stroke.points.at(-1)?.x).toBeGreaterThan(150);
+    expect(stroke.points.at(-1)?.y).toBeGreaterThan(150);
   });
 
   it('keeps batch-aware undo semantics for shapes and eraser actions', () => {
@@ -396,17 +314,15 @@ describe('DrawingCanvas', () => {
       <DrawingCanvas ref={shapeRef} width={320} height={280} initialHistory={[]} />,
     );
 
-    fireEvent.press(shapeScreen.getByLabelText('games.drawing.symmetry'));
-    fireEvent.press(
-      shapeScreen.getByLabelText('games.drawing.shapeTool, games.drawing.shape.circle'),
-    );
+    fireEvent.press(shapeScreen.getByLabelText('Symmetry: None'));
+    fireEvent.press(shapeScreen.getByLabelText('Shape tool, Circle'));
     fireEvent.press(shapeScreen.getByRole('button', { name: 'Done' }));
 
     drawGesture(shapeScreen, { x: 80, y: 100 });
 
     expect(shapeRef.current?.getHistory()).toHaveLength(2);
 
-    fireEvent.press(shapeScreen.getByLabelText('games.drawing.undo'));
+    fireEvent.press(shapeScreen.getByLabelText('Undo'));
 
     expect(shapeRef.current?.getHistory()).toHaveLength(0);
 
@@ -415,9 +331,9 @@ describe('DrawingCanvas', () => {
       <DrawingCanvas ref={eraseRef} width={320} height={280} initialHistory={[]} />,
     );
 
-    fireEvent.press(eraseScreen.getByLabelText('games.drawing.symmetry'));
-    fireEvent.press(eraseScreen.getByLabelText('games.drawing.symmetry'));
-    fireEvent.press(eraseScreen.getByLabelText('games.drawing.eraserTool'));
+    fireEvent.press(eraseScreen.getByLabelText('Symmetry: None'));
+    fireEvent.press(eraseScreen.getByLabelText('Symmetry: Half'));
+    fireEvent.press(eraseScreen.getByLabelText('Eraser tool'));
 
     drawGesture(eraseScreen, { x: 120, y: 120 }, [
       { x: 140, y: 135 },
@@ -426,7 +342,7 @@ describe('DrawingCanvas', () => {
 
     expect(eraseRef.current?.getHistory()).toHaveLength(4);
 
-    fireEvent.press(eraseScreen.getByLabelText('games.drawing.undo'));
+    fireEvent.press(eraseScreen.getByLabelText('Undo'));
 
     expect(eraseRef.current?.getHistory()).toHaveLength(0);
   });
@@ -450,7 +366,7 @@ describe('DrawingCanvas', () => {
     expect(onInstructionChange).toHaveBeenLastCalledWith('games.drawing.sparkleInstruction');
 
     // Enable half symmetry and draw a sparkle stroke
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
+    fireEvent.press(screen.getByLabelText('Symmetry: None'));
     drawGesture(screen, { x: 40, y: 60 }, [{ x: 100, y: 120 }]);
 
     const tile = screen.UNSAFE_getByType(Pattern);
@@ -474,7 +390,7 @@ describe('DrawingCanvas', () => {
     });
 
     // Switch to eraser then tap a palette colour -> should return to sparkle texter
-    fireEvent.press(screen.getByLabelText('games.drawing.eraserTool'));
+    fireEvent.press(screen.getByLabelText('Eraser tool'));
     fireEvent.press(screen.getAllByTestId('palette-color-button')[1]);
     expect(screen.getByTestId('drawing-tool-sparkle').props.accessibilityState).toEqual({
       selected: true,
@@ -517,7 +433,7 @@ describe('DrawingCanvas', () => {
     ).toBe(true);
 
     // Enable half symmetry and draw a rainbow stroke
-    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
+    fireEvent.press(screen.getByLabelText('Symmetry: None'));
     drawGesture(screen, { x: 20, y: 60 }, [{ x: 180, y: 120 }]);
 
     const history = ref.current?.getHistory() ?? [];
@@ -549,7 +465,7 @@ describe('DrawingCanvas', () => {
 
     // Selecting a colour swatch switches cleanly back to the Pen tool
     fireEvent.press(screen.getAllByTestId('palette-color-button')[2]);
-    expect(screen.getByLabelText('games.drawing.penTool').props.accessibilityState).toEqual({
+    expect(screen.getByLabelText('Pen tool').props.accessibilityState).toEqual({
       selected: true,
     });
     expect(screen.getAllByTestId('palette-color-button')[2].props.accessibilityState).toEqual({

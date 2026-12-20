@@ -21,11 +21,3 @@ export const getBreathingPhaseProgress = (elapsedMs: number): number => {
 
 export const getCompletedBreathingCycles = (elapsedMs: number): number =>
   Math.floor(normalizeMs(elapsedMs) / BREATHING_CYCLE_DURATION_MS);
-
-export const isCalmBreathPress = (phase: BreathingGardenPhase, holdDurationMs: number): boolean => {
-  if (phase !== 'inhale') {
-    return false;
-  }
-  const hold = normalizeMs(holdDurationMs);
-  return hold >= 500 && hold <= 6000;
-};

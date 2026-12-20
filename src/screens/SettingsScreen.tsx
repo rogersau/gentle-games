@@ -1,60 +1,89 @@
-import { CategoryMatchPackPicker } from '../components/CategoryMatchPackPicker';
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
-import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 import * as Application from 'expo-application';
+import { useTranslation } from 'react-i18next';
+import { CategoryMatchPackPicker } from '../components/CategoryMatchPackPicker';
+import { useSettings } from '../context/SettingsContext';
+import { GLITTER_PRESETS } from '../games/glitterSettings';
+import { GAME_REGISTRY, GameId } from '../games/registry';
+import { getGameSettings, stageToMaxQuantity } from '../games/settings';
+import type { TranslationKey } from '../i18n/types';
+import {
+  ColorMode,
+  DUSK_COLORS,
+  Movement,
+  OAT_COLORS,
+  PebbleTint,
+  SEAGLASS_COLORS,
+  STONE_COLORS,
+  ThemeColors,
+  tintInkKey,
+} from '../types';
+import { SUPPORTED_LANGUAGES } from '../types/i18n';
 import { APP_ROUTES, AppStackParamList, SettingsPage } from '../types/navigation';
+import {
+  AppButton,
+  AppModal,
+  AppScreen,
+  GameArtwork,
+  SegmentedControl,
+  SettingToggle,
+  VolumeControl,
+} from '../ui/components';
+import { ControlIcon, ControlIconName } from '../ui/components/ControlIcon';
+import { HitTarget, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
 import { openExternalUrl } from '../utils/externalLinks';
+import { useNumberPicnicSpeechAvailable } from '../utils/numberPicnicNarration';
 import {
   applyPwaUpdate,
   checkForPwaUpdate,
   hasWaitingPwaUpdate,
   isPwaUpdateSupported,
 } from '../utils/pwaUpdates';
-import { ControlIcon } from '../ui/components/ControlIcon';
-import { useSettings } from '../context/SettingsContext';
-import {
-  CategoryMatchCategoryCount,
-  ColorMode,
-  DUSK_COLORS,
-  Movement,
-  NumberPicnicMode,
-  NumberPicnicStage,
-  OAT_COLORS,
-  SEAGLASS_COLORS,
-  STONE_COLORS,
-  ThemeColors,
-} from '../types';
-import { GAME_REGISTRY, GameId } from '../games/registry';
 import { useSystemReducedMotion, useThemeColors } from '../utils/theme';
-import { SUPPORTED_LANGUAGES } from '../types/i18n';
-import { useNumberPicnicSpeechAvailable } from '../utils/numberPicnicNarration';
-import {
-  AppScreen,
-  GameArtwork,
-  AppModal,
-  SettingToggle,
-  SegmentedControl,
-  VolumeControl,
-  AppButton,
-} from '../ui/components';
-import { ControlIconName } from '../ui/components/ControlIcon';
-import { HitTarget, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
-import {
-  getGameSettings,
-  MemorySnapMismatchDuration,
-  MemorySnapPairCount,
-  MemorySnapPreviewMode,
-  stageToMaxQuantity,
-} from '../games/settings';
-import {
-  GLITTER_PRESETS,
-  GlitterColorCount,
-  GlitterFallSpeed,
-  GlitterParticleDensity,
-} from '../games/glitterSettings';
+
+const PACKAGE_VERSION: string = require('../../package.json').version;
+const PAGE_TITLE_KEYS: Record<SettingsPage, TranslationKey> = {
+  hub: 'settings.title',
+  games: 'settings.games.title',
+  game: 'settings.games.title',
+  break: 'settings.parentTimer.title',
+  language: 'settings.language.title',
+  privacy: 'settings.privacy.title',
+  appearance: 'settings.appearance.title',
+};
+const MOVEMENT_VALUES: readonly Movement[] = ['still', 'gentle', 'lively'];
+const BREAK_DURATIONS = [0, 5, 10, 15, 20, 30] as const;
+const GLITTER_TOGGLES: readonly (
+  | readonly ['ripples' | 'shakeResponse' | 'backgroundMotion', TranslationKey]
+  | readonly ['sound', TranslationKey, TranslationKey]
+)[] = [
+  ['ripples', 'settings.glitterFall.ripples'],
+  ['shakeResponse', 'settings.glitterFall.shakeResponse'],
+  ['backgroundMotion', 'settings.glitterFall.backgroundMotion'],
+  ['sound', 'settings.glitterFall.sound', 'settings.glitterFall.soundDescription'],
+];
+
+type PwaUpdateState = 'idle' | 'checking' | 'up-to-date' | 'update-ready' | 'updating' | 'offline';
+type PaletteSwatches = readonly [paper: string, sheet: string, accent: string];
+type RowExtras = { desc?: TranslationKey; icon?: ControlIconName; tint?: PebbleTint };
+type ChoiceOption<T> = { value: T; label: string };
+
+const swatchesFor = (palette: ThemeColors): PaletteSwatches => [
+  palette.background,
+  palette.surface,
+  palette.action ?? palette.primary,
+];
+const PALETTE_CHOICES: readonly { value: ColorMode; swatches: PaletteSwatches }[] = [
+  { value: 'light', swatches: swatchesFor(OAT_COLORS) },
+  { value: 'dark', swatches: swatchesFor(DUSK_COLORS) },
+  { value: 'seaglass', swatches: swatchesFor(SEAGLASS_COLORS) },
+  { value: 'stone', swatches: swatchesFor(STONE_COLORS) },
+  // Match device: half Oat, half Dusk.
+  { value: 'system', swatches: [OAT_COLORS.background, DUSK_COLORS.background, OAT_COLORS.action] },
+];
 
 export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<StackNavigationProp<AppStackParamList>>();
@@ -65,17 +94,13 @@ export const SettingsScreen: React.FC = () => {
   const { t } = useTranslation();
   const [websiteFallback, setWebsiteFallback] = useState(false);
   const pwaUpdatesSupported = isPwaUpdateSupported();
-  const [pwaUpdateState, setPwaUpdateState] = useState<
-    'idle' | 'checking' | 'up-to-date' | 'update-ready' | 'updating' | 'offline'
-  >('idle');
+  const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>('idle');
 
   useEffect(() => {
     if (!pwaUpdatesSupported) return;
     let active = true;
     void hasWaitingPwaUpdate().then((waiting) => {
-      if (active && waiting) {
-        setPwaUpdateState('update-ready');
-      }
+      if (active && waiting) setPwaUpdateState('update-ready');
     });
     return () => {
       active = false;
@@ -85,54 +110,60 @@ export const SettingsScreen: React.FC = () => {
   const handleCheckForUpdates = async () => {
     if (pwaUpdateState === 'checking' || pwaUpdateState === 'updating') return;
     setPwaUpdateState('checking');
-    const result = await checkForPwaUpdate();
-    if (result.status === 'update-ready') {
-      setPwaUpdateState('update-ready');
-    } else if (result.status === 'up-to-date') {
-      setPwaUpdateState('up-to-date');
-    } else if (result.status === 'offline') {
-      setPwaUpdateState('offline');
-    } else {
-      setPwaUpdateState('idle');
-    }
+    const { status } = await checkForPwaUpdate();
+    const settled = status === 'update-ready' || status === 'up-to-date' || status === 'offline';
+    setPwaUpdateState(settled ? status : 'idle');
   };
 
   const handleApplyUpdate = async () => {
     if (pwaUpdateState === 'updating') return;
     setPwaUpdateState('updating');
-    const applied = await applyPwaUpdate();
-    if (!applied) {
-      setPwaUpdateState('offline');
-    }
+    if (!(await applyPwaUpdate())) setPwaUpdateState('offline');
   };
+
   const page = route.params?.page ?? 'hub';
   const gameId = route.params?.gameId;
   const game = GAME_REGISTRY.find((item) => item.id === gameId);
   const open = (next: SettingsPage, id?: GameId) =>
     navigation.push(APP_ROUTES.Settings, { page: next, gameId: id });
-  const done = () => navigation.popToTop();
-  const games = GAME_REGISTRY.filter(
-    (item) => !item.isUnfinished || settings.enableUnfinishedGames,
-  );
-  const title =
-    page === 'game' && game
-      ? t(game.nameKey)
-      : t(
-          (
-            {
-              hub: 'settings.title',
-              games: 'settings.games.title',
-              game: 'settings.games.title',
-              break: 'settings.parentTimer.title',
-              language: 'settings.language.title',
-              privacy: 'settings.privacy.title',
-              appearance: 'settings.appearance.title',
-            } as const
-          )[page],
-        );
-  const currentAppearance = t(`settings.appearance.${settings.colorMode}`);
+  const games = GAME_REGISTRY.filter((i) => !i.isUnfinished || settings.enableUnfinishedGames);
+  const title = page === 'game' && game ? t(game.nameKey) : t(PAGE_TITLE_KEYS[page]);
   const timerLabel = (count: number) =>
     count ? t('settings.parentTimer.duration', { count }) : t('settings.parentTimer.off');
+  const updateValue =
+    pwaUpdateState === 'checking'
+      ? t('settings.updates.checkingShort')
+      : pwaUpdateState === 'update-ready'
+        ? t('settings.updates.readyShort')
+        : undefined;
+  const toggleRow = (
+    labelKey: TranslationKey,
+    value: boolean,
+    onChange: (next: boolean) => void,
+    opts?: RowExtras,
+  ) => (
+    <SettingToggle
+      label={t(labelKey)}
+      description={opts?.desc ? t(opts.desc) : undefined}
+      artwork={art(opts)}
+      value={value}
+      onValueChange={onChange}
+    />
+  );
+  const navRow = (
+    target: SettingsPage,
+    labelKey: TranslationKey,
+    value?: string,
+    opts?: RowExtras,
+  ) => (
+    <SettingsRow
+      label={t(labelKey)}
+      description={opts?.desc ? t(opts.desc) : undefined}
+      artwork={art(opts)}
+      value={value}
+      onPress={() => open(target)}
+    />
+  );
 
   return (
     <AppScreen
@@ -156,7 +187,7 @@ export const SettingsScreen: React.FC = () => {
           >
             {title}
           </Text>
-          <AppButton label={t('common.done')} size='sm' onPress={done} />
+          <AppButton label={t('common.done')} size='sm' onPress={() => navigation.popToTop()} />
         </View>
       }
     >
@@ -181,12 +212,12 @@ export const SettingsScreen: React.FC = () => {
         <>
           <Group title={t('settings.comfort')}>
             <View style={styles.groupItem}>
-              <SettingToggle
-                label={t('settings.sound.label')}
-                artwork={<RowIcon icon='sound' tint='sea' />}
-                value={settings.soundEnabled}
-                onValueChange={(soundEnabled) => updateSettings({ soundEnabled })}
-              />
+              {toggleRow(
+                'settings.sound.label',
+                settings.soundEnabled,
+                (soundEnabled) => updateSettings({ soundEnabled }),
+                { icon: 'sound', tint: 'sea' },
+              )}
               {settings.soundEnabled && (
                 <View style={styles.volumeWrap}>
                   <VolumeControl
@@ -196,90 +227,76 @@ export const SettingsScreen: React.FC = () => {
                 </View>
               )}
             </View>
-            <View style={styles.groupSegment}>
-              <Text style={[styles.controlLabel, { color: colors.text }]}>
-                {t('settings.movement.title')}
-              </Text>
-              <Text style={[styles.description, { color: colors.textLight }]}>
-                {t(systemReduced ? 'settings.movement.device' : 'settings.movement.description')}
-              </Text>
-              <SegmentedControl<Movement>
-                options={(['still', 'gentle', 'lively'] as const).map((value) => ({
-                  value,
-                  label: t(`settings.movement.${value}`),
-                }))}
-                value={settings.movement}
-                onValueChange={(movement) => updateSettings({ movement })}
-              />
-            </View>
-            <SettingsRow
-              label={t('settings.appearance.title')}
-              artwork={<RowIcon icon='eye' tint='dusk' />}
-              value={currentAppearance}
-              onPress={() => open('appearance')}
+            <ChoiceSection
+              label={t('settings.movement.title')}
+              description={t(
+                systemReduced ? 'settings.movement.device' : 'settings.movement.description',
+              )}
+              descriptionAbove
+              options={MOVEMENT_VALUES.map((value) => ({
+                value,
+                label: t(`settings.movement.${value}`),
+              }))}
+              value={settings.movement}
+              onValueChange={(movement) => updateSettings({ movement })}
             />
-            <SettingToggle
-              label={t('settings.pressureFreeMode.label')}
-              description={t('settings.pressureFreeMode.description')}
-              artwork={<RowIcon icon='check' tint='moss' />}
-              value={settings.pressureFreeMode !== false}
-              onValueChange={(pressureFreeMode) => updateSettings({ pressureFreeMode })}
-            />
-            <SettingToggle
-              label={t('settings.showMochiInGames.label')}
-              artwork={<RowIcon icon='circle' tint='rose' />}
-              value={settings.showMochiInGames}
-              onValueChange={(showMochiInGames) => updateSettings({ showMochiInGames })}
-            />
-            <SettingToggle
-              label={t('settings.grownUpsHoldGate.label')}
-              description={t('settings.grownUpsHoldGate.description')}
-              artwork={<RowIcon icon='lock' tint='sea' />}
-              value={settings.grownUpsHoldGate !== false}
-              onValueChange={(grownUpsHoldGate) => updateSettings({ grownUpsHoldGate })}
-            />
+            {navRow(
+              'appearance',
+              'settings.appearance.title',
+              t(`settings.appearance.${settings.colorMode}`),
+              { icon: 'eye', tint: 'dusk' },
+            )}
+            {toggleRow(
+              'settings.pressureFreeMode.label',
+              settings.pressureFreeMode !== false,
+              (pressureFreeMode) => updateSettings({ pressureFreeMode }),
+              { desc: 'settings.pressureFreeMode.description', icon: 'check', tint: 'moss' },
+            )}
+            {toggleRow(
+              'settings.showMochiInGames.label',
+              settings.showMochiInGames,
+              (showMochiInGames) => updateSettings({ showMochiInGames }),
+              { icon: 'circle', tint: 'rose' },
+            )}
+            {toggleRow(
+              'settings.grownUpsHoldGate.label',
+              settings.grownUpsHoldGate !== false,
+              (grownUpsHoldGate) => updateSettings({ grownUpsHoldGate }),
+              { desc: 'settings.grownUpsHoldGate.description', icon: 'lock', tint: 'sea' },
+            )}
           </Group>
           <Group title={t('settings.play')}>
-            <SettingToggle
-              label={t('settings.autoAdvance.label')}
-              description={t('settings.autoAdvance.description')}
-              artwork={<RowIcon icon='next' tint='moss' />}
-              value={settings.autoAdvance !== false}
-              onValueChange={(autoAdvance) => updateSettings({ autoAdvance })}
-            />
-            <SettingsRow
-              label={t('settings.parentTimer.title')}
-              artwork={<RowIcon icon='pause' tint='clay' />}
-              value={timerLabel(settings.parentTimerMinutes)}
-              onPress={() => open('break')}
-            />
-            <SettingsRow
-              label={t('settings.games.title')}
-              description={t('settings.games.description')}
-              artwork={<RowIcon icon='cards' tint='honey' />}
-              value={String(games.length)}
-              onPress={() => open('games')}
-            />
+            {toggleRow(
+              'settings.autoAdvance.label',
+              settings.autoAdvance !== false,
+              (autoAdvance) => updateSettings({ autoAdvance }),
+              { desc: 'settings.autoAdvance.description', icon: 'next', tint: 'moss' },
+            )}
+            {navRow(
+              'break',
+              'settings.parentTimer.title',
+              timerLabel(settings.parentTimerMinutes),
+              { icon: 'pause', tint: 'clay' },
+            )}
+            {navRow('games', 'settings.games.title', String(games.length), {
+              desc: 'settings.games.description',
+              icon: 'cards',
+              tint: 'honey',
+            })}
           </Group>
           <Group title={t('settings.app')}>
-            <SettingsRow
-              label={t('settings.language.title')}
-              value={t(`settings.language.${settings.language}`)}
-              onPress={() => open('language')}
-            />
+            {navRow(
+              'language',
+              'settings.language.title',
+              t(`settings.language.${settings.language}`),
+            )}
             {pwaUpdatesSupported && (
               <View style={styles.groupItem} testID='settings-pwa-updates'>
                 <SettingsRow
                   label={t('settings.updates.title')}
                   description={t(`settings.updates.status.${pwaUpdateState}`)}
                   artwork={<RowIcon icon='repeat' tint='moss' />}
-                  value={
-                    pwaUpdateState === 'checking'
-                      ? t('settings.updates.checkingShort')
-                      : pwaUpdateState === 'update-ready'
-                        ? t('settings.updates.readyShort')
-                        : undefined
-                  }
+                  value={updateValue}
                   onPress={() => void handleCheckForUpdates()}
                   testID='settings-check-updates-button'
                 />
@@ -296,7 +313,7 @@ export const SettingsScreen: React.FC = () => {
                 )}
               </View>
             )}
-            <SettingsRow label={t('settings.privacy.title')} onPress={() => open('privacy')} />
+            {navRow('privacy', 'settings.privacy.title')}
           </Group>
         </>
       )}
@@ -306,15 +323,15 @@ export const SettingsScreen: React.FC = () => {
             {t('settings.appearance.description')}
           </Text>
           <View style={styles.paletteList} accessibilityRole='radiogroup'>
-            {PALETTE_CHOICES.map((choice) => (
+            {PALETTE_CHOICES.map(({ value, swatches }) => (
               <PaletteSwatch
-                key={choice.value}
-                label={t(`settings.appearance.${choice.value}`)}
-                description={t(`settings.appearance.${choice.value}Description`)}
-                swatches={choice.swatches}
-                checked={settings.colorMode === choice.value}
-                onPress={() => updateSettings({ colorMode: choice.value })}
-                testID={`settings-appearance-${choice.value}`}
+                key={value}
+                label={t(`settings.appearance.${value}`)}
+                description={t(`settings.appearance.${value}Description`)}
+                swatches={swatches}
+                checked={settings.colorMode === value}
+                onPress={() => updateSettings({ colorMode: value })}
+                testID={`settings-appearance-${value}`}
               />
             ))}
           </View>
@@ -322,11 +339,10 @@ export const SettingsScreen: React.FC = () => {
       )}
       {page === 'break' && (
         <Group>
-          <Text style={[styles.description, { color: colors.textLight }]}>
-            {t('settings.parentTimer.description')}
-          </Text>
-          <SegmentedControl
-            options={[0, 5, 10, 15, 20, 30].map((value) => ({ value, label: timerLabel(value) }))}
+          <ChoiceSection
+            description={t('settings.parentTimer.description')}
+            descriptionAbove
+            options={BREAK_DURATIONS.map((value) => ({ value, label: timerLabel(value) }))}
             value={settings.parentTimerMinutes}
             onValueChange={(parentTimerMinutes) => updateSettings({ parentTimerMinutes })}
             wrap
@@ -335,10 +351,9 @@ export const SettingsScreen: React.FC = () => {
       )}
       {page === 'language' && (
         <Group>
-          <Text style={[styles.description, { color: colors.textLight }]}>
-            {t('settings.language.description')}
-          </Text>
-          <SegmentedControl
+          <ChoiceSection
+            description={t('settings.language.description')}
+            descriptionAbove
             options={SUPPORTED_LANGUAGES.map((value) => ({
               value,
               label: t(`settings.language.${value}`),
@@ -351,18 +366,18 @@ export const SettingsScreen: React.FC = () => {
       )}
       {page === 'privacy' && (
         <Group>
-          <SettingToggle
-            label={t('settings.telemetry.label')}
-            description={t('settings.telemetry.description')}
-            value={settings.telemetryEnabled}
-            onValueChange={(telemetryEnabled) => updateSettings({ telemetryEnabled })}
-          />
-          <SettingToggle
-            label={t('settings.unfinishedGames.label')}
-            description={t('settings.unfinishedGames.description')}
-            value={settings.enableUnfinishedGames}
-            onValueChange={(enableUnfinishedGames) => updateSettings({ enableUnfinishedGames })}
-          />
+          {toggleRow(
+            'settings.telemetry.label',
+            settings.telemetryEnabled,
+            (telemetryEnabled) => updateSettings({ telemetryEnabled }),
+            { desc: 'settings.telemetry.description' },
+          )}
+          {toggleRow(
+            'settings.unfinishedGames.label',
+            settings.enableUnfinishedGames,
+            (enableUnfinishedGames) => updateSettings({ enableUnfinishedGames }),
+            { desc: 'settings.unfinishedGames.description' },
+          )}
           <SettingsRow
             label={t('settings.privacy.websiteLink')}
             link
@@ -374,8 +389,7 @@ export const SettingsScreen: React.FC = () => {
           />
           <Text style={[styles.description, { color: colors.textLight }]}>
             {t('settings.privacy.version', {
-              version:
-                Application.nativeApplicationVersion ?? require('../../package.json').version,
+              version: Application.nativeApplicationVersion ?? PACKAGE_VERSION,
             })}
           </Text>
           <AppModal
@@ -412,7 +426,7 @@ export const SettingsScreen: React.FC = () => {
             <View style={styles.heroArt}>
               <GameArtwork gameId={game.id} size={64} />
             </View>
-            <View style={styles.heroCopy}>
+            <View style={styles.rowCopy}>
               <Text style={[TypeStyle.title, { color: colors.text }]}>{t(game.nameKey)}</Text>
               <Text style={[TypeStyle.body, { color: colors.textLight }]}>
                 {t(game.descriptionKey)}
@@ -420,17 +434,16 @@ export const SettingsScreen: React.FC = () => {
             </View>
           </View>
           <Group title={t('settings.games.onHome')}>
-            <SettingToggle
-              label={t('settings.games.showOnHome')}
-              value={!settings.hiddenGames.includes(game.id)}
-              onValueChange={(show) =>
+            {toggleRow(
+              'settings.games.showOnHome',
+              !settings.hiddenGames.includes(game.id),
+              (show) =>
                 updateSettings({
                   hiddenGames: show
                     ? settings.hiddenGames.filter((id) => id !== game.id)
                     : [...settings.hiddenGames, game.id],
-                })
-              }
-            />
+                }),
+            )}
           </Group>
           <GameOptions gameId={game.id} />
         </>
@@ -439,70 +452,60 @@ export const SettingsScreen: React.FC = () => {
   );
 };
 
-type RowTint = 'moss' | 'sea' | 'dusk' | 'clay' | 'honey' | 'rose';
-
-// Botanical fill/ink pairs, with legacy fallbacks so partial test themes still render.
-const resolveRowTint = (colors: ThemeColors, tint: RowTint) => {
-  switch (tint) {
-    case 'moss':
-      return {
-        fill: colors.moss ?? colors.sage,
-        ink: colors.mossInk ?? colors.sageInk ?? colors.text,
-      };
-    case 'sea':
-      return { fill: colors.sea ?? colors.sky, ink: colors.seaInk ?? colors.skyInk ?? colors.text };
-    case 'dusk':
-      return {
-        fill: colors.dusk ?? colors.lavender,
-        ink: colors.duskInk ?? colors.lavenderInk ?? colors.text,
-      };
-    case 'clay':
-      return {
-        fill: colors.clay ?? colors.peach,
-        ink: colors.clayInk ?? colors.peachInk ?? colors.text,
-      };
-    case 'honey':
-      return { fill: colors.honey ?? colors.butter, ink: colors.honeyInk ?? colors.text };
-    case 'rose':
-      return { fill: colors.rose, ink: colors.roseInk ?? colors.peachInk ?? colors.text };
-  }
-};
-
-const RowIcon: React.FC<{ icon: ControlIconName; tint: RowTint }> = ({ icon, tint }) => {
+function ChoiceSection<T extends string | number>({
+  label,
+  description,
+  descriptionAbove,
+  options,
+  value,
+  onValueChange,
+  wrap,
+}: {
+  label?: string;
+  description?: string;
+  descriptionAbove?: boolean;
+  options: readonly ChoiceOption<T>[];
+  value: T;
+  onValueChange: (value: T) => void;
+  wrap?: boolean;
+}) {
   const { colors } = useThemeColors();
-  const { fill, ink } = resolveRowTint(colors, tint);
+  const desc = description ? (
+    <Text style={[styles.description, { color: colors.textLight }]}>{description}</Text>
+  ) : null;
+  return (
+    <View style={styles.groupSegment}>
+      {label && <Text style={[TypeStyle.label, { color: colors.text }]}>{label}</Text>}
+      {descriptionAbove && desc}
+      <SegmentedControl
+        options={[...options]}
+        value={value}
+        onValueChange={onValueChange}
+        wrap={wrap}
+      />
+      {!descriptionAbove && desc}
+    </View>
+  );
+}
+
+const RowIcon: React.FC<{ icon: ControlIconName; tint: PebbleTint }> = ({ icon, tint }) => {
+  const { colors } = useThemeColors();
   return (
     <View
-      style={[styles.rowIcon, { backgroundColor: fill }]}
+      style={[styles.rowIcon, { backgroundColor: colors[tint] }]}
       accessibilityElementsHidden
       importantForAccessibility='no-hide-descendants'
       aria-hidden
     >
-      <ControlIcon name={icon} size={18} color={ink} />
+      <ControlIcon name={icon} size={18} color={colors[tintInkKey(tint)]} />
     </View>
   );
 };
 
-type PaletteSwatches = readonly [paper: string, sheet: string, accent: string];
+const art = (opts?: RowExtras) =>
+  opts?.icon && opts.tint ? <RowIcon icon={opts.icon} tint={opts.tint} /> : undefined;
 
-const swatchesFor = (palette: ThemeColors): PaletteSwatches => [
-  palette.background,
-  palette.surface,
-  palette.action ?? palette.primary,
-];
-
-const PALETTE_CHOICES: readonly { value: ColorMode; swatches: PaletteSwatches }[] = [
-  { value: 'light', swatches: swatchesFor(OAT_COLORS) },
-  { value: 'dark', swatches: swatchesFor(DUSK_COLORS) },
-  { value: 'seaglass', swatches: swatchesFor(SEAGLASS_COLORS) },
-  { value: 'stone', swatches: swatchesFor(STONE_COLORS) },
-  // Match device: half Oat, half Dusk.
-  { value: 'system', swatches: [OAT_COLORS.background, DUSK_COLORS.background, OAT_COLORS.action] },
-];
-
-// A tactile paper card per palette: real paper / sheet / accent dots, a label and a short
-// description. Selected = 2.5px textLight ring plus a tick; every card reserves the same ring
-// space so selection never moves content.
+// Tactile paper card per palette; reserved border width keeps selection from shifting layout.
 const PaletteSwatch: React.FC<{
   label: string;
   description: string;
@@ -512,7 +515,6 @@ const PaletteSwatch: React.FC<{
   onPress: () => void;
 }> = ({ label, description, swatches, checked, testID, onPress }) => {
   const { colors } = useThemeColors();
-  const lip = colors.lip ?? colors.border;
   return (
     <Pressable
       testID={testID}
@@ -528,7 +530,7 @@ const PaletteSwatch: React.FC<{
           backgroundColor: colors.surface,
           borderColor: checked ? colors.textLight : (colors.line ?? colors.border),
         },
-        tonalLip(lip, pressed),
+        tonalLip(colors.lip ?? colors.border, pressed),
       ]}
     >
       <View
@@ -582,11 +584,8 @@ const Group: React.FC<{ title?: string; children: React.ReactNode }> = ({ title,
           tonalLip(colors.lip ?? colors.border),
         ]}
       >
-        {items.map((child, index) => (
-          <View
-            key={index}
-            style={index > 0 ? [styles.divider, { borderTopColor: colors.line }] : undefined}
-          >
+        {items.map((child, i) => (
+          <View key={i} style={i > 0 ? [styles.divider, { borderTopColor: colors.line }] : null}>
             {child}
           </View>
         ))}
@@ -636,344 +635,296 @@ const GameOptions: React.FC<{ gameId: GameId }> = ({ gameId }) => {
   const { t } = useTranslation();
   const { colors } = useThemeColors();
   const { settings, updateGameSettings } = useSettings();
-  const glitterSettings = getGameSettings(settings, 'glitter-fall');
-  const memorySettings = getGameSettings(settings, 'memory-snap');
-  const categorySettings = getGameSettings(settings, 'category-match');
-  const numberPicnicSettings = getGameSettings(settings, 'number-picnic');
   const picnicSpeechAvailable = useNumberPicnicSpeechAvailable(
     settings.language,
     gameId === 'number-picnic',
   );
+  const scoped = <T extends string | number>(
+    prefix: string,
+    entries: readonly (readonly [T, string])[],
+  ): ChoiceOption<T>[] =>
+    entries.map(([value, key]) => ({ value, label: t(`${prefix}.${key}` as TranslationKey) }));
+  const seg = <T extends string | number>(
+    titleKey: TranslationKey,
+    options: readonly ChoiceOption<T>[],
+    value: T,
+    onChange: (value: T) => void,
+    extra?: { descKey?: TranslationKey; wrap?: boolean },
+  ) => (
+    <ChoiceSection
+      label={t(titleKey)}
+      description={extra?.descKey ? t(extra.descKey) : undefined}
+      options={options}
+      value={value}
+      onValueChange={onChange}
+      wrap={extra?.wrap}
+    />
+  );
+  const tog = (
+    labelKey: TranslationKey,
+    value: boolean,
+    onChange: (v: boolean) => void,
+    desc?: TranslationKey,
+  ) => (
+    <SettingToggle
+      key={labelKey}
+      label={t(labelKey)}
+      description={desc ? t(desc) : undefined}
+      value={value}
+      onValueChange={onChange}
+    />
+  );
 
-  const memoryPairOptions: { value: MemorySnapPairCount; label: string }[] = [
-    { value: 2, label: t('settings.memorySnap.pairs.two') },
-    { value: 3, label: t('settings.memorySnap.pairs.three') },
-    { value: 4, label: t('settings.memorySnap.pairs.four') },
-    { value: 6, label: t('settings.memorySnap.pairs.six') },
-    { value: 10, label: t('settings.memorySnap.pairs.ten') },
-    { value: 15, label: t('settings.memorySnap.pairs.fifteen') },
-  ];
-  const memoryPreviewOptions: { value: MemorySnapPreviewMode; label: string }[] = [
-    { value: 'none', label: t('settings.memorySnap.preview.none') },
-    { value: 'until-ready', label: t('settings.memorySnap.preview.untilReady') },
-    { value: '4-seconds', label: t('settings.memorySnap.preview.fourSeconds') },
-    { value: '8-seconds', label: t('settings.memorySnap.preview.eightSeconds') },
-  ];
-  const memoryMismatchOptions: { value: MemorySnapMismatchDuration; label: string }[] = [
-    { value: 1000, label: t('settings.memorySnap.mismatch.oneSecond') },
-    { value: 2000, label: t('settings.memorySnap.mismatch.twoSeconds') },
-    { value: 3000, label: t('settings.memorySnap.mismatch.threeSeconds') },
-  ];
-  const categoryCountOptions: { value: CategoryMatchCategoryCount; label: string }[] = [
-    { value: 2, label: t('settings.categoryMatch.categories.two') },
-    { value: 3, label: t('settings.categoryMatch.categories.three') },
-  ];
-  const numberPicnicStageOptions: { value: NumberPicnicStage; label: string }[] = [
-    { value: '1-3', label: t('settings.numberPicnic.stage.oneToThree') },
-    { value: '1-5', label: t('settings.numberPicnic.stage.oneToFive') },
-    { value: '6-10', label: t('settings.numberPicnic.stage.sixToTen') },
-  ];
-  const numberPicnicModeOptions: { value: NumberPicnicMode; label: string }[] = [
-    { value: 'make-amount', label: t('settings.numberPicnic.modes.makeAmount') },
-    { value: 'find-amount', label: t('settings.numberPicnic.modes.findAmount') },
-    { value: 'match-numeral', label: t('settings.numberPicnic.modes.matchNumeral') },
-    { value: 'more-fewer', label: t('settings.numberPicnic.modes.moreFewer') },
-    { value: 'add-one-more', label: t('settings.numberPicnic.modes.addOneMore') },
-  ];
-
-  const glitterDensityOptions: { value: GlitterParticleDensity; label: string }[] = [
-    { value: 'very-sparse', label: t('settings.glitterFall.density.verySparse') },
-    { value: 'sparse', label: t('settings.glitterFall.density.sparse') },
-    { value: 'medium', label: t('settings.glitterFall.density.medium') },
-    { value: 'dense', label: t('settings.glitterFall.density.dense') },
-  ];
-  const glitterSpeedOptions: { value: GlitterFallSpeed; label: string }[] = [
-    { value: 'very-slow', label: t('settings.glitterFall.speed.verySlow') },
-    { value: 'slow', label: t('settings.glitterFall.speed.slow') },
-    { value: 'normal', label: t('settings.glitterFall.speed.normal') },
-  ];
-  const glitterColorOptions: { value: GlitterColorCount; label: string }[] = [
-    { value: 1, label: t('settings.glitterFall.colors.one') },
-    { value: 3, label: t('settings.glitterFall.colors.three') },
-    { value: 6, label: t('settings.glitterFall.colors.six') },
-  ];
-
-  return (
-    <>
-      {gameId === 'memory-snap' && (
+  switch (gameId) {
+    case 'memory-snap': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
         <>
           <Group title={t('settings.challenge')}>
-            <Text style={[styles.controlLabel, { color: colors.text }]}>
-              {t('settings.memorySnap.pairs.title')}
-            </Text>
-            <SegmentedControl
-              options={memoryPairOptions}
-              value={memorySettings.pairCount}
-              onValueChange={(pairCount) => updateGameSettings('memory-snap', { pairCount })}
-              wrap
-            />
-            <Text style={[styles.description, { color: colors.textLight }]}>
-              {t('settings.memorySnap.pairs.description')}
-            </Text>
-            <Text style={[styles.controlLabel, { color: colors.text }]}>
-              {t('settings.memorySnap.preview.title')}
-            </Text>
-            <SegmentedControl
-              options={memoryPreviewOptions}
-              value={memorySettings.previewMode}
-              onValueChange={(previewMode) => updateGameSettings('memory-snap', { previewMode })}
-              wrap
-            />
-            <Text style={[styles.description, { color: colors.textLight }]}>
-              {t('settings.memorySnap.preview.description')}
-            </Text>
-            <Text style={[styles.controlLabel, { color: colors.text }]}>
-              {t('settings.memorySnap.mismatch.title')}
-            </Text>
-            <SegmentedControl
-              options={memoryMismatchOptions}
-              value={memorySettings.mismatchDuration}
-              onValueChange={(mismatchDuration) =>
-                updateGameSettings('memory-snap', { mismatchDuration })
-              }
-            />
-            <Text style={[styles.description, { color: colors.textLight }]}>
-              {t('settings.memorySnap.mismatch.description')}
-            </Text>
+            {seg(
+              'settings.memorySnap.pairs.title',
+              scoped('settings.memorySnap.pairs', [
+                [2, 'two'],
+                [3, 'three'],
+                [4, 'four'],
+                [6, 'six'],
+                [10, 'ten'],
+                [15, 'fifteen'],
+              ] as const),
+              s.pairCount,
+              (pairCount) => set({ pairCount }),
+              { descKey: 'settings.memorySnap.pairs.description', wrap: true },
+            )}
+            {seg(
+              'settings.memorySnap.preview.title',
+              scoped('settings.memorySnap.preview', [
+                ['none', 'none'],
+                ['until-ready', 'untilReady'],
+                ['4-seconds', 'fourSeconds'],
+                ['8-seconds', 'eightSeconds'],
+              ] as const),
+              s.previewMode,
+              (previewMode) => set({ previewMode }),
+              { descKey: 'settings.memorySnap.preview.description', wrap: true },
+            )}
+            {seg(
+              'settings.memorySnap.mismatch.title',
+              scoped('settings.memorySnap.mismatch', [
+                [1000, 'oneSecond'],
+                [2000, 'twoSeconds'],
+                [3000, 'threeSeconds'],
+              ] as const),
+              s.mismatchDuration,
+              (mismatchDuration) => set({ mismatchDuration }),
+              { descKey: 'settings.memorySnap.mismatch.description' },
+            )}
           </Group>
           <Group title={t('settings.help')}>
-            <SettingToggle
-              label={t('settings.memorySnap.hint.label')}
-              description={t('settings.memorySnap.hint.description')}
-              value={memorySettings.hintEnabled}
-              onValueChange={(hintEnabled) => updateGameSettings('memory-snap', { hintEnabled })}
-            />
+            {tog(
+              'settings.memorySnap.hint.label',
+              s.hintEnabled,
+              (hintEnabled) => set({ hintEnabled }),
+              'settings.memorySnap.hint.description',
+            )}
           </Group>
         </>
-      )}
-      {gameId === 'category-match' && (
+      );
+    }
+    case 'category-match': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
         <Group title={t('settings.challenge')}>
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.categoryMatch.pack.title')}
-          </Text>
-          <CategoryMatchPackPicker />
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.categoryMatch.categories.title')}
-          </Text>
-          <SegmentedControl
-            options={categoryCountOptions}
-            value={categorySettings.categoryCount}
-            onValueChange={(categoryCount) =>
-              updateGameSettings('category-match', { categoryCount })
-            }
-          />
-          <Text style={[styles.description, { color: colors.textLight }]}>
-            {t('settings.categoryMatch.categories.description')}
-          </Text>
-          <SettingToggle
-            label={t('settings.categoryMatch.showPreview')}
-            value={categorySettings.showPreview}
-            onValueChange={(showPreview) => updateGameSettings('category-match', { showPreview })}
-          />
+          <View style={styles.groupSegment}>
+            <Text style={[TypeStyle.label, { color: colors.text }]}>
+              {t('settings.categoryMatch.pack.title')}
+            </Text>
+            <CategoryMatchPackPicker />
+          </View>
+          {seg(
+            'settings.categoryMatch.categories.title',
+            scoped('settings.categoryMatch.categories', [
+              [2, 'two'],
+              [3, 'three'],
+            ] as const),
+            s.categoryCount,
+            (categoryCount) => set({ categoryCount }),
+            { descKey: 'settings.categoryMatch.categories.description' },
+          )}
+          {tog('settings.categoryMatch.showPreview', s.showPreview, (showPreview) =>
+            set({ showPreview }),
+          )}
         </Group>
-      )}
-      {gameId === 'number-picnic' && (
+      );
+    }
+    case 'number-picnic': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      const speechDesc = picnicSpeechAvailable
+        ? 'settings.numberPicnic.spokenCounting.description'
+        : 'settings.numberPicnic.spokenCounting.unavailable';
+      return (
         <Group title={t('settings.challenge')}>
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.numberPicnic.stage.title')}
-          </Text>
-          <SegmentedControl
-            options={numberPicnicStageOptions}
-            value={numberPicnicSettings.stage}
-            onValueChange={(stage) =>
-              updateGameSettings('number-picnic', {
+          {seg(
+            'settings.numberPicnic.stage.title',
+            scoped('settings.numberPicnic.stage', [
+              ['1-3', 'oneToThree'],
+              ['1-5', 'oneToFive'],
+              ['6-10', 'sixToTen'],
+            ] as const),
+            s.stage,
+            (stage) =>
+              set({
                 stage,
                 maxQuantity: stageToMaxQuantity(stage),
-                mode:
-                  stage === '6-10'
-                    ? numberPicnicSettings.mode
-                    : numberPicnicSettings.mode === 'add-one-more'
-                      ? 'make-amount'
-                      : numberPicnicSettings.mode,
-              })
-            }
-            wrap
-          />
-          <Text style={[styles.description, { color: colors.textLight }]}>
-            {t('settings.numberPicnic.stage.description')}
-          </Text>
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.numberPicnic.mode.title')}
-          </Text>
-          <SegmentedControl
-            options={numberPicnicModeOptions.filter(
-              (option) => option.value !== 'add-one-more' || numberPicnicSettings.stage === '6-10',
-            )}
-            value={numberPicnicSettings.mode}
-            onValueChange={(mode) => updateGameSettings('number-picnic', { mode })}
-            wrap
-          />
-          <Text style={[styles.description, { color: colors.textLight }]}>
-            {t('settings.numberPicnic.mode.description')}
-          </Text>
-          <SettingToggle
-            label={t('settings.numberPicnic.spokenCounting.label')}
-            description={t(
-              picnicSpeechAvailable
-                ? 'settings.numberPicnic.spokenCounting.description'
-                : 'settings.numberPicnic.spokenCounting.unavailable',
-            )}
-            value={numberPicnicSettings.spokenCounting}
-            onValueChange={(spokenCounting) =>
-              updateGameSettings('number-picnic', { spokenCounting })
-            }
-          />
+                mode: stage !== '6-10' && s.mode === 'add-one-more' ? 'make-amount' : s.mode,
+              }),
+            { descKey: 'settings.numberPicnic.stage.description', wrap: true },
+          )}
+          {seg(
+            'settings.numberPicnic.mode.title',
+            scoped('settings.numberPicnic.modes', [
+              ['make-amount', 'makeAmount'],
+              ['find-amount', 'findAmount'],
+              ['match-numeral', 'matchNumeral'],
+              ['more-fewer', 'moreFewer'],
+              ['add-one-more', 'addOneMore'],
+            ] as const).filter((o) => o.value !== 'add-one-more' || s.stage === '6-10'),
+            s.mode,
+            (mode) => set({ mode }),
+            { descKey: 'settings.numberPicnic.mode.description', wrap: true },
+          )}
+          {tog(
+            'settings.numberPicnic.spokenCounting.label',
+            s.spokenCounting,
+            (spokenCounting) => set({ spokenCounting }),
+            speechDesc,
+          )}
         </Group>
-      )}
-      {gameId === 'keepy-uppy' && (
+      );
+    }
+    case 'keepy-uppy':
+      return (
         <Group title={t('settings.challenge')}>
-          <SettingToggle
-            label={t('settings.keepyUppyEasyMode.label')}
-            description={t('settings.keepyUppyEasyMode.description')}
-            value={getGameSettings(settings, 'keepy-uppy').liftMode === 'gentle'}
-            onValueChange={(value) =>
-              updateGameSettings('keepy-uppy', { liftMode: value ? 'gentle' : 'precise' })
-            }
-          />
+          {tog(
+            'settings.keepyUppyEasyMode.label',
+            getGameSettings(settings, gameId).liftMode === 'gentle',
+            (v) => updateGameSettings(gameId, { liftMode: v ? 'gentle' : 'precise' }),
+            'settings.keepyUppyEasyMode.description',
+          )}
         </Group>
-      )}
-      {gameId === 'bubble-pop' && (
+      );
+    case 'bubble-pop': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
         <Group title={t('settings.challenge')}>
-          <SettingToggle
-            label={t('settings.bubblePop.moving.label')}
-            description={t('settings.bubblePop.moving.description')}
-            value={getGameSettings(settings, 'bubble-pop').motion === 'moving'}
-            onValueChange={(value) =>
-              updateGameSettings('bubble-pop', { motion: value ? 'moving' : 'still' })
-            }
-          />
-          <SettingToggle
-            label={t('settings.bubblePop.fullField.label')}
-            description={t('settings.bubblePop.fullField.description')}
-            value={getGameSettings(settings, 'bubble-pop').density === 'full'}
-            onValueChange={(value) =>
-              updateGameSettings('bubble-pop', { density: value ? 'full' : 'sparse' })
-            }
-          />
+          {tog(
+            'settings.bubblePop.moving.label',
+            s.motion === 'moving',
+            (v) => set({ motion: v ? 'moving' : 'still' }),
+            'settings.bubblePop.moving.description',
+          )}
+          {tog(
+            'settings.bubblePop.fullField.label',
+            s.density === 'full',
+            (v) => set({ density: v ? 'full' : 'sparse' }),
+            'settings.bubblePop.fullField.description',
+          )}
         </Group>
-      )}
-      {gameId === 'glitter-fall' && (
+      );
+    }
+    case 'glitter-fall': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
         <Group title={t('settings.challenge')}>
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.glitterFall.density.title')}
-          </Text>
-          <SegmentedControl
-            options={glitterDensityOptions}
-            value={glitterSettings.particleDensity}
-            onValueChange={(particleDensity) =>
-              updateGameSettings('glitter-fall', { particleDensity })
-            }
-            wrap
-          />
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.glitterFall.speed.title')}
-          </Text>
-          <SegmentedControl
-            options={glitterSpeedOptions}
-            value={glitterSettings.fallSpeed}
-            onValueChange={(fallSpeed) => updateGameSettings('glitter-fall', { fallSpeed })}
-          />
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('settings.glitterFall.colors.title')}
-          </Text>
-          <SegmentedControl
-            options={glitterColorOptions}
-            value={glitterSettings.colorCount}
-            onValueChange={(colorCount) => updateGameSettings('glitter-fall', { colorCount })}
-          />
-          <SettingToggle
-            label={t('settings.glitterFall.ripples')}
-            value={glitterSettings.ripples}
-            onValueChange={(ripples) => updateGameSettings('glitter-fall', { ripples })}
-          />
-          <SettingToggle
-            label={t('settings.glitterFall.shakeResponse')}
-            value={glitterSettings.shakeResponse}
-            onValueChange={(shakeResponse) => updateGameSettings('glitter-fall', { shakeResponse })}
-          />
-          <SettingToggle
-            label={t('settings.glitterFall.backgroundMotion')}
-            value={glitterSettings.backgroundMotion}
-            onValueChange={(backgroundMotion) =>
-              updateGameSettings('glitter-fall', { backgroundMotion })
-            }
-          />
-          <SettingToggle
-            label={t('settings.glitterFall.sound')}
-            description={t('settings.glitterFall.soundDescription')}
-            value={glitterSettings.sound}
-            onValueChange={(sound) => updateGameSettings('glitter-fall', { sound })}
-          />
+          {seg(
+            'settings.glitterFall.density.title',
+            scoped('settings.glitterFall.density', [
+              ['very-sparse', 'verySparse'],
+              ['sparse', 'sparse'],
+              ['medium', 'medium'],
+              ['dense', 'dense'],
+            ] as const),
+            s.particleDensity,
+            (particleDensity) => set({ particleDensity }),
+            { wrap: true },
+          )}
+          {seg(
+            'settings.glitterFall.speed.title',
+            scoped('settings.glitterFall.speed', [
+              ['very-slow', 'verySlow'],
+              ['slow', 'slow'],
+              ['normal', 'normal'],
+            ] as const),
+            s.fallSpeed,
+            (fallSpeed) => set({ fallSpeed }),
+          )}
+          {seg(
+            'settings.glitterFall.colors.title',
+            scoped('settings.glitterFall.colors', [
+              [1, 'one'],
+              [3, 'three'],
+              [6, 'six'],
+            ] as const),
+            s.colorCount,
+            (colorCount) => set({ colorCount }),
+          )}
+          {GLITTER_TOGGLES.map(([key, label, desc]) =>
+            tog(label, s[key], (next) => set({ [key]: next }), desc),
+          )}
           <AppButton
             label={t('settings.glitterFall.resetPreset')}
             variant='ghost'
             size='sm'
-            onPress={() =>
-              updateGameSettings('glitter-fall', GLITTER_PRESETS[glitterSettings.preset])
-            }
+            onPress={() => set(GLITTER_PRESETS[s.preset])}
           />
         </Group>
-      )}
-      {gameId === 'pattern-train' && (
+      );
+    }
+    case 'pattern-train':
+      return (
         <Group title={t('settings.challenge')}>
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('games.patternTrain.chooseDifficulty')}
-          </Text>
-          <SegmentedControl
-            options={(['starter', 'growing', 'challenge'] as const).map((value) => ({
-              value,
-              label: t(
-                (
-                  {
-                    starter: 'games.patternTrain.difficulty.easy.label',
-                    growing: 'games.patternTrain.difficulty.medium.label',
-                    challenge: 'games.patternTrain.difficulty.hard.label',
-                  } as const
-                )[value],
-              ),
-            }))}
-            value={getGameSettings(settings, gameId).level}
-            onValueChange={(level) => updateGameSettings(gameId, { level })}
-            wrap
-          />
+          {seg(
+            'games.patternTrain.chooseDifficulty',
+            scoped('games.patternTrain.difficulty', [
+              ['starter', 'easy.label'],
+              ['growing', 'medium.label'],
+              ['challenge', 'hard.label'],
+            ] as const),
+            getGameSettings(settings, gameId).level,
+            (level) => updateGameSettings(gameId, { level }),
+            { wrap: true },
+          )}
         </Group>
-      )}
-      {gameId === 'breathing-garden' && (
+      );
+    case 'breathing-garden': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
         <Group title={t('settings.help')}>
-          <Text style={[styles.controlLabel, { color: colors.text }]}>
-            {t('games.breathingGarden.session.title')}
-          </Text>
-          <SegmentedControl
-            options={([3, 5, 10, 'open-ended'] as const).map((value) => ({
+          {seg(
+            'games.breathingGarden.session.title',
+            ([3, 5, 10, 'open-ended'] as const).map((value) => ({
               value,
               label:
                 value === 'open-ended'
                   ? t('games.breathingGarden.session.openEnded')
                   : t('games.breathingGarden.session.breaths', { count: value }),
-            }))}
-            value={getGameSettings(settings, gameId).sessionLength}
-            onValueChange={(sessionLength) => updateGameSettings(gameId, { sessionLength })}
-            wrap
-          />
-          <SettingToggle
-            label={t('games.breathingGarden.visualLabel')}
-            value={getGameSettings(settings, gameId).visualCue}
-            onValueChange={(visualCue) => updateGameSettings(gameId, { visualCue })}
-          />
+            })),
+            s.sessionLength,
+            (sessionLength) => set({ sessionLength }),
+            { wrap: true },
+          )}
+          {tog('games.breathingGarden.visualLabel', s.visualCue, (visualCue) => set({ visualCue }))}
         </Group>
-      )}
-    </>
-  );
+      );
+    }
+    default:
+      return null;
+  }
 };
 
 const styles = StyleSheet.create({
@@ -1042,8 +993,6 @@ const styles = StyleSheet.create({
   paletteDot: { width: 28, height: 28, borderRadius: Radius.full, borderWidth: 1 },
   paletteDotOverlap: { marginLeft: -Space.sm },
   paletteCheck: { width: 24, alignItems: 'center', flexShrink: 0 },
-  heroCopy: { flex: 1, gap: 2 },
-  controlLabel: { ...TypeStyle.label },
   description: { ...TypeStyle.helper, marginBottom: Space.xs },
   error: { borderRadius: Radius.control, padding: Space.md },
 });

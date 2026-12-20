@@ -13,9 +13,7 @@ interface GuidedPracticePromptProps {
   hintPicture?: React.ReactNode;
   model?: React.ReactNode;
   hintLabel?: string;
-  replayLabel?: string;
   skipLabel?: string;
-  onReplay?: () => void;
   onHint?: () => void;
   onSkip?: () => void;
   hideActions?: boolean;
@@ -29,9 +27,7 @@ export const GuidedPracticePrompt: React.FC<GuidedPracticePromptProps> = ({
   hintPicture,
   model,
   hintLabel,
-  replayLabel,
   skipLabel,
-  onReplay,
   onHint,
   onSkip,
   hideActions = false,
@@ -72,15 +68,6 @@ export const GuidedPracticePrompt: React.FC<GuidedPracticePromptProps> = ({
               onPress={onHint}
             />
           ) : null}
-          {replayLabel && onReplay && (
-            <AppButton
-              icon='repeat'
-              label={replayLabel}
-              variant='ghost'
-              size='sm'
-              onPress={onReplay}
-            />
-          )}
           {skipLabel && onSkip && (
             <AppButton icon='next' label={skipLabel} variant='ghost' size='sm' onPress={onSkip} />
           )}

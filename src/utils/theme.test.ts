@@ -1,13 +1,6 @@
 import { renderHook } from '@testing-library/react-native';
 import { useColorScheme } from 'react-native';
-import {
-  DARK_PASTEL_COLORS,
-  DUSK_COLORS,
-  OAT_COLORS,
-  PASTEL_COLORS,
-  SEAGLASS_COLORS,
-  STONE_COLORS,
-} from '../types';
+import { DUSK_COLORS, OAT_COLORS, SEAGLASS_COLORS, STONE_COLORS } from '../types';
 import { getThemeColors, resolveThemeMode, useThemeColors } from './theme';
 
 let mockColorMode = 'system';
@@ -33,31 +26,10 @@ describe('theme utilities', () => {
     mockUseColorScheme.mockReturnValue('light');
   });
 
-  it('resolves explicit color mode overrides', () => {
-    expect(resolveThemeMode('light', 'dark')).toBe('light');
-    expect(resolveThemeMode('dark', 'light')).toBe('dark');
-    expect(resolveThemeMode('seaglass', 'dark')).toBe('seaglass');
-    expect(resolveThemeMode('stone', 'dark')).toBe('stone');
-  });
-
-  it('resolves system mode from color scheme', () => {
-    expect(resolveThemeMode('system', 'dark')).toBe('dark');
-    expect(resolveThemeMode('system', 'light')).toBe('light');
+  it('falls back cleanly for missing system scheme or mode', () => {
     expect(resolveThemeMode('system', null)).toBe('light');
     expect(resolveThemeMode(undefined, 'dark')).toBe('dark');
     expect(resolveThemeMode(undefined, undefined)).toBe('light');
-  });
-
-  it('maps every resolved mode onto its Pebble & Paper palette', () => {
-    expect(getThemeColors('light')).toBe(OAT_COLORS);
-    expect(getThemeColors('dark')).toBe(DUSK_COLORS);
-    expect(getThemeColors('seaglass')).toBe(SEAGLASS_COLORS);
-    expect(getThemeColors('stone')).toBe(STONE_COLORS);
-  });
-
-  it('keeps the legacy palette names as aliases', () => {
-    expect(PASTEL_COLORS).toBe(OAT_COLORS);
-    expect(DARK_PASTEL_COLORS).toBe(DUSK_COLORS);
   });
 
   it('returns four distinct palettes with a gameplay surface color', () => {

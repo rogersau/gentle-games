@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, EmitterSubscription } from 'react-native';
 import { useReducedMotion } from './theme';
 
 let mockSettings = {
@@ -26,7 +26,7 @@ describe('useReducedMotion', () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
     jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({
       remove: jest.fn(),
-    } as any);
+    } as unknown as EmitterSubscription);
 
     const { result } = renderHook(() => useReducedMotion());
 
@@ -40,7 +40,7 @@ describe('useReducedMotion', () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
     jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({
       remove: jest.fn(),
-    } as any);
+    } as unknown as EmitterSubscription);
 
     const { result } = renderHook(() => useReducedMotion());
 
@@ -54,7 +54,7 @@ describe('useReducedMotion', () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRejectedValue(new Error('fail'));
     jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({
       remove: jest.fn(),
-    } as any);
+    } as unknown as EmitterSubscription);
 
     const { result } = renderHook(() => useReducedMotion());
 

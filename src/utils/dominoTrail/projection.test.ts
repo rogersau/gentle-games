@@ -2,11 +2,13 @@ import { DOMINO_HEIGHT } from './path';
 import { DominoBody } from './physics';
 import {
   createBoardViewport,
+  createDominoProjectionCache,
   fitBoardViewport,
   isViewportClose,
   lerpBoardViewport,
   projectAllDominoes,
   projectDominoBody,
+  projectDominoesCached,
   projectPoint3D,
   screenToWorld,
 } from './projection';
@@ -100,5 +102,37 @@ describe('dominoTrail 2.5D projection', () => {
     expect(mid.scale).toBeGreaterThan(grown.scale);
     expect(isViewportClose(base, grown)).toBe(false);
     expect(isViewportClose(grown, grown)).toBe(true);
+  });
+
+  it('reuses cached projections for stationary dominoes and invalidates on pose or view change', () => {
+    const vp = createBoardViewport(400, 320);
+    const cache = createDominoProjectionCache();
+    const still = new DominoBody(1, { x: 0, z: -1, yaw: 0, color: 0 });
+    const falling = new DominoBody(2, { x: 0, z: 1, yaw: 0, color: 1 });
+
+    const first = projectDominoesCached([falling, still], vp, false, cache);
+    expect(first).toEqual(projectAllDominoes([falling, still], vp));
+
+    falling.angle = 0.45;
+    const second = projectDominoesCached([falling, still], vp, false, cache);
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]).not.toBe(first[1]);
+    expect(second[1]).toEqual(projectDominoBody(falling, vp));
+
+    falling.sign = -1;
+    const flipped = projectDominoesCached([falling, still], vp, false, cache);
+    expect(flipped[0]).toBe(first[0]);
+    expect(flipped[1]).not.toBe(second[1]);
+
+    const afterThemeChange = projectDominoesCached([falling, still], vp, true, cache);
+    expect(afterThemeChange[0]).not.toBe(first[0]);
+
+    const zoomed = fitBoardViewport(400, 320, [
+      { x: 0, z: 0 },
+      { x: 9, z: 0 },
+    ]);
+    const afterZoom = projectDominoesCached([falling, still], zoomed, true, cache);
+    expect(afterZoom[0]).not.toBe(afterThemeChange[0]);
+    expect(afterZoom).toEqual(projectAllDominoes([falling, still], zoomed));
   });
 });

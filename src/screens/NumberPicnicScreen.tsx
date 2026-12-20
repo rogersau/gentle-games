@@ -1,23 +1,22 @@
-import { GamePrompt } from '../ui/components/GameShell';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import type { ThemeColors } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { getNumberPicnicPoolSize, useNumberPicnicGame } from '../utils/numberPicnicLogic';
 import { useThemeColors } from '../utils/theme';
-import { AppScreen, GameHeader, AppCard, AppButton } from '../ui/components';
-import { Radius, Space, TypeStyle } from '../ui/tokens';
-import { useLayout } from '../ui/useLayout';
+import { AppButton, AppCard, AppScreen, GameHeader, GuidedPracticePrompt } from '../ui/components';
 import { ControlIcon } from '../ui/components/ControlIcon';
+import { GamePrompt } from '../ui/components/GameShell';
+import { Radius, Space, TypeStyle } from '../ui/tokens';
 import {
   NumberPicnicChoice,
-  NumberPicnicRepresentation,
-  PicnicBasket,
-  PicnicBlanket,
-} from '../components/numberpicnic';
-import type { NumberPicnicChoiceTone } from '../components/numberpicnic/NumberPicnicChoice';
+  type NumberPicnicChoiceTone,
+} from '../components/numberpicnic/NumberPicnicChoice';
+import { NumberPicnicRepresentation } from '../components/numberpicnic/NumberPicnicRepresentation';
+import { PicnicBasket } from '../components/numberpicnic/PicnicBasket';
+import { PicnicBlanket } from '../components/numberpicnic/PicnicBlanket';
 import { getGameSettings, maxQuantityToStage } from '../games/settings';
 import type { TranslationKey } from '../i18n/types';
 
@@ -26,13 +25,13 @@ export const NumberPicnicScreen: React.FC = () => {
   const { settings } = useSettings();
   const { colors } = useThemeColors();
   const { t } = useTranslation();
-  const { screenHeight } = useLayout();
+  const { height: screenHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const basketRef = useRef<View>(null);
   const [showComparisonExample, setShowComparisonExample] = useState(false);
   const picnicSettings = getGameSettings(settings, 'number-picnic');
   const autoAdvance = settings.autoAdvance !== false;
-
+  const stage = picnicSettings.stage ?? maxQuantityToStage(picnicSettings.maxQuantity);
   const {
     prompt,
     basketCount,
@@ -54,27 +53,26 @@ export const NumberPicnicScreen: React.FC = () => {
     handleChoice,
     showHint,
     startNewRound,
-  } = useNumberPicnicGame(picnicSettings.stage ?? maxQuantityToStage(picnicSettings.maxQuantity), {
+  } = useNumberPicnicGame(stage, {
     mode: picnicSettings.mode,
     settings,
     spokenCounting: picnicSettings.spokenCounting,
   });
 
   const { mode, targetCount, representation, comparison } = prompt;
-  // Visual-only memory of the last tapped choice, scoped to the current prompt.
   const [lastPick, setLastPick] = useState<{
     prompt: typeof prompt;
     id: string;
     correct: boolean;
   } | null>(null);
-  const wrongPickId =
-    lastPick && lastPick.prompt === prompt && !lastPick.correct ? lastPick.id : null;
+  const wrongPickId = lastPick?.prompt === prompt && !lastPick.correct ? lastPick.id : null;
+
   useEffect(() => {
     if (!wrongPickId) return;
-    // A mismatch gently dims, then quietly returns.
     const timer = setTimeout(() => setLastPick(null), 1200);
     return () => clearTimeout(timer);
   }, [wrongPickId]);
+
   useEffect(() => {
     if (!autoAdvance || !isComplete) return;
     const timer = setTimeout(() => {
@@ -83,11 +81,12 @@ export const NumberPicnicScreen: React.FC = () => {
     }, 1600);
     return () => clearTimeout(timer);
   }, [autoAdvance, isComplete, startNewRound]);
-  const getItemName = (count: number) =>
-    t(
-      `games.numberPicnic.${count === 1 ? 'itemsSingular' : 'items'}.${prompt.itemName}` as TranslationKey,
-    );
-  const getItemCountWord = (count: number) =>
+
+  const getItemName = (count: number) => {
+    const form = count === 1 ? 'itemsSingular' : 'items';
+    return t(`games.numberPicnic.${form}.${prompt.itemName}` as TranslationKey);
+  };
+  const countWord = (count: number) =>
     t(`games.numberPicnic.itemCount.${count === 1 ? 'one' : 'other'}`);
   const targetItemName = getItemName(targetCount);
   const singleItemName = getItemName(1);
@@ -95,90 +94,106 @@ export const NumberPicnicScreen: React.FC = () => {
   const compactPlacement = isPlacementMode && screenHeight <= 560;
   const initialCount = mode === 'add-one-more' ? targetCount - 1 : 0;
   const comparisonWord = comparison ? t(`games.numberPicnic.comparison.${comparison}`) : '';
-  const instruction = (() => {
-    switch (mode) {
-      case 'find-amount':
-        return t('games.numberPicnic.modes.findAmount.instruction', {
-          count: targetCount,
-          item: targetItemName,
-        });
-      case 'match-numeral':
-        return t('games.numberPicnic.modes.matchNumeral.instruction');
-      case 'more-fewer':
-        return t('games.numberPicnic.modes.moreFewer.instruction', { comparison: comparisonWord });
-      case 'add-one-more':
-        return t('games.numberPicnic.modes.addOneMore.instruction', {
-          count: initialCount,
-          target: targetCount,
-          item: getItemName(initialCount),
-        });
-      default:
-        return t('games.numberPicnic.modes.makeAmount.instruction', {
-          count: targetCount,
-          item: targetItemName,
-        });
-    }
-  })();
 
-  const targetLabel = t(
+  const instruction =
+    mode === 'match-numeral'
+      ? t('games.numberPicnic.modes.matchNumeral.instruction')
+      : mode === 'more-fewer'
+        ? t('games.numberPicnic.modes.moreFewer.instruction', { comparison: comparisonWord })
+        : mode === 'add-one-more'
+          ? t('games.numberPicnic.modes.addOneMore.instruction', {
+              count: initialCount,
+              target: targetCount,
+              item: getItemName(initialCount),
+            })
+          : t(
+              mode === 'find-amount'
+                ? 'games.numberPicnic.modes.findAmount.instruction'
+                : 'games.numberPicnic.modes.makeAmount.instruction',
+              { count: targetCount, item: targetItemName },
+            );
+
+  const repLabelKey =
     mode === 'match-numeral'
       ? 'games.numberPicnic.representation.quantityAccessibilityLabel'
-      : 'games.numberPicnic.representation.accessibilityLabel',
-    { count: targetCount, itemWord: getItemCountWord(targetCount) },
-  );
-  const { phase, incorrectAttempts } = guidedRound;
+      : 'games.numberPicnic.representation.accessibilityLabel';
+  const targetLabel = t(repLabelKey, { count: targetCount, itemWord: countWord(targetCount) });
+
+  const { phase } = guidedRound;
   const choices = mode === 'more-fewer' ? prompt.groups : prompt.choices;
-  const modelGroup =
-    phase === 'modelled' && mode === 'more-fewer'
-      ? prompt.groups.reduce((best, group) =>
-          (comparison === 'more' ? group.quantity > best.quantity : group.quantity < best.quantity)
-            ? group
+  const bestGroup =
+    mode === 'more-fewer' && comparison && prompt.groups.length > 0
+      ? prompt.groups.reduce((best, g) =>
+          (comparison === 'more' ? g.quantity > best.quantity : g.quantity < best.quantity)
+            ? g
             : best,
         )
       : undefined;
-  const correctChoiceId = (() => {
-    if (mode === 'more-fewer') {
-      if (!comparison || prompt.groups.length === 0) return undefined;
-      return prompt.groups.reduce((best, group) =>
-        (comparison === 'more' ? group.quantity > best.quantity : group.quantity < best.quantity)
-          ? group
-          : best,
-      ).id;
-    }
-    return prompt.choices.find((choice) => choice.quantity === targetCount)?.id;
-  })();
-  const choiceTone = (id: string): NumberPicnicChoiceTone => {
-    if (isComplete) return id === correctChoiceId ? 'matched' : 'idle';
-    if (id === wrongPickId) return 'dimmed';
-    if (phase === 'modelled' && id === correctChoiceId) return 'hint';
-    return 'idle';
-  };
+  const modelGroup = phase === 'modelled' ? bestGroup : undefined;
+  const correctChoiceId =
+    mode === 'more-fewer'
+      ? bestGroup?.id
+      : prompt.choices.find((choice) => choice.quantity === targetCount)?.id;
+
+  const choiceTone = (id: string): NumberPicnicChoiceTone =>
+    isComplete
+      ? id === correctChoiceId
+        ? 'matched'
+        : 'idle'
+      : id === wrongPickId
+        ? 'dimmed'
+        : phase === 'modelled' && id === correctChoiceId
+          ? 'hint'
+          : 'idle';
   const groupTitle = (id: string) =>
     t(id === 'left' ? 'games.numberPicnic.groups.left' : 'games.numberPicnic.groups.right');
   const groupLabel = (group: { id: string; quantity: number }) =>
     t('games.numberPicnic.groupAccessibilityLabel', {
       group: groupTitle(group.id),
       count: group.quantity,
-      itemWord: getItemCountWord(group.quantity),
+      itemWord: countWord(group.quantity),
     });
 
-  const choiceFeedback = (() => {
-    if (isComplete) return t('games.numberPicnic.feedback.complete');
-    if (incorrectAttempts === 0) return null;
-    if (mode === 'more-fewer') {
-      return t('games.numberPicnic.guidance.comparisonNeutral', { comparison: comparisonWord });
-    }
-    if (mode === 'match-numeral') return t('games.numberPicnic.guidance.matchNumeralNeutral');
-    return t('games.numberPicnic.guidance.neutral', { target: targetCount, item: targetItemName });
-  })();
-  const hint = (() => {
-    if (phase !== 'hinted') return null;
-    if (mode === 'more-fewer') {
-      return t('games.numberPicnic.guidance.comparisonHint', { comparison: comparisonWord });
-    }
-    if (mode === 'match-numeral') return t('games.numberPicnic.guidance.matchNumeralHint');
-    return t('games.numberPicnic.guidance.findAmountHint', { target: targetCount });
-  })();
+  const choiceFeedback = isComplete
+    ? t('games.numberPicnic.feedback.complete')
+    : mode === 'more-fewer'
+      ? t('games.numberPicnic.guidance.comparisonNeutral', { comparison: comparisonWord })
+      : mode === 'match-numeral'
+        ? t('games.numberPicnic.guidance.matchNumeralNeutral')
+        : t('games.numberPicnic.guidance.neutral', { target: targetCount, item: targetItemName });
+  const hint =
+    mode === 'more-fewer'
+      ? t('games.numberPicnic.guidance.comparisonHint', { comparison: comparisonWord })
+      : mode === 'match-numeral'
+        ? t('games.numberPicnic.guidance.matchNumeralHint')
+        : t('games.numberPicnic.guidance.findAmountHint', { target: targetCount });
+
+  const controlSize = compactPlacement ? 'sm' : 'md';
+  const nothingAdded = isDragging || basketCount === initialCount;
+  const resetAndAdvance = () => {
+    setShowComparisonExample(false);
+    startNewRound();
+  };
+  const choiceHint = t(
+    mode === 'match-numeral'
+      ? 'games.numberPicnic.numeralChoiceHint'
+      : 'games.numberPicnic.choiceHint',
+  );
+  const choiceLabel = (choice: { id: string; quantity: number }) =>
+    mode === 'more-fewer'
+      ? groupLabel(choice)
+      : mode === 'match-numeral'
+        ? t('games.numberPicnic.numeralChoiceAccessibilityLabel', { numeral: choice.quantity })
+        : t('games.numberPicnic.choiceAccessibilityLabel', {
+            count: choice.quantity,
+            itemWord: countWord(choice.quantity),
+          });
+  const modelLabel = modelGroup
+    ? groupLabel(modelGroup)
+    : t('games.numberPicnic.representation.accessibilityLabel', {
+        count: targetCount,
+        itemWord: countWord(targetCount),
+      });
 
   const placementControls = isPlacementMode && (
     <View style={[styles.controls, compactPlacement && styles.fixedControls]}>
@@ -186,8 +201,8 @@ export const NumberPicnicScreen: React.FC = () => {
         label={t('games.numberPicnic.undo')}
         onPress={handleUndo}
         variant='ghost'
-        size={compactPlacement ? 'sm' : 'md'}
-        disabled={isDragging || basketCount === initialCount}
+        size={controlSize}
+        disabled={nothingAdded}
         accessibilityHint={t('games.numberPicnic.undoHint')}
         testID='number-picnic-undo'
       />
@@ -195,17 +210,17 @@ export const NumberPicnicScreen: React.FC = () => {
         label={t('games.numberPicnic.reset')}
         onPress={handleReset}
         variant='ghost'
-        size={compactPlacement ? 'sm' : 'md'}
-        disabled={isDragging || basketCount === initialCount}
+        size={controlSize}
+        disabled={nothingAdded}
         accessibilityHint={t('games.numberPicnic.resetHint')}
         testID='number-picnic-reset'
       />
       <AppButton
         label={t('games.numberPicnic.nextPicnic')}
         onPress={startNewRound}
-        disabled={isDragging}
-        size={compactPlacement ? 'sm' : 'md'}
         variant={isComplete ? 'primary' : 'ghost'}
+        size={controlSize}
+        disabled={isDragging}
         accessibilityHint={t('games.numberPicnic.nextPicnicHint')}
         testID='number-picnic-next'
       />
@@ -223,10 +238,7 @@ export const NumberPicnicScreen: React.FC = () => {
         contentContainerStyle={[styles.scrollContent, compactPlacement && styles.compactScroll]}
         scrollEnabled={!isDragging}
       >
-        <AppCard
-          variant='elevated'
-          style={compactPlacement ? styles.compactPromptCard : styles.promptCard}
-        >
+        <AppCard variant='elevated' style={compactPlacement ? styles.compactCard : styles.card}>
           <GamePrompt prompt={instruction} />
           {(isPlacementMode || mode === 'match-numeral') && (
             <NumberPicnicRepresentation
@@ -245,13 +257,13 @@ export const NumberPicnicScreen: React.FC = () => {
             <>
               <AppButton
                 icon='eye'
+                variant='ghost'
+                size='sm'
                 label={t(
                   showComparisonExample
                     ? 'games.numberPicnic.guidance.hideComparisonExample'
                     : 'games.numberPicnic.guidance.showComparisonExample',
                 )}
-                variant='ghost'
-                size='sm'
                 accessibilityState={{ expanded: showComparisonExample }}
                 onPress={() => setShowComparisonExample((visible) => !visible)}
               />
@@ -268,17 +280,17 @@ export const NumberPicnicScreen: React.FC = () => {
                   testID='number-picnic-comparison-example'
                 >
                   {[2, 6].map((quantity) => {
-                    const isExampleAnswer = quantity === (comparison === 'more' ? 6 : 2);
+                    const isAnswer = quantity === (comparison === 'more' ? 6 : 2);
                     return (
                       <View
                         key={quantity}
                         aria-hidden
-                        style={[styles.exampleGroup, isExampleAnswer && styles.exampleAnswer]}
+                        style={[styles.exampleGroup, isAnswer && styles.exampleAnswer]}
                       >
-                        {Array.from({ length: quantity }, (_, index) => (
-                          <View key={index} style={styles.exampleDot} />
+                        {Array.from({ length: quantity }, (_, i) => (
+                          <View key={i} style={styles.exampleDot} />
                         ))}
-                        {isExampleAnswer && (
+                        {isAnswer && (
                           <ControlIcon
                             name='check'
                             color={colors.mossInk ?? colors.sageInk ?? colors.text}
@@ -357,23 +369,8 @@ export const NumberPicnicScreen: React.FC = () => {
                   representation={choice.representation}
                   display={mode === 'match-numeral' ? 'numeral' : 'quantity'}
                   title={mode === 'more-fewer' ? groupTitle(choice.id) : undefined}
-                  label={
-                    mode === 'more-fewer'
-                      ? groupLabel(choice)
-                      : mode === 'match-numeral'
-                        ? t('games.numberPicnic.numeralChoiceAccessibilityLabel', {
-                            numeral: choice.quantity,
-                          })
-                        : t('games.numberPicnic.choiceAccessibilityLabel', {
-                            count: choice.quantity,
-                            itemWord: getItemCountWord(choice.quantity),
-                          })
-                  }
-                  accessibilityHint={t(
-                    mode === 'match-numeral'
-                      ? 'games.numberPicnic.numeralChoiceHint'
-                      : 'games.numberPicnic.choiceHint',
-                  )}
+                  label={choiceLabel(choice)}
+                  accessibilityHint={choiceHint}
                   onPress={() =>
                     setLastPick({ prompt, id: choice.id, correct: handleChoice(choice.id) })
                   }
@@ -383,35 +380,24 @@ export const NumberPicnicScreen: React.FC = () => {
                 />
               ))}
             </View>
-            {choiceFeedback && (
-              <Text style={styles.feedback} accessibilityLiveRegion='polite'>
-                {choiceFeedback}
-              </Text>
-            )}
-            {hint && (
-              <Text style={styles.feedback} accessibilityLiveRegion='polite'>
-                {hint}
-              </Text>
-            )}
-            {phase === 'modelled' && (
-              <View style={styles.model}>
-                {modelGroup && <Text style={styles.feedback}>{groupTitle(modelGroup.id)}</Text>}
-                <NumberPicnicRepresentation
-                  representation={modelGroup?.representation ?? representation}
-                  accessibilityLabel={
-                    modelGroup
-                      ? groupLabel(modelGroup)
-                      : t('games.numberPicnic.representation.accessibilityLabel', {
-                          count: targetCount,
-                          itemWord: getItemCountWord(targetCount),
-                        })
-                  }
-                  showNumeral={!modelGroup}
-                  testID='number-picnic-model'
-                />
-              </View>
-            )}
-            <View style={styles.controls}>
+            <GuidedPracticePrompt
+              state={guidedRound}
+              neutralFeedback={choiceFeedback}
+              hint={hint}
+              model={
+                <View style={styles.model}>
+                  {modelGroup && <Text style={styles.feedback}>{groupTitle(modelGroup.id)}</Text>}
+                  <NumberPicnicRepresentation
+                    representation={modelGroup?.representation ?? representation}
+                    accessibilityLabel={modelLabel}
+                    showNumeral={!modelGroup}
+                    testID='number-picnic-model'
+                  />
+                </View>
+              }
+              hideActions
+            />
+            <View style={[styles.controls, styles.choiceControls]}>
               <AppButton
                 label={t('games.numberPicnic.guidance.hintButton')}
                 onPress={showHint}
@@ -421,10 +407,7 @@ export const NumberPicnicScreen: React.FC = () => {
               />
               <AppButton
                 label={t('games.numberPicnic.transfer')}
-                onPress={() => {
-                  setShowComparisonExample(false);
-                  startNewRound();
-                }}
+                onPress={resetAndAdvance}
                 variant={isComplete ? 'primary' : 'ghost'}
                 accessibilityHint={t('games.numberPicnic.transferHint')}
                 testID='number-picnic-transfer'
@@ -438,8 +421,10 @@ export const NumberPicnicScreen: React.FC = () => {
   );
 };
 
-const createStyles = (colors: ThemeColors) =>
-  StyleSheet.create({
+const createStyles = (colors: ThemeColors) => {
+  const full = { width: '100%' as const, maxWidth: 432 };
+  const centerFull = { ...full, alignItems: 'center' as const };
+  return StyleSheet.create({
     scrollContent: {
       alignItems: 'center',
       paddingHorizontal: Space.md,
@@ -447,20 +432,8 @@ const createStyles = (colors: ThemeColors) =>
       paddingBottom: Space.xl,
     },
     compactScroll: { paddingTop: Space.xs, paddingBottom: Space.sm },
-    promptCard: {
-      width: '100%',
-      maxWidth: 432,
-      alignItems: 'center',
-      marginBottom: Space.md,
-      gap: Space.xs,
-    },
-    compactPromptCard: {
-      width: '100%',
-      maxWidth: 432,
-      alignItems: 'center',
-      marginBottom: Space.xs,
-      padding: Space.xs,
-    },
+    card: { ...centerFull, marginBottom: Space.md, gap: Space.xs },
+    compactCard: { ...centerFull, marginBottom: Space.xs, padding: Space.xs },
     basket: { marginBottom: Space.lg, zIndex: 1 },
     compactBasket: { marginBottom: Space.base, zIndex: 1 },
     blanket: { marginBottom: Space.md },
@@ -472,17 +445,16 @@ const createStyles = (colors: ThemeColors) =>
       maxWidth: 432,
     },
     controls: {
-      width: '100%',
-      maxWidth: 432,
+      ...full,
       flexDirection: 'row',
       flexWrap: 'wrap',
       justifyContent: 'center',
       gap: Space.sm,
     },
+    choiceControls: { marginTop: Space.sm },
     fixedControls: {
       alignSelf: 'center',
-      paddingVertical: Space.xs,
-      paddingHorizontal: Space.xs,
+      padding: Space.xs,
       backgroundColor: colors.background,
       borderTopWidth: 1.5,
       borderTopColor: colors.line ?? colors.borderSubtle,
@@ -519,3 +491,4 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.honeyInk ?? colors.textLight,
     },
   });
+};

@@ -53,16 +53,15 @@ describe('categoryMatchLogic', () => {
     expect(getCategoryMatchItems(3)).toHaveLength(24);
   });
 
-  it('returns the sorting attribute and current categories before every round', () => {
-    const round = createCategoryMatchRound(undefined, 0, () => 0, 2);
-    expect(round.sortingAttribute).toBe('type');
+  it('returns the current categories before every round', () => {
+    const round = createCategoryMatchRound(undefined, () => 0, 2);
     expect(round.categories).toHaveLength(2);
     expect(round.item.category).toBe('food');
   });
 
   it('uses the same rule for a later transfer item without eliminating items', () => {
-    const first = createCategoryMatchRound(undefined, 0, () => 0, 2);
-    const next = createCategoryMatchRound(first.item, 1, () => 0, 2);
+    const first = createCategoryMatchRound(undefined, () => 0, 2);
+    const next = createCategoryMatchRound(first.item, () => 0, 2);
     expect(next.item.category).toBe('food');
     expect(next.item.id).not.toBe(first.item.id);
 
@@ -70,7 +69,6 @@ describe('categoryMatchLogic', () => {
     const laterItems = Array.from({ length: foodItems.length * 2 }, (_, index) =>
       createCategoryMatchRound(
         index === 0 ? undefined : foodItems[(index - 1) % foodItems.length],
-        index,
         () => 0,
         2,
       ),
@@ -89,7 +87,6 @@ describe('categoryMatchLogic', () => {
         items.forEach((item, i) => {
           const round = createCategoryMatchRound(
             undefined,
-            0,
             () => (i + 0.5) / items.length,
             count,
             pack,
@@ -114,7 +111,7 @@ describe('categoryMatchLogic', () => {
     for (const item of CATEGORY_MATCH_ITEMS) {
       expect(isCategoryMatchCorrect(item, item.category)).toBe(true);
       for (const category of ['food', 'toys', 'clothes'] as const) {
-        if (category !== item.category) expect(isCategoryMatchCorrect(item, category)).toBe(false);
+        expect(isCategoryMatchCorrect(item, category)).toBe(category === item.category);
       }
     }
   });

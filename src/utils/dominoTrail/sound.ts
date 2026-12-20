@@ -2,64 +2,44 @@ import { Platform } from 'react-native';
 import type { Settings } from '../../types';
 import { playFlipSound } from '../sounds';
 
-interface WebAudioContextLike {
+type AudioNodeLike = { connect: (dest: unknown) => unknown };
+type AudioParamLike = {
+  value: number;
+  setValueAtTime: (v: number, t: number) => void;
+  linearRampToValueAtTime: (v: number, t: number) => void;
+  exponentialRampToValueAtTime: (v: number, t: number) => void;
+};
+type AudioCtxLike = {
   state: string;
   currentTime: number;
   sampleRate: number;
   destination: unknown;
   resume: () => Promise<void> | void;
-  createBuffer: (channels: number, length: number, sampleRate: number) => AudioBufferLike;
-  createBufferSource: () => BufferSourceLike;
-  createBiquadFilter: () => BiquadFilterLike;
-  createGain: () => GainNodeLike;
-  createOscillator: () => OscillatorLike;
-}
-
-interface AudioBufferLike {
-  getChannelData: (channel: number) => Float32Array;
-}
-
-interface AudioNodeLike {
-  connect: (dest: unknown) => AudioNodeLike;
-}
-
-interface BufferSourceLike extends AudioNodeLike {
-  buffer: AudioBufferLike | null;
-  start: (when?: number) => void;
-}
-
-interface BiquadFilterLike extends AudioNodeLike {
-  type: string;
-  frequency: { value: number };
-}
-
-interface GainNodeLike extends AudioNodeLike {
-  gain: {
-    value: number;
-    setValueAtTime: (value: number, time: number) => void;
-    linearRampToValueAtTime: (value: number, time: number) => void;
-    exponentialRampToValueAtTime: (value: number, time: number) => void;
+  createBuffer: (
+    ch: number,
+    len: number,
+    sr: number,
+  ) => { getChannelData: (c: number) => Float32Array };
+  createBufferSource: () => AudioNodeLike & { buffer: unknown; start: (t?: number) => void };
+  createBiquadFilter: () => AudioNodeLike & { type: string; frequency: { value: number } };
+  createGain: () => AudioNodeLike & { gain: AudioParamLike };
+  createOscillator: () => AudioNodeLike & {
+    frequency: { value: number };
+    start: (t?: number) => void;
+    stop: (t?: number) => void;
   };
-}
+};
 
-interface OscillatorLike extends AudioNodeLike {
-  frequency: { value: number };
-  start: (when?: number) => void;
-  stop: (when?: number) => void;
-}
-
-let webAudioCtx: WebAudioContextLike | null = null;
-let noiseBuffer: AudioBufferLike | null = null;
+let webAudioCtx: AudioCtxLike | null = null;
+let noiseBuffer: ReturnType<AudioCtxLike['createBuffer']> | null = null;
 let lastClackMs = 0;
 
 const MIN_CLACK_INTERVAL_MS = 40;
 const NATIVE_CLACK_INTERVAL_MS = 95;
 
-function getWebAudioContext(): WebAudioContextLike | null {
-  if (Platform.OS !== 'web') return null;
-  if (typeof window === 'undefined') return null;
-  const AudioCtx = (window as unknown as { AudioContext?: new () => WebAudioContextLike })
-    .AudioContext;
+function getWebAudioContext(): AudioCtxLike | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  const AudioCtx = (window as unknown as { AudioContext?: new () => AudioCtxLike }).AudioContext;
   if (!AudioCtx) return null;
 
   if (!webAudioCtx) {
@@ -144,8 +124,4 @@ export function playDominoClack(settings: Settings, placing = false): void {
   }
 
   void playFlipSound(settings);
-}
-
-export function resetDominoClackThrottle(): void {
-  lastClackMs = 0;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, Platform, StyleSheet } from 'react-native';
-import { Motion } from '../ui/tokens';
+import { Animated, Image, Platform, StyleSheet } from 'react-native';
+import { CALM_EASING } from '../ui/animations';
 
 export type MochiVariant = 'floating' | 'idle' | 'happy';
 export type MochiSize = 'sm' | 'md' | 'lg';
@@ -25,23 +25,12 @@ const REST_HALF_MS = 3000;
 const HAPPY_HALF_MS = 210;
 
 const supportsNativeDriver = Platform.OS !== 'web';
-/** The one Pebble & Paper curve (same as `CALM_EASING`), built locally to keep Mochi light. */
-const CALM_EASING = Easing.bezier(...Motion.bezier);
 
 export type MochiProps = {
   variant?: MochiVariant;
   size?: MochiSize;
-  /** @deprecated Mochi is now painted artwork; colour props are accepted but not used. */
-  color?: string;
-  /** @deprecated See `color`. */
-  highlightColor?: string;
-  /** @deprecated See `color`. Pebble & Paper has no shadows. */
-  shadowColor?: string;
-  /** @deprecated See `color`. */
-  blushColor?: string;
   /** When false (Still), Mochi stays completely still. */
   animate?: boolean;
-  className?: string;
   testID?: string;
   breathingPhase?: 'inhale' | 'exhale' | null;
   /** 0 → 1 through the current breathing phase. */
@@ -62,7 +51,6 @@ export const Mochi: React.FC<MochiProps> = ({
   variant = 'idle',
   size = 'md',
   animate = true,
-  className,
   testID = 'mochi',
   breathingPhase = null,
   breathingProgress = 0,
@@ -135,8 +123,6 @@ export const Mochi: React.FC<MochiProps> = ({
   return (
     <Animated.View
       style={[styles.container, { width, height, transform: [{ scale }] }]}
-      // @ts-expect-error className not supported in RN but kept for API parity
-      className={className}
       testID={testID}
       pointerEvents='none'
       accessible={false}

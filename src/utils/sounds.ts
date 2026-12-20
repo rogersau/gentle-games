@@ -8,19 +8,19 @@ const soundAssets = {
   pop: require('../assets/sounds/pop.mp3'),
 };
 
+type SoundName = keyof typeof soundAssets;
+const SOUND_NAMES = Object.keys(soundAssets) as SoundName[];
+
 interface SoundEffect {
   player: AudioPlayer | null;
   isLoaded: boolean;
 }
 
-const sounds: Record<keyof typeof soundAssets, SoundEffect> = {
-  flip: { player: null, isLoaded: false },
-  match: { player: null, isLoaded: false },
-  complete: { player: null, isLoaded: false },
-  pop: { player: null, isLoaded: false },
-};
+const sounds = Object.fromEntries(
+  SOUND_NAMES.map((name) => [name, { player: null, isLoaded: false }]),
+) as Record<SoundName, SoundEffect>;
 
-const loadSound = async (name: keyof typeof soundAssets): Promise<void> => {
+const loadSound = (name: SoundName): void => {
   if (sounds[name].isLoaded) return;
   try {
     const player = createAudioPlayer(soundAssets[name], {
@@ -51,16 +51,13 @@ export const initializeSounds = async (): Promise<void> => {
   }
 
   if (generation !== soundGeneration) return;
-  await Promise.all([
-    loadSound('flip'),
-    loadSound('match'),
-    loadSound('complete'),
-    loadSound('pop'),
-  ]);
+  for (const name of SOUND_NAMES) {
+    loadSound(name);
+  }
 };
 
 const playSoundEffect = async (
-  name: keyof typeof soundAssets,
+  name: SoundName,
   volumeMultiplier: number,
   settings: Settings,
 ): Promise<void> => {
@@ -99,17 +96,8 @@ export const playBubblePopSound = async (settings: Settings): Promise<void> => {
 export const unloadSounds = async (): Promise<void> => {
   soundGeneration += 1;
   for (const effect of Object.values(sounds)) {
-    if (effect.player) {
-      effect.player.remove();
-    }
+    effect.player?.remove();
+    effect.player = null;
+    effect.isLoaded = false;
   }
-
-  sounds.flip.player = null;
-  sounds.match.player = null;
-  sounds.complete.player = null;
-  sounds.pop.player = null;
-  sounds.flip.isLoaded = false;
-  sounds.match.isLoaded = false;
-  sounds.complete.isLoaded = false;
-  sounds.pop.isLoaded = false;
 };

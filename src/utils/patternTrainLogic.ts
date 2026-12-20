@@ -1,13 +1,5 @@
-import { Difficulty, PATTERN_TRAIN_EMOJIS, PatternTrainRound } from '../types';
-
-const shuffle = <T>(items: T[], rng: () => number): T[] => {
-  const next = [...items];
-  for (let index = next.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(rng() * (index + 1));
-    [next[index], next[swapIndex]] = [next[swapIndex], next[index]];
-  }
-  return next;
-};
+import { Difficulty, PATTERN_TRAIN_EMOJIS } from '../types';
+import { shuffle } from './gameLogic';
 
 export interface PatternTemplate {
   id: string;
@@ -129,21 +121,3 @@ export const generateTransferPattern = (
 
 export const isTrainChoiceCorrect = (pattern: TrainPattern, choice: string): boolean =>
   pattern.answer === choice;
-
-// Kept as a small adapter for callers that still consume the original round shape.
-export const generatePatternTrainRound = (
-  difficulty: Difficulty,
-  rng: () => number = Math.random,
-): PatternTrainRound => {
-  const pattern = generateTrainPattern(difficulty, rng);
-  return {
-    sequence: pattern.carriages.map((carriage) => carriage.emoji),
-    display: pattern.carriages.map((carriage) => (carriage.isMissing ? '❔' : carriage.emoji)),
-    choices: pattern.choices,
-    answer: pattern.answer,
-    patternLabel: pattern.patternLabel,
-  };
-};
-
-export const isPatternTrainChoiceCorrect = (round: PatternTrainRound, choice: string): boolean =>
-  round.answer === choice;

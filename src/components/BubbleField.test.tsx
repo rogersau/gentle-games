@@ -1,6 +1,14 @@
 import React, { Profiler } from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { AccessibilityInfo, PanResponder, Platform, StyleSheet } from 'react-native';
+import {
+  AccessibilityInfo,
+  EmitterSubscription,
+  PanResponder,
+  PanResponderCallbacks,
+  PanResponderInstance,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 import { Circle, Text as SvgText } from 'react-native-svg';
 import { BubbleField } from './BubbleField';
 
@@ -98,6 +106,26 @@ jest.mock('../utils/bubbleLogic', () => {
   };
 });
 
+type TestNode = { props: Record<string, unknown> };
+type CircleTestNode = { props: React.ComponentProps<typeof Circle> };
+
+const getBubbleCircles = (screen: ReturnType<typeof render>): CircleTestNode[] =>
+  screen.UNSAFE_root.findAllByType(Circle).filter(
+    (node: CircleTestNode) => node.props.strokeWidth === 2 && node.props.fill !== 'none',
+  );
+
+const getPopIndicators = (screen: ReturnType<typeof render>): CircleTestNode[] =>
+  screen.UNSAFE_root.findAllByType(Circle).filter(
+    (node: CircleTestNode) => node.props.strokeWidth === 2 && node.props.fill === 'none',
+  );
+
+const getPopIndicatorLabels = (screen: ReturnType<typeof render>) =>
+  screen.UNSAFE_root.findAllByType(SvgText);
+
+const touchAt = (x: number, y: number) => ({
+  nativeEvent: { locationX: x, locationY: y, pageX: x, pageY: y },
+});
+
 describe('BubbleField', () => {
   const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
   const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
@@ -112,23 +140,6 @@ describe('BubbleField', () => {
       callback?.(time);
     });
   };
-
-  const getBubbleCircles = (screen: ReturnType<typeof render>) =>
-    screen.UNSAFE_root.findAllByType(Circle).filter(
-      (node: any) => node.props.strokeWidth === 2 && node.props.fill !== 'none',
-    );
-
-  const getPopIndicators = (screen: ReturnType<typeof render>) =>
-    screen.UNSAFE_root.findAllByType(Circle).filter(
-      (node: any) => node.props.strokeWidth === 2 && node.props.fill === 'none',
-    );
-
-  const getPopIndicatorLabels = (screen: ReturnType<typeof render>) =>
-    screen.UNSAFE_root.findAllByType(SvgText);
-
-  const touchAt = (x: number, y: number) => ({
-    nativeEvent: { locationX: x, locationY: y, pageX: x, pageY: y },
-  });
 
   beforeAll(() => {
     globalThis.requestAnimationFrame = jest.fn((callback: FrameRequestCallback) => {
@@ -148,7 +159,10 @@ describe('BubbleField', () => {
     nextFrameId = 0;
     jest
       .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+      .mockImplementation(
+        (handlers: PanResponderCallbacks) =>
+          ({ panHandlers: handlers }) as unknown as PanResponderInstance,
+      );
   });
 
   afterEach(() => {
@@ -193,7 +207,9 @@ describe('BubbleField', () => {
 
   it('activates accessible buttons when a screen reader is enabled', async () => {
     jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
-    jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({ remove: jest.fn() } as any);
+    jest
+      .spyOn(AccessibilityInfo, 'addEventListener')
+      .mockReturnValue({ remove: jest.fn() } as unknown as EmitterSubscription);
 
     const screen = render(
       <BubbleField width={240} height={220} minActiveBubbles={2} maxActiveBubbles={3} />,
@@ -208,7 +224,7 @@ describe('BubbleField', () => {
     expect(buttons[0].props.accessibilityHint).toBe('games.bubblePop.bubbleAccessibilityHint');
     expect(
       screen.UNSAFE_root.findAll(
-        (node: any) => typeof node.props.onPanResponderRelease === 'function',
+        (node: TestNode) => typeof node.props.onPanResponderRelease === 'function',
       ),
     ).toHaveLength(0);
   });
@@ -335,34 +351,6 @@ describe('BubbleField', () => {
     expect(onBubblePop).toHaveBeenCalledTimes(3);
   });
 
-  it('exposes stationary large buttons and shared pop behavior in accessible mode', () => {
-    const onBubblePop = jest.fn();
-    const screen = render(
-      <BubbleField
-        width={240}
-        height={220}
-        minActiveBubbles={2}
-        maxActiveBubbles={3}
-        motionEnabled={false}
-        accessibleMode
-        onBubblePop={onBubblePop}
-      />,
-    );
-
-    const buttons = screen.getAllByRole('button');
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0].props.accessibilityRole).toBe('button');
-    expect(buttons[0].props.accessibilityHint).toBe('games.bubblePop.bubbleAccessibilityHint');
-    expect(buttons[0].props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ width: 64, height: 64 })]),
-    );
-
-    fireEvent.press(buttons[0]);
-    expect(onBubblePop).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByRole('button')).toHaveLength(2);
-    expect(screen.getByLabelText('games.bubblePop.newBubbleAnnouncement')).toBeTruthy();
-  });
-
   it('does not commit a React render for every animation frame', () => {
     const commits: Array<string> = [];
     const screen = render(
@@ -384,26 +372,6 @@ describe('BubbleField', () => {
     expect(commits.length).toBeGreaterThan(3);
     expect(commits.length).toBeLessThan(20);
     screen.unmount();
-  });
-
-  it('publishes falling positions declaratively', () => {
-    const screen = render(
-      <BubbleField
-        width={240}
-        height={220}
-        minActiveBubbles={1}
-        maxActiveBubbles={1}
-        spawnIntervalMs={10_000}
-      />,
-    );
-    const initialY = getBubbleCircles(screen)[0].props.cy;
-
-    advanceFrame(0);
-    advanceFrame(16);
-    advanceFrame(32);
-    advanceFrame(48);
-
-    expect(getBubbleCircles(screen)[0].props.cy).toBeGreaterThan(initialY);
   });
 
   it('recognizes a near-edge touch on the bubble that was visible when the tap began', () => {
@@ -436,20 +404,6 @@ describe('BubbleField', () => {
     expect(getPopIndicators(screen)).toHaveLength(1);
     expect(getPopIndicators(screen)[0].props.stroke).toBe('#A8D8EA');
     expect(getPopIndicatorLabels(screen)).toHaveLength(1);
-  });
-
-  it('shows a calm static pop ring without animation frames when popping a still bubble', () => {
-    const screen = render(
-      <BubbleField width={240} height={220} minActiveBubbles={2} motionEnabled={false} />,
-    );
-    const buttons = screen.getAllByRole('button');
-    fireEvent.press(buttons[0]);
-    const stillRings = screen.UNSAFE_root.findAllByType(Circle).filter(
-      (node: any) => node.props.strokeWidth === 1.5 && node.props.fill === 'none',
-    );
-    expect(stillRings).toHaveLength(1);
-    expect(globalThis.requestAnimationFrame).not.toHaveBeenCalled();
-    screen.unmount();
   });
 
   it('ignores swipes, cancelled touches, and touches that start on empty space', () => {

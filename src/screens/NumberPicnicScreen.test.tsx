@@ -31,8 +31,15 @@ jest.mock('../context/SettingsContext', () => ({
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {
-      const { getTranslationSafe } = jest.requireActual('../i18n/types');
-      const value: string = getTranslationSafe(key) ?? key;
+      const enAU = jest.requireActual('../i18n/locales/en-AU.json') as Record<string, unknown>;
+      const resolved = key
+        .split('.')
+        .reduce<unknown>(
+          (acc, part) =>
+            acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined,
+          enAU,
+        );
+      const value = typeof resolved === 'string' ? resolved : key;
       return value.replace(/{{(\w+)}}/g, (_, token: string) => String(options?.[token] ?? ''));
     },
   }),

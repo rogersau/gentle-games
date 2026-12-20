@@ -17,24 +17,6 @@ describe('gameLogic', () => {
     expect(getGridConfig('hard')).toEqual({ cols: 5, rows: 6, pairs: 15 });
   });
 
-  it('generates exactly two tiles per selected value', () => {
-    const tiles = generateTiles('easy', 'animals');
-    expect(tiles).toHaveLength(12);
-
-    const counts = tiles.reduce<Record<string, number>>((acc, tile) => {
-      acc[tile.value] = (acc[tile.value] ?? 0) + 1;
-      return acc;
-    }, {});
-
-    Object.values(counts).forEach((count) => {
-      expect(count).toBe(2);
-    });
-    tiles.forEach((tile) => {
-      expect(tile.isFlipped).toBe(false);
-      expect(tile.isMatched).toBe(false);
-    });
-  });
-
   it.each([
     [2, 2, 2],
     [3, 2, 3],
@@ -54,6 +36,7 @@ describe('gameLogic', () => {
         }, {}),
       ),
     ).toEqual(Array.from({ length: pairs }, () => 2));
+    expect(tiles.every((tile) => !tile.isFlipped && !tile.isMatched)).toBe(true);
   });
 
   it('uses the injected random source for deterministic exact pairs', () => {
@@ -65,7 +48,6 @@ describe('gameLogic', () => {
     const second = generateMemorySnapTiles(4, 'mixed', random);
 
     expect(first).toEqual(second);
-    expect(first.map((tile) => tile.value).sort()).toEqual(first.map((tile) => tile.value).sort());
     expect(new Set(first.map((tile) => tile.value)).size).toBe(4);
   });
 

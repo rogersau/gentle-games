@@ -1,4 +1,3 @@
-import { GamePicture } from '../ui/components/GamePicture';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -12,21 +11,24 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { ThemeColors, Difficulty } from '../types';
+import { Difficulty, ThemeColors } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { playMatchSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
-import { AppButton, SegmentedControl, GuidedPracticePrompt } from '../ui/components';
+import { AppButton, GuidedPracticePrompt, SegmentedControl } from '../ui/components';
+import { GamePicture } from '../ui/components/GamePicture';
+import { ControlIcon } from '../ui/components/ControlIcon';
+import { GameCompletion, GameShell } from '../ui/components/GameShell';
 import { HitTarget, Radius, Space, TypeStyle } from '../ui/tokens';
 import { getGameSettings, patternLevelToDifficulty, PatternTrainLevel } from '../games/settings';
-import { TrainEngine, Carriage, TrainTrack } from '../components/train';
+import { TrainEngine } from '../components/train/TrainEngine';
+import { Carriage } from '../components/train/Carriage';
+import { TrainTrack } from '../components/train/TrainTrack';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { usePatternTrainGame } from './usePatternTrainGame';
 import { PatternTrainChoice } from './PatternTrainChoice';
-import { ControlIcon } from '../ui/components/ControlIcon';
-import { GameShell, GameCompletion } from '../ui/components/GameShell';
 
-const pictureKeys: Record<string, string> = {
+const PICTURE_KEYS: Record<string, string> = {
   '🚂': 'engine',
   '🌟': 'star',
   '🌈': 'rainbow',
@@ -36,7 +38,11 @@ const pictureKeys: Record<string, string> = {
   '🍓': 'strawberry',
   '🧸': 'teddy',
 };
-
+const LEVEL_BY_DIFFICULTY: Record<Difficulty, PatternTrainLevel> = {
+  easy: 'starter',
+  medium: 'growing',
+  hard: 'challenge',
+};
 const COMPLETION_PAUSE_MS = 1200;
 const TRACK_INSET = Space.sm;
 const DEPARTURE_DURATION_MS = 750;
@@ -44,8 +50,7 @@ const DEPARTURE_DURATION_MS = 750;
 export const PatternTrainScreen: React.FC = () => {
   const navigation = useNavigation();
   const { settings, updateGameSettings } = useSettings();
-  const patternSettings = getGameSettings(settings, 'pattern-train');
-  const difficulty = patternLevelToDifficulty(patternSettings.level);
+  const difficulty = patternLevelToDifficulty(getGameSettings(settings, 'pattern-train').level);
   const { showPressureMetrics, showMilestoneCelebrations } = getGamePresentationPolicy(settings);
   const motionEnabled = !useReducedMotion();
   const { colors } = useThemeColors();
@@ -90,7 +95,6 @@ export const PatternTrainScreen: React.FC = () => {
 
   useEffect(() => {
     if (!isComplete || showDifficultySelector) return;
-
     let animation: Animated.CompositeAnimation | undefined;
     let advanceTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
@@ -118,21 +122,18 @@ export const PatternTrainScreen: React.FC = () => {
     };
   }, [autoAdvance, departure, isComplete, motionEnabled, showDifficultySelector, startNewRound]);
 
-  const difficultyOptions: { value: Difficulty; label: string }[] = [
-    { value: 'easy', label: t('games.patternTrain.difficulty.easy.label') },
-    { value: 'medium', label: t('games.patternTrain.difficulty.medium.label') },
-    { value: 'hard', label: t('games.patternTrain.difficulty.hard.label') },
-  ];
+  const difficultyOptions = useMemo(
+    () =>
+      (['easy', 'medium', 'hard'] as const).map((value) => ({
+        value,
+        label: t(`games.patternTrain.difficulty.${value}.label`),
+      })),
+    [t],
+  );
 
   const handleDifficultySelect = useCallback(
     (nextDifficulty: Difficulty) => {
-      const level: PatternTrainLevel =
-        nextDifficulty === 'hard'
-          ? 'challenge'
-          : nextDifficulty === 'medium'
-            ? 'growing'
-            : 'starter';
-      void updateGameSettings('pattern-train', { level });
+      void updateGameSettings('pattern-train', { level: LEVEL_BY_DIFFICULTY[nextDifficulty] });
       selectDifficulty(nextDifficulty);
     },
     [selectDifficulty, updateGameSettings],
@@ -142,14 +143,15 @@ export const PatternTrainScreen: React.FC = () => {
     (choice: string) => {
       const result = submitChoice(choice);
       if (!result) return;
-
       if (result.isCorrect) void playMatchSound(settings);
       else setTriedWrongChoices((prev) => (prev.includes(choice) ? prev : [...prev, choice]));
       if (Platform.OS === 'ios') {
         AccessibilityInfo.announceForAccessibility(
-          result.isCorrect
-            ? t('games.patternTrain.feedback.correct')
-            : t('games.patternTrain.feedback.incorrect'),
+          t(
+            result.isCorrect
+              ? 'games.patternTrain.feedback.correct'
+              : 'games.patternTrain.feedback.incorrect',
+          ),
         );
       }
     },
@@ -162,7 +164,7 @@ export const PatternTrainScreen: React.FC = () => {
       // Web measurement uses viewport coordinates, while responder events use page coordinates.
       const x = Platform.OS === 'web' ? pageX - window.scrollX : pageX;
       const y = Platform.OS === 'web' ? pageY - window.scrollY : pageY;
-      zone?.measure((_left, _top, width, height, zoneX, zoneY) => {
+      zone?.measure((_l, _t, width, height, zoneX, zoneY) => {
         if (
           zone === trainZoneRef.current &&
           width > 0 &&
@@ -171,38 +173,23 @@ export const PatternTrainScreen: React.FC = () => {
           x <= zoneX + width &&
           y >= zoneY &&
           y <= zoneY + height
-        ) {
+        )
           handleChoice(choice);
-        }
       });
     },
     [handleChoice],
   );
 
   const pictureName = (emoji: string) =>
-    pictureKeys[emoji] ? translate(`games.patternTrain.pictures.${pictureKeys[emoji]}`) : emoji;
-  const trainSequence = pattern.carriages.map((carriage) =>
-    carriage.isMissing
+    PICTURE_KEYS[emoji] ? translate(`games.patternTrain.pictures.${PICTURE_KEYS[emoji]}`) : emoji;
+  const trainSequence = pattern.carriages.map((c) =>
+    c.isMissing
       ? attachedCarriage
         ? pictureName(attachedCarriage)
         : t('games.patternTrain.missingCarriage')
-      : pictureName(carriage.emoji),
+      : pictureName(c.emoji),
   );
   const showingAnswer = guidedRound.phase === 'modelled';
-  const pictureStrip = (values: string[]) => (
-    <View style={styles.pictureStrip} aria-hidden accessible={false}>
-      {values.map((value, index) => (
-        <GamePicture key={index} name={value} size={26} />
-      ))}
-    </View>
-  );
-  const model = (
-    <View>
-      <Text style={styles.modelText}>
-        {t('games.patternTrain.guidance.matchCue', { picture: pictureName(pattern.answer) })}
-      </Text>
-    </View>
-  );
   const usableWidth = Math.max(1, trainWidth - Space.sm - TRACK_INSET * 2);
   const engineWidth = Math.min(36, usableWidth / 5);
   const split = (usableWidth - engineWidth) / pattern.carriages.length < 52;
@@ -216,10 +203,7 @@ export const PatternTrainScreen: React.FC = () => {
   const choiceWidth =
     (trainWidth - Space.md * (pattern.choices.length - 1)) / pattern.choices.length;
   const choiceSize = Math.max(HitTarget.min, Math.min(104, Math.floor(choiceWidth)));
-  const trainOffset = departure.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -trainWidth],
-  });
+  const trainOffset = departure.interpolate({ inputRange: [0, 1], outputRange: [0, -trainWidth] });
 
   return (
     <GameShell
@@ -319,39 +303,41 @@ export const PatternTrainScreen: React.FC = () => {
                   />
                 ))}
               </Animated.View>
-              <TrainTrack width={Math.max(1, trainWidth - Space.sm - TRACK_INSET * 2)} />
+              <TrainTrack width={usableWidth} />
             </View>
           ))}
         </View>
       </View>
+
       {!isComplete && (
-        <Text style={styles.platformLabel}>{t('games.patternTrain.platform.label')}</Text>
+        <>
+          <Text style={styles.platformLabel}>{t('games.patternTrain.platform.label')}</Text>
+          <View style={styles.platform}>
+            {pattern.choices.map((emoji) => (
+              <PatternTrainChoice
+                key={`${guidedRound.exampleNumber}-${pattern.difficulty}-${emoji}`}
+                emoji={emoji}
+                label={t('games.patternTrain.carriage.accessibilityLabel', {
+                  picture: pictureName(emoji),
+                })}
+                hint={t('games.patternTrain.carriage.accessibilityHint')}
+                size={choiceSize}
+                disabled={isComplete}
+                dimmed={!showingAnswer && triedWrongChoices.includes(emoji)}
+                highlighted={showingAnswer && emoji === pattern.answer}
+                animationsEnabled={motionEnabled}
+                onChoose={handleChoice}
+                onDrop={handleDrop}
+              />
+            ))}
+          </View>
+        </>
       )}
-      {!isComplete && (
-        <View style={styles.platform}>
-          {pattern.choices.map((emoji) => (
-            <PatternTrainChoice
-              key={`${guidedRound.exampleNumber}-${pattern.difficulty}-${emoji}`}
-              emoji={emoji}
-              label={t('games.patternTrain.carriage.accessibilityLabel', {
-                picture: pictureName(emoji),
-              })}
-              hint={t('games.patternTrain.carriage.accessibilityHint')}
-              size={choiceSize}
-              disabled={isComplete}
-              dimmed={!isComplete && !showingAnswer && triedWrongChoices.includes(emoji)}
-              highlighted={!isComplete && showingAnswer && emoji === pattern.answer}
-              animationsEnabled={motionEnabled}
-              onChoose={handleChoice}
-              onDrop={handleDrop}
-            />
-          ))}
-        </View>
-      )}
+
       <View aria-live='polite'>
         {feedback && !isComplete ? (
           <View style={styles.feedbackRow}>
-            {!isComplete && guidedRound.incorrectAttempts > 0 && (
+            {guidedRound.incorrectAttempts > 0 && (
               <View testID='pattern-train-retry-cue'>
                 <ControlIcon name='repeat' color={colors.text} size={18} />
               </View>
@@ -372,8 +358,18 @@ export const PatternTrainScreen: React.FC = () => {
           hint={t('games.patternTrain.guidance.showPattern', {
             unit: pattern.repeatUnit.map(pictureName).join(', '),
           })}
-          hintPicture={pictureStrip(pattern.repeatUnit)}
-          model={model}
+          hintPicture={
+            <View style={styles.pictureStrip} aria-hidden accessible={false}>
+              {pattern.repeatUnit.map((value, index) => (
+                <GamePicture key={index} name={value} size={26} />
+              ))}
+            </View>
+          }
+          model={
+            <Text style={styles.modelText}>
+              {t('games.patternTrain.guidance.matchCue', { picture: pictureName(pattern.answer) })}
+            </Text>
+          }
           hideActions
         />
       )}
@@ -442,12 +438,7 @@ const createStyles = (colors: ThemeColors) =>
       gap: Space.md,
       width: '100%',
     },
-    feedback: {
-      ...TypeStyle.bodySm,
-      color: colors.text,
-      textAlign: 'center',
-      flexShrink: 1,
-    },
+    feedback: { ...TypeStyle.bodySm, color: colors.text, textAlign: 'center', flexShrink: 1 },
     feedbackRow: {
       flexDirection: 'row',
       justifyContent: 'center',

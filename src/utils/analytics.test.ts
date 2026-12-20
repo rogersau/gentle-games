@@ -7,14 +7,17 @@ describe('analytics consent lifecycle', () => {
   const mockShutdown = jest.fn();
   const mockReset = jest.fn();
   const mockSetPersistedProperty = jest.fn();
-  const MockPostHog = jest.fn((_key: string, _options: Record<string, any>) => ({
-    screen: mockScreen,
-    optIn: mockOptIn,
-    optOut: mockOptOut,
-    shutdown: mockShutdown,
-    reset: mockReset,
-    setPersistedProperty: mockSetPersistedProperty,
-  }));
+  const mockLoadPostHog = jest.fn();
+  const MockPostHog = jest.fn(
+    (_key: string, _options: { before_send: (event: { event: string }) => unknown }) => ({
+      screen: mockScreen,
+      optIn: mockOptIn,
+      optOut: mockOptOut,
+      shutdown: mockShutdown,
+      reset: mockReset,
+      setPersistedProperty: mockSetPersistedProperty,
+    }),
+  );
 
   beforeEach(() => {
     jest.resetModules();
@@ -26,17 +29,25 @@ describe('analytics consent lifecycle', () => {
       __esModule: true,
       default: { expoConfig: { extra: { posthogApiKey: 'test-api-key', posthogDebug: true } } },
     }));
-    jest.doMock('posthog-react-native', () => ({
-      __esModule: true,
-      default: MockPostHog,
-      PostHogPersistedProperty: { Queue: 'queue' },
-    }));
+    jest.doMock('posthog-react-native', () => {
+      mockLoadPostHog();
+      return {
+        __esModule: true,
+        default: MockPostHog,
+        PostHogPersistedProperty: { Queue: 'queue' },
+      };
+    });
   });
 
-  it('never initializes or captures without consent', async () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('never loads, initializes, or captures without consent', async () => {
     const analytics = require('./analytics');
     analytics.trackScreenView(APP_ROUTES.Home);
     await analytics.reconcileAnalyticsConsent(false);
+    expect(mockLoadPostHog).not.toHaveBeenCalled();
     expect(MockPostHog).not.toHaveBeenCalled();
     expect(mockScreen).not.toHaveBeenCalled();
     expect(analytics.getPostHogClient()).toBeNull();
@@ -90,16 +101,20 @@ describe('analytics consent lifecycle', () => {
 
   it('cannot publish a client when consent is withdrawn during opt-in', async () => {
     let finishOptIn!: () => void;
+    let notifyOptInStarted!: () => void;
+    const optInStarted = new Promise<void>((resolve) => {
+      notifyOptInStarted = resolve;
+    });
     mockOptIn.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           finishOptIn = resolve;
+          notifyOptInStarted();
         }),
     );
     const analytics = require('./analytics');
     const enable = analytics.reconcileAnalyticsConsent(true);
-    await Promise.resolve();
-    await Promise.resolve();
+    await optInStarted;
     const disable = analytics.reconcileAnalyticsConsent(false);
     finishOptIn();
     await enable;
@@ -116,5 +131,33 @@ describe('analytics consent lifecycle', () => {
     expect(analytics.getPostHogClient()).toBeNull();
     expect(mockSetPersistedProperty).toHaveBeenCalledWith('queue', null);
     expect(mockShutdown).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the client null without throwing when PostHog initialization fails', async () => {
+    MockPostHog.mockImplementationOnce(() => {
+      throw new Error('init crash');
+    });
+    const analytics = require('./analytics');
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(analytics.reconcileAnalyticsConsent(true)).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalled();
+    expect(analytics.getPostHogClient()).toBeNull();
+    expect(() => analytics.trackScreenView(APP_ROUTES.Home)).not.toThrow();
+  });
+
+  it('leaves the client null without loading PostHog when the API key is missing', async () => {
+    jest.doMock('expo-constants', () => ({
+      __esModule: true,
+      default: { expoConfig: { extra: { posthogDebug: true } } },
+    }));
+    const analytics = require('./analytics');
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(analytics.reconcileAnalyticsConsent(true)).resolves.toBeUndefined();
+    expect(mockLoadPostHog).not.toHaveBeenCalled();
+    expect(MockPostHog).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
+    expect(analytics.getPostHogClient()).toBeNull();
   });
 });

@@ -57,6 +57,8 @@ interface BreathingBallProps {
   showVisual?: boolean;
 }
 
+const FRAME_INTERVAL_MS = 1000 / 30;
+
 export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
   (
     {
@@ -78,6 +80,8 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
     const translate = t as unknown as (key: string, options?: Record<string, unknown>) => string;
     const [isRunning, setIsRunning] = useState(autoStart);
     const [elapsedMs, setElapsedMs] = useState(0);
+    const elapsedMsRef = useRef(0);
+    const lastCommitTimeRef = useRef<number | null>(null);
     const lastTimeRef = useRef<number | null>(null);
     const previousPhaseRef = useRef<BreathingGardenPhase | null>(null);
     const previousCycleRef = useRef<number>(0);
@@ -129,16 +133,19 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
     useImperativeHandle(
       ref,
       () => ({
-        getPhase: () => phase,
-        getCycleCount: () => cycleCount,
-        getElapsedMs: () => elapsedMs,
+        getPhase: () => getBreathingPhase(elapsedMsRef.current),
+        getCycleCount: () => getCompletedBreathingCycles(elapsedMsRef.current),
+        getElapsedMs: () => elapsedMsRef.current,
         reset: () => {
+          elapsedMsRef.current = 0;
+          lastCommitTimeRef.current = null;
           setElapsedMs(0);
           if (lastTimeRef.current !== null) lastTimeRef.current = performance.now();
           previousCycleRef.current = 0;
         },
         pause: () => {
           lastTimeRef.current = null;
+          setElapsedMs(elapsedMsRef.current);
           setIsRunning(false);
         },
         resume: () => {
@@ -146,29 +153,43 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
           setIsRunning(true);
         },
       }),
-      [phase, cycleCount, elapsedMs],
+      [],
     );
 
     useEffect(() => {
       if (!isRunning) return;
 
       lastTimeRef.current ??= performance.now();
-      const tick = () => {
+      const tick = (commitImmediately = false) => {
         const lastTime = lastTimeRef.current;
         if (lastTime === null) return;
         const now = performance.now();
         const deltaMs = Math.max(0, now - lastTime);
         lastTimeRef.current = now;
-        setElapsedMs((prev) => prev + deltaMs);
+        const prevElapsed = elapsedMsRef.current;
+        const nextElapsed = prevElapsed + deltaMs;
+        elapsedMsRef.current = nextElapsed;
+
+        const phaseOrCycleChanged =
+          getBreathingPhase(nextElapsed) !== getBreathingPhase(prevElapsed) ||
+          getCompletedBreathingCycles(nextElapsed) !== getCompletedBreathingCycles(prevElapsed);
+        const commitDue =
+          lastCommitTimeRef.current === null ||
+          now - lastCommitTimeRef.current >= FRAME_INTERVAL_MS;
+
+        if (commitImmediately || phaseOrCycleChanged || commitDue) {
+          lastCommitTimeRef.current = now;
+          setElapsedMs(nextElapsed);
+        }
       };
 
       if (reducedMotion || !showVisual) {
-        const interval = setInterval(tick, 250);
+        const interval = setInterval(() => tick(true), 250);
         return () => clearInterval(interval);
       }
 
       const animate = () => {
-        tick();
+        tick(false);
         frame = requestAnimationFrame(animate);
       };
       let frame = requestAnimationFrame(animate);
@@ -187,6 +208,8 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
     // The whole flower turns a few degrees as it opens, then turns back as it folds.
     const turn = openness * 14;
     const centreScheme = colorScheme.name === honeyScheme.name ? roseScheme : honeyScheme;
+    const outerPetal = petalPath(center, petalLength, petalWidth);
+    const innerPetal = petalPath(center, innerLength, innerWidth);
 
     if (!showVisual) return null;
     return (
@@ -213,7 +236,7 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
             {OUTER_PETAL_ANGLES.map((angle) => (
               <Path
                 key={`outer-${angle}`}
-                d={petalPath(center, petalLength, petalWidth)}
+                d={outerPetal}
                 transform={`rotate(${angle} ${center} ${center})`}
                 fill={colorScheme.accent}
                 opacity={0.82}
@@ -222,7 +245,7 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
             {INNER_PETAL_ANGLES.map((angle) => (
               <Path
                 key={`inner-${angle}`}
-                d={petalPath(center, innerLength, innerWidth)}
+                d={innerPetal}
                 transform={`rotate(${angle} ${center} ${center})`}
                 fill={colorScheme.primary}
               />
@@ -243,8 +266,10 @@ export const BreathingBall = forwardRef<BreathingBallRef, BreathingBallProps>(
   },
 );
 
-const honeyScheme = defaultColorSchemes[3];
-const roseScheme = defaultColorSchemes[1];
+const honeyScheme =
+  defaultColorSchemes.find((scheme) => scheme.name === 'Sunset') ?? defaultColorSchemes[0];
+const roseScheme =
+  defaultColorSchemes.find((scheme) => scheme.name === 'Rose') ?? defaultColorSchemes[0];
 
 const OUTER_PETAL_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 const INNER_PETAL_ANGLES = OUTER_PETAL_ANGLES.map((angle) => angle + 22.5);

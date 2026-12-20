@@ -9,20 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import './src/i18n';
 import { SettingsProvider, useSettings } from './src/context/SettingsContext';
 import { ParentTimerProvider } from './src/context/ParentTimerContext';
-import { MochiProvider } from './src/context/MochiContext';
 import { HomeScreen } from './src/screens/HomeScreen';
-import { GameScreen } from './src/screens/GameScreen';
-import { SettingsScreen } from './src/screens/SettingsScreen';
-import { DrawingScreen } from './src/screens/DrawingScreen';
-import { ColoringScreen } from './src/screens/ColoringScreen';
-import { GlitterScreen } from './src/screens/GlitterScreen';
-import { BubbleScreen } from './src/screens/BubbleScreen';
-import { CategoryMatchScreen } from './src/screens/CategoryMatchScreen';
-import { KeepyUppyScreen } from './src/screens/KeepyUppyScreen';
-import { BreathingGardenScreen } from './src/screens/BreathingGardenScreen';
-import { PatternTrainScreen } from './src/screens/PatternTrainScreen';
-import { NumberPicnicScreen } from './src/screens/NumberPicnicScreen';
-import { DominoTrailScreen } from './src/screens/DominoTrailScreen';
 import { initializeSounds, unloadSounds } from './src/utils/sounds';
 import { installPwaBackNavigationGuard } from './src/utils/pwaBackGuard';
 import { trackScreenView } from './src/utils/analytics';
@@ -39,11 +26,79 @@ import {
   isAppRouteName,
 } from './src/types/navigation';
 
+// Keep HomeScreen eager for instant first paint; lazy-load secondary routes into split chunks.
+const GameScreen = React.lazy(() =>
+  import('./src/screens/GameScreen').then((m) => ({ default: m.GameScreen })),
+);
+const SettingsScreen = React.lazy(() =>
+  import('./src/screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })),
+);
+const DrawingScreen = React.lazy(() =>
+  import('./src/screens/DrawingScreen').then((m) => ({ default: m.DrawingScreen })),
+);
+const ColoringScreen = React.lazy(() =>
+  import('./src/screens/ColoringScreen').then((m) => ({ default: m.ColoringScreen })),
+);
+const GlitterScreen = React.lazy(() =>
+  import('./src/screens/GlitterScreen').then((m) => ({ default: m.GlitterScreen })),
+);
+const BubbleScreen = React.lazy(() =>
+  import('./src/screens/BubbleScreen').then((m) => ({ default: m.BubbleScreen })),
+);
+const CategoryMatchScreen = React.lazy(() =>
+  import('./src/screens/CategoryMatchScreen').then((m) => ({ default: m.CategoryMatchScreen })),
+);
+const KeepyUppyScreen = React.lazy(() =>
+  import('./src/screens/KeepyUppyScreen').then((m) => ({ default: m.KeepyUppyScreen })),
+);
+const BreathingGardenScreen = React.lazy(() =>
+  import('./src/screens/BreathingGardenScreen').then((m) => ({
+    default: m.BreathingGardenScreen,
+  })),
+);
+const PatternTrainScreen = React.lazy(() =>
+  import('./src/screens/PatternTrainScreen').then((m) => ({ default: m.PatternTrainScreen })),
+);
+const NumberPicnicScreen = React.lazy(() =>
+  import('./src/screens/NumberPicnicScreen').then((m) => ({ default: m.NumberPicnicScreen })),
+);
+const DominoTrailScreen = React.lazy(() =>
+  import('./src/screens/DominoTrailScreen').then((m) => ({ default: m.DominoTrailScreen })),
+);
+
 void SplashScreen.preventAutoHideAsync().catch((error) => {
   console.warn('Unable to keep splash screen visible during app startup.', error);
 });
 
 const Stack = createStackNavigator<AppStackParamList>();
+
+type ScreenComponent = React.ComponentType | React.LazyExoticComponent<React.ComponentType>;
+
+const STACK_SCREENS: ReadonlyArray<{
+  name: AppRouteName;
+  component: ScreenComponent;
+  eager?: boolean;
+}> = [
+  { name: APP_ROUTES.Home, component: HomeScreen, eager: true },
+  { name: APP_ROUTES.Game, component: GameScreen },
+  { name: APP_ROUTES.Settings, component: SettingsScreen },
+  { name: APP_ROUTES.Drawing, component: DrawingScreen },
+  { name: APP_ROUTES.ColoringIn, component: ColoringScreen },
+  { name: APP_ROUTES.Glitter, component: GlitterScreen },
+  { name: APP_ROUTES.Bubble, component: BubbleScreen },
+  { name: APP_ROUTES.CategoryMatch, component: CategoryMatchScreen },
+  { name: APP_ROUTES.KeepyUppy, component: KeepyUppyScreen },
+  { name: APP_ROUTES.BreathingGarden, component: BreathingGardenScreen },
+  { name: APP_ROUTES.PatternTrain, component: PatternTrainScreen },
+  { name: APP_ROUTES.NumberPicnic, component: NumberPicnicScreen },
+  { name: APP_ROUTES.DominoTrail, component: DominoTrailScreen },
+];
+
+const LoadingScreen: React.FC<{ background?: string }> = ({ background }) => (
+  <View style={[styles.loadingContainer, background ? { backgroundColor: background } : undefined]}>
+    <ActivityIndicator size='large' color={LOADING_SPINNER_COLOR} />
+  </View>
+);
 
 /**
  * Extract the active route name from the navigation state.
@@ -52,10 +107,7 @@ function getActiveRouteName(state: NavigationState | undefined): string | undefi
   if (!state) return undefined;
   const route = state.routes[state.index];
   // Dive into nested navigators
-  if (route.state) {
-    return getActiveRouteName(route.state as NavigationState);
-  }
-  return route.name;
+  return route.state ? getActiveRouteName(route.state as NavigationState) : route.name;
 }
 
 const AppNavigator: React.FC = () => {
@@ -66,137 +118,53 @@ const AppNavigator: React.FC = () => {
   const routeNameRef = useRef<AppRouteName | undefined>(undefined);
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      const themeColor = colors.background;
-      const metaTag = document.querySelector('meta[name="theme-color"]');
-      if (metaTag) {
-        metaTag.setAttribute('content', themeColor);
-      } else {
-        const newMeta = document.createElement('meta');
-        newMeta.name = 'theme-color';
-        newMeta.content = themeColor;
-        document.head.appendChild(newMeta);
-      }
+    if (Platform.OS !== 'web') return;
+    let metaTag = document.querySelector('meta[name="theme-color"]');
+    if (!metaTag) {
+      metaTag = document.createElement('meta');
+      metaTag.setAttribute('name', 'theme-color');
+      document.head.appendChild(metaTag);
     }
+    metaTag.setAttribute('content', colors.background);
   }, [colors.background]);
 
   const handleStateChange = useCallback((state: NavigationState | undefined) => {
     const currentRouteName = getActiveRouteName(state);
     const typedRouteName = isAppRouteName(currentRouteName) ? currentRouteName : undefined;
-    const previousRouteName = routeNameRef.current;
-
-    if (typedRouteName && typedRouteName !== previousRouteName) {
+    if (typedRouteName && typedRouteName !== routeNameRef.current) {
       trackScreenView(typedRouteName);
     }
     routeNameRef.current = typedRouteName;
   }, []);
 
   return (
-    <>
-      <NavigationContainer onStateChange={handleStateChange}>
-        <Stack.Navigator
-          screenOptions={{
-            headerShown: false,
-            animation: reducedMotion ? 'none' : 'fade',
-            gestureEnabled: false,
-            cardStyle: { flex: 1, minHeight: 0, backgroundColor: colors.background },
-          }}
-        >
-          <Stack.Screen name={APP_ROUTES.Home}>
+    <NavigationContainer onStateChange={handleStateChange}>
+      <Stack.Navigator
+        screenOptions={{
+          headerShown: false,
+          animation: reducedMotion ? 'none' : 'fade',
+          gestureEnabled: false,
+          cardStyle: { flex: 1, minHeight: 0, backgroundColor: colors.background },
+        }}
+      >
+        {STACK_SCREENS.map(({ name, component: Screen, eager }) => (
+          <Stack.Screen key={name} name={name}>
             {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.Home}>
-                <HomeScreen />
+              <GentleErrorBoundary screenName={name}>
+                {eager ? (
+                  <Screen />
+                ) : (
+                  <React.Suspense fallback={<LoadingScreen background={colors.background} />}>
+                    <Screen />
+                  </React.Suspense>
+                )}
               </GentleErrorBoundary>
             )}
           </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.Game}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.Game}>
-                <GameScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.Settings}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.Settings}>
-                <SettingsScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.Drawing}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.Drawing}>
-                <DrawingScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.ColoringIn}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.ColoringIn}>
-                <ColoringScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.Glitter}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.Glitter}>
-                <GlitterScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.Bubble}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.Bubble}>
-                <BubbleScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.CategoryMatch}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.CategoryMatch}>
-                <CategoryMatchScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.KeepyUppy}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.KeepyUppy}>
-                <KeepyUppyScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.BreathingGarden}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.BreathingGarden}>
-                <BreathingGardenScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.PatternTrain}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.PatternTrain}>
-                <PatternTrainScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.NumberPicnic}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.NumberPicnic}>
-                <NumberPicnicScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-          <Stack.Screen name={APP_ROUTES.DominoTrail}>
-            {() => (
-              <GentleErrorBoundary screenName={APP_ROUTES.DominoTrail}>
-                <DominoTrailScreen />
-              </GentleErrorBoundary>
-            )}
-          </Stack.Screen>
-        </Stack.Navigator>
-        <StatusBar style={statusBarIsLight ? 'light' : 'dark'} />
-      </NavigationContainer>
-    </>
+        ))}
+      </Stack.Navigator>
+      <StatusBar style={statusBarIsLight ? 'light' : 'dark'} />
+    </NavigationContainer>
   );
 };
 
@@ -212,10 +180,7 @@ export const AppContent: React.FC = () => {
   }, [isLoading, settings.soundEnabled]);
 
   useEffect(() => {
-    if (isLoading) {
-      return;
-    }
-
+    if (isLoading) return;
     void reconcileObservability(settings.telemetryEnabled).catch((error: unknown) => {
       console.warn(
         'Observability bootstrap failed. Continuing without analytics or crash reporting.',
@@ -225,19 +190,13 @@ export const AppContent: React.FC = () => {
   }, [isLoading, settings.telemetryEnabled]);
 
   if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size='large' color={LOADING_SPINNER_COLOR} />
-      </View>
-    );
+    return <LoadingScreen />;
   }
 
   return (
     <SystemMotionProvider>
       <ParentTimerProvider>
-        <MochiProvider>
-          <AppNavigator />
-        </MochiProvider>
+        <AppNavigator />
       </ParentTimerProvider>
     </SystemMotionProvider>
   );
@@ -254,20 +213,12 @@ export default function App() {
     }
   }, [fontsLoaded, fontError]);
 
-  useEffect(() => {
-    return installPwaBackNavigationGuard();
-  }, []);
+  useEffect(() => installPwaBackNavigationGuard(), []);
 
-  useEffect(() => {
-    return installPwaInteractionGuards();
-  }, []);
+  useEffect(() => installPwaInteractionGuards(), []);
 
   if (!fontsLoaded && !fontError) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size='large' color={LOADING_SPINNER_COLOR} />
-      </View>
-    );
+    return <LoadingScreen />;
   }
 
   return (

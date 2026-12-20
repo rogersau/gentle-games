@@ -9,11 +9,6 @@ export interface ShakeDetectionOptions {
   cooldownMs?: number;
 }
 
-export const getMotionForce = (reading: MotionReading) => ({
-  x: reading.x * 10,
-  y: reading.y * 10,
-});
-
 export const getShakeStrength = (reading: MotionReading): number => {
   const magnitude = Math.sqrt(
     reading.x * reading.x + reading.y * reading.y + reading.z * reading.z,

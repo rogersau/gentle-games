@@ -12,14 +12,7 @@ export const shuffle = <T>(array: T[], random: RandomSource = Math.random): T[] 
   return result;
 };
 
-// Grid configurations for each difficulty
-const GRID_CONFIGS: Record<Difficulty, { cols: number; rows: number; pairs: number }> = {
-  easy: { cols: 3, rows: 4, pairs: 6 }, // 3x4 = 12 tiles = 6 pairs
-  medium: { cols: 4, rows: 5, pairs: 10 }, // 4x5 = 20 tiles = 10 pairs
-  hard: { cols: 5, rows: 6, pairs: 15 }, // 5x6 = 30 tiles = 15 pairs
-};
-
-export const MEMORY_SNAP_GRID_CONFIGS: Record<
+const MEMORY_SNAP_GRID_CONFIGS: Record<
   MemorySnapPairCount,
   { cols: number; rows: number; pairs: MemorySnapPairCount }
 > = {
@@ -29,6 +22,12 @@ export const MEMORY_SNAP_GRID_CONFIGS: Record<
   6: { cols: 3, rows: 4, pairs: 6 },
   10: { cols: 4, rows: 5, pairs: 10 },
   15: { cols: 5, rows: 6, pairs: 15 },
+};
+
+const DIFFICULTY_PAIRS: Record<Difficulty, MemorySnapPairCount> = {
+  easy: 6,
+  medium: 10,
+  hard: 15,
 };
 
 export const getMemorySnapGridConfig = (pairCount: MemorySnapPairCount) =>
@@ -59,16 +58,7 @@ export const calculateMemorySnapBoardSize = (
 export const getGridConfig = (
   difficulty: Difficulty,
 ): { cols: number; rows: number; pairs: number } => {
-  return GRID_CONFIGS[difficulty];
-};
-
-export const calculateGridDimensions = (
-  difficulty: Difficulty,
-  _screenWidth: number,
-  _screenHeight: number,
-): { cols: number; rows: number } => {
-  const { cols, rows } = GRID_CONFIGS[difficulty];
-  return { cols, rows };
+  return MEMORY_SNAP_GRID_CONFIGS[DIFFICULTY_PAIRS[difficulty]];
 };
 
 export const generateTiles = (
@@ -79,7 +69,7 @@ export const generateTiles = (
   const pairCount =
     typeof difficultyOrPairCount === 'number'
       ? difficultyOrPairCount
-      : (GRID_CONFIGS[difficultyOrPairCount].pairs as MemorySnapPairCount);
+      : DIFFICULTY_PAIRS[difficultyOrPairCount];
   return generateMemorySnapTiles(pairCount, theme, random);
 };
 

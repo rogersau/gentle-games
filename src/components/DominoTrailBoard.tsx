@@ -1,5 +1,6 @@
 import React, {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -43,15 +44,15 @@ import {
   type DominoPoint,
   type DominoStroke,
   type DominoTile,
-  type TrackBounds,
 } from '../utils/dominoTrail/path';
 import { DominoBody, DominoSimulation } from '../utils/dominoTrail/physics';
 import {
   createBoardViewport,
+  createDominoProjectionCache,
   fitBoardViewport,
   isViewportClose,
   lerpBoardViewport,
-  projectAllDominoes,
+  projectDominoesCached,
   projectPoint3D,
   PROJECTION_TILT_Y,
   screenToWorld,
@@ -87,7 +88,6 @@ export interface DominoTrailBoardProps {
 export interface DominoTrailBoardRef {
   pushNext: () => boolean;
   resetDominoes: () => void;
-  getViewportBounds: () => TrackBounds;
 }
 
 const ERASER_PLANE_Y = DOMINO_HEIGHT * 0.5;
@@ -95,57 +95,143 @@ const PHYSICS_SUBSTEP = 1 / 120;
 const CAMERA_SMOOTHING_TAU = 0.14;
 const EDGE_DRAG_OVERSHOOT_PX = 24;
 
-const clampDragScreenPoint = (
-  pt: { x: number; y: number },
-  vp: BoardViewport,
-): { x: number; y: number } => ({
-  x: Math.max(-EDGE_DRAG_OVERSHOOT_PX, Math.min(vp.width + EDGE_DRAG_OVERSHOOT_PX, pt.x)),
-  y: Math.max(-EDGE_DRAG_OVERSHOOT_PX, Math.min(vp.height + EDGE_DRAG_OVERSHOOT_PX, pt.y)),
-});
-
-const getTouchPoint = (touch: NativeTouchEvent | undefined): { x: number; y: number } | null => {
-  if (!touch) return null;
-  const { locationX: x, locationY: y } = touch;
-  if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
-  return null;
-};
-
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const webNoTouchAction: ViewStyle | undefined =
   Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as ViewStyle) : undefined;
 
+const BoardSurfaceDefs = memo(function BoardSurfaceDefs(p: {
+  width: number;
+  height: number;
+  colors: ReturnType<typeof useThemeColors>['colors'];
+  originX: number;
+  originY: number;
+  dotStepX: number;
+  dotStepY: number;
+  dotRadius: number;
+}) {
+  const { width, height, colors, originX, originY, dotStepX, dotStepY, dotRadius } = p;
+  return (
+    <>
+      <Defs>
+        <LinearGradient id='dominoFeltGrad' x1='0' y1='0' x2='0' y2='1'>
+          <Stop offset='0' stopColor={colors.surface} />
+          <Stop offset='1' stopColor={colors.sunken} />
+        </LinearGradient>
+        <Pattern
+          id='dominoFeltDots'
+          x={originX}
+          y={originY}
+          width={dotStepX}
+          height={dotStepY}
+          patternUnits='userSpaceOnUse'
+        >
+          <Circle
+            cx={dotStepX / 2}
+            cy={dotStepY / 2}
+            r={dotRadius}
+            fill={colors.outline}
+            opacity={0.28}
+          />
+        </Pattern>
+      </Defs>
+      <Rect x='0' y='0' width={width} height={height} fill='url(#dominoFeltGrad)' />
+      <Rect x='0' y='0' width={width} height={height} fill='url(#dominoFeltDots)' />
+      <Rect
+        x='5'
+        y='5'
+        width={Math.max(0, width - 10)}
+        height={Math.max(0, height - 10)}
+        rx='14'
+        ry='14'
+        fill='none'
+        stroke={colors.line}
+        strokeWidth='2'
+      />
+    </>
+  );
+});
+
+const DominoShadowItem = memo(function DominoShadowItem({
+  item,
+  fill,
+  opacity,
+  strokeWidth,
+}: {
+  item: ProjectedDomino;
+  fill: string;
+  opacity: number;
+  strokeWidth: number;
+}) {
+  return (
+    <Polygon
+      points={item.shadowPoints}
+      fill={fill}
+      stroke={fill}
+      fillOpacity={opacity}
+      strokeOpacity={opacity}
+      strokeWidth={strokeWidth}
+      strokeLinejoin='round'
+    />
+  );
+});
+
+const DominoTileItem = memo(function DominoTileItem({
+  item,
+  topStrokeWidth,
+  sideStrokeWidth,
+}: {
+  item: ProjectedDomino;
+  topStrokeWidth: number;
+  sideStrokeWidth: number;
+}) {
+  return (
+    <G testID={`domino-tile-${item.id}`}>
+      {item.faces.map((face, i) => {
+        const poly = (
+          <Polygon
+            key={face.divider ? undefined : i}
+            points={face.points}
+            fill={face.fill}
+            stroke={face.stroke}
+            strokeWidth={face.kind === 'top' ? topStrokeWidth : sideStrokeWidth}
+            strokeLinejoin='round'
+          />
+        );
+        if (!face.divider) return poly;
+        return (
+          <G key={i}>
+            {poly}
+            <Line
+              {...face.divider}
+              stroke={face.stroke}
+              strokeWidth='1'
+              strokeLinecap='round'
+              opacity={0.32}
+            />
+          </G>
+        );
+      })}
+    </G>
+  );
+});
+
 export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoardProps>(
-  (
-    {
-      width,
-      height,
-      strokes,
-      mode,
-      tool,
-      selectedColor,
-      slowMode,
-      reducedMotion,
-      onCommitStroke,
-      onErasePath,
-      onSimulationStateChange,
-      onDominoHit,
-      accessibilityLabel,
-    },
-    ref,
-  ) => {
+  (props, ref) => {
+    const { width, height, strokes, mode, tool, selectedColor, slowMode, reducedMotion } = props;
+    const { onCommitStroke, onErasePath, onSimulationStateChange, onDominoHit } = props;
+    const { accessibilityLabel } = props;
     const { colors, resolvedMode, isDark: themeIsDark } = useThemeColors();
     const isDark = themeIsDark ?? resolvedMode === 'dark';
 
     const baseViewport = useMemo(() => createBoardViewport(width, height), [width, height]);
     const committedTiles = useMemo(() => flattenStrokes(strokes), [strokes]);
-
     const simRef = useRef<DominoSimulation>(new DominoSimulation(committedTiles));
+    const projectionCacheRef = useRef(createDominoProjectionCache());
     const rafRef = useRef<number | null>(null);
     const lastFrameTimeRef = useRef<number | null>(null);
-    const cameraRafRef = useRef<number | null>(null);
-    const cameraLastTimeRef = useRef<number | null>(null);
+    const physicsActiveRef = useRef(false);
     const [, setRenderTick] = useState(0);
 
-    // Live interactive build preview state
     const [draftPoints, setDraftPoints] = useState<DominoPoint[]>([]);
     const [eraserPoints, setEraserPoints] = useState<DominoPoint[]>([]);
     const draftPointsRef = useRef<DominoPoint[]>([]);
@@ -155,98 +241,33 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
     const playStartPointRef = useRef<DominoPoint | null>(null);
     const playSwipedRef = useRef(false);
 
-    // Target viewport grows smoothly whenever committed tiles or the active trail approach an edge
-    const targetViewport = useMemo(() => {
-      if (mode === 'build' && tool === 'draw' && draftPoints.length > 0) {
-        return fitBoardViewport(width, height, [...committedTiles, ...draftPoints]);
-      }
-      return fitBoardViewport(width, height, committedTiles);
-    }, [width, height, committedTiles, draftPoints, mode, tool]);
+    // Grow viewport smoothly whenever committed tiles or the active trail approach an edge
+    const targetViewport = useMemo(
+      () =>
+        fitBoardViewport(
+          width,
+          height,
+          mode === 'build' && tool === 'draw' && draftPoints.length > 0
+            ? [...committedTiles, ...draftPoints]
+            : committedTiles,
+        ),
+      [width, height, committedTiles, draftPoints, mode, tool],
+    );
 
     const [viewport, setViewport] = useState<BoardViewport>(() => targetViewport);
-    const viewportRef = useRef<BoardViewport>(viewport);
+    const viewportRef = useRef(viewport);
     viewportRef.current = viewport;
-    const targetViewportRef = useRef<BoardViewport>(targetViewport);
+    const targetViewportRef = useRef(targetViewport);
     targetViewportRef.current = targetViewport;
     const prevDimensionsRef = useRef({ width, height });
-
-    const stopCameraLoop = useCallback(() => {
-      if (cameraRafRef.current !== null) {
-        cancelAnimationFrame(cameraRafRef.current);
-        cameraRafRef.current = null;
-      }
-      cameraLastTimeRef.current = null;
-    }, []);
-
-    useEffect(() => {
-      const resized =
-        prevDimensionsRef.current.width !== width || prevDimensionsRef.current.height !== height;
-      prevDimensionsRef.current = { width, height };
-
-      if (resized || reducedMotion || isViewportClose(viewportRef.current, targetViewport)) {
-        stopCameraLoop();
-        if (!isViewportClose(viewportRef.current, targetViewport)) {
-          viewportRef.current = targetViewport;
-          setViewport(targetViewport);
-        }
-        return;
-      }
-
-      if (cameraRafRef.current !== null) return;
-
-      const stepCamera = (timestamp: number) => {
-        const prev = cameraLastTimeRef.current ?? timestamp;
-        cameraLastTimeRef.current = timestamp;
-        const dt = Math.min(0.05, Math.max(0.001, (timestamp - prev) / 1000));
-
-        const target = targetViewportRef.current;
-        const current = viewportRef.current;
-        const alpha = 1 - Math.exp(-dt / CAMERA_SMOOTHING_TAU);
-        const interpolated = lerpBoardViewport(current, target, alpha);
-        const settled = isViewportClose(interpolated, target);
-        const next = settled ? target : interpolated;
-
-        viewportRef.current = next;
-        setViewport(next);
-
-        if (settled) {
-          cameraRafRef.current = null;
-          cameraLastTimeRef.current = null;
-        } else {
-          cameraRafRef.current = requestAnimationFrame(stepCamera);
-        }
-      };
-
-      cameraRafRef.current = requestAnimationFrame(stepCamera);
-    }, [width, height, reducedMotion, targetViewport, stopCameraLoop]);
-
-    useEffect(() => stopCameraLoop, [stopCameraLoop]);
-
     const effectiveEraserRadius = Math.max(DEFAULT_ERASER_RADIUS, 24 / viewport.scale);
 
-    // Keep fresh callbacks/props for PanResponder and animation loop
-    const latestRef = useRef({
+    const latest = {
       mode,
       tool,
       selectedColor,
       slowMode,
       reducedMotion,
-      baseViewport,
-      viewport,
-      effectiveEraserRadius,
-      committedTiles,
-      onCommitStroke,
-      onErasePath,
-      onSimulationStateChange,
-      onDominoHit,
-    });
-    latestRef.current = {
-      mode,
-      tool,
-      selectedColor,
-      slowMode,
-      reducedMotion,
-      baseViewport,
       viewport,
       effectiveEraserRadius,
       committedTiles,
@@ -255,6 +276,8 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
       onSimulationStateChange,
       onDominoHit,
     };
+    const latestRef = useRef(latest);
+    latestRef.current = latest;
 
     const emitSummary = useCallback(() => {
       const sim = simRef.current;
@@ -265,118 +288,130 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
       });
     }, []);
 
-    const stopLoop = useCallback(() => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      lastFrameTimeRef.current = null;
-    }, []);
-
-    const startLoop = useCallback(() => {
-      if (rafRef.current !== null) return;
-      lastFrameTimeRef.current = null;
-
-      const tick = (timestamp: number) => {
-        const sim = simRef.current;
-        if (!sim.hasActive()) {
-          rafRef.current = null;
-          lastFrameTimeRef.current = null;
-          emitSummary();
-          return;
-        }
-
-        const prev = lastFrameTimeRef.current ?? timestamp;
-        lastFrameTimeRef.current = timestamp;
-        const rawDt = Math.min(0.05, Math.max(0.001, (timestamp - prev) / 1000));
-
-        const { slowMode: isSlow, reducedMotion: isReduced } = latestRef.current;
-        const speedScale = isReduced ? (isSlow ? 0.36 : 0.58) : isSlow ? 0.48 : 1.0;
-        let remaining = rawDt * speedScale;
-
-        while (remaining > 0) {
-          const stepDt = Math.min(PHYSICS_SUBSTEP, remaining);
-          sim.step(stepDt);
-          remaining -= stepDt;
-        }
-
-        setRenderTick((t) => t + 1);
-
-        if (sim.hasActive()) {
-          rafRef.current = requestAnimationFrame(tick);
-        } else {
-          rafRef.current = null;
-          lastFrameTimeRef.current = null;
-          emitSummary();
-        }
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
-    }, [emitSummary]);
-
-    // Rebuild simulation whenever committed strokes change
-    useEffect(() => {
-      stopLoop();
-      const sim = new DominoSimulation(committedTiles);
-      sim.onHit = () => {
-        latestRef.current.onDominoHit(false);
-      };
-      simRef.current = sim;
-      setRenderTick((t) => t + 1);
-      emitSummary();
-    }, [committedTiles, emitSummary, stopLoop]);
-
-    // Stand dominoes cleanly back up when entering Build mode
-    useEffect(() => {
-      if (mode === 'build') {
-        stopLoop();
-        if (simRef.current.hasAnyFallenOrFalling()) {
-          simRef.current.reset();
-          setRenderTick((t) => t + 1);
-          emitSummary();
-        }
-      }
-    }, [mode, emitSummary, stopLoop]);
-
-    // Clear any in-progress gesture preview if the active mode or tool changes
-    useEffect(() => {
+    const clearGesture = useCallback(() => {
+      if (draftPointsRef.current.length > 0) setDraftPoints([]);
+      if (eraserPointsRef.current.length > 0) setEraserPoints([]);
       draftPointsRef.current = [];
       eraserPointsRef.current = [];
       activeTouchIdRef.current = undefined;
       playStartPointRef.current = null;
       playSwipedRef.current = false;
-      setDraftPoints([]);
-      setEraserPoints([]);
-    }, [mode, tool]);
+    }, []);
 
-    // Clean up animation frame on unmount
+    const stopLoop = useCallback(() => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+      lastFrameTimeRef.current = null;
+      physicsActiveRef.current = false;
+    }, []);
+
+    // Single shared frame loop stepping physics and easing camera (at most one commit/frame)
+    const startLoop = useCallback(() => {
+      if (rafRef.current !== null) return;
+      lastFrameTimeRef.current = null;
+      const tick = (timestamp: number) => {
+        const prevTs = lastFrameTimeRef.current ?? timestamp;
+        const rawDt = clamp((timestamp - prevTs) / 1000, 0.001, 0.05);
+        lastFrameTimeRef.current = timestamp;
+        const { slowMode: isSlow, reducedMotion: isReduced } = latestRef.current;
+        const sim = simRef.current;
+        let needsRender = false;
+        let emitSettled = false;
+
+        if (sim.hasActive()) {
+          physicsActiveRef.current = true;
+          const speed = isReduced ? (isSlow ? 0.36 : 0.58) : isSlow ? 0.48 : 1.0;
+          for (let rem = rawDt * speed; rem > 0; rem -= PHYSICS_SUBSTEP) {
+            sim.step(Math.min(PHYSICS_SUBSTEP, rem));
+          }
+          needsRender = true;
+          if (!sim.hasActive()) {
+            physicsActiveRef.current = false;
+            emitSettled = true;
+          }
+        } else if (physicsActiveRef.current) {
+          physicsActiveRef.current = false;
+          emitSettled = true;
+        }
+
+        const target = targetViewportRef.current;
+        const current = viewportRef.current;
+        let cameraSettled = true;
+        if (!isViewportClose(current, target)) {
+          const lerped = isReduced
+            ? target
+            : lerpBoardViewport(current, target, 1 - Math.exp(-rawDt / CAMERA_SMOOTHING_TAU));
+          const next = isViewportClose(lerped, target) ? target : lerped;
+          viewportRef.current = next;
+          setViewport(next);
+          cameraSettled = isViewportClose(next, target);
+          needsRender = false;
+        }
+
+        if (needsRender) setRenderTick((t) => t + 1);
+        if (emitSettled) emitSummary();
+        if (sim.hasActive() || !cameraSettled) {
+          rafRef.current = requestAnimationFrame(tick);
+        } else {
+          rafRef.current = null;
+          lastFrameTimeRef.current = null;
+        }
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    }, [emitSummary]);
+
+    // Rebuild simulation whenever committed strokes change (runs before camera easing effect)
+    useEffect(() => {
+      stopLoop();
+      projectionCacheRef.current.entries.clear();
+      const sim = new DominoSimulation(committedTiles);
+      sim.onHit = () => latestRef.current.onDominoHit(false);
+      simRef.current = sim;
+      setRenderTick((t) => t + 1);
+      emitSummary();
+    }, [committedTiles, emitSummary, stopLoop]);
+
+    // Snap viewport on resize/reduced-motion; otherwise ease smoothly in the shared loop
+    useEffect(() => {
+      const resized =
+        prevDimensionsRef.current.width !== width || prevDimensionsRef.current.height !== height;
+      prevDimensionsRef.current = { width, height };
+      if (isViewportClose(viewportRef.current, targetViewport)) return;
+      if (resized || reducedMotion) {
+        viewportRef.current = targetViewport;
+        setViewport(targetViewport);
+        return;
+      }
+      startLoop();
+    }, [width, height, reducedMotion, targetViewport, startLoop]);
+
+    // Stand dominoes back up when entering Build mode
+    useEffect(() => {
+      if (mode === 'build' && simRef.current.hasAnyFallenOrFalling()) {
+        simRef.current.reset();
+        physicsActiveRef.current = false;
+        setRenderTick((t) => t + 1);
+        emitSummary();
+      }
+    }, [mode, emitSummary]);
+
+    useEffect(clearGesture, [mode, tool, clearGesture]);
     useEffect(() => stopLoop, [stopLoop]);
 
-    const pushBodyAndRun = useCallback(
-      (body: DominoBody, sign: -1 | 0 | 1 = 0): boolean => {
-        const pushed = simRef.current.push(body, sign);
-        if (pushed) {
-          setRenderTick((t) => t + 1);
-          emitSummary();
-          startLoop();
-        }
-        return pushed;
-      },
-      [emitSummary, startLoop],
-    );
+    const startPhysicsTick = useCallback(() => {
+      physicsActiveRef.current = true;
+      setRenderTick((t) => t + 1);
+      emitSummary();
+      startLoop();
+    }, [emitSummary, startLoop]);
 
     useImperativeHandle(
       ref,
       () => ({
         pushNext: () => {
-          const pushed = simRef.current.pushNextUpright();
-          if (pushed) {
-            setRenderTick((t) => t + 1);
-            emitSummary();
-            startLoop();
-            return true;
-          }
-          return false;
+          const pushed = Boolean(simRef.current.pushNextUpright());
+          if (pushed) startPhysicsTick();
+          return pushed;
         },
         resetDominoes: () => {
           stopLoop();
@@ -384,55 +419,50 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
           setRenderTick((t) => t + 1);
           emitSummary();
         },
-        getViewportBounds: () => latestRef.current.baseViewport.bounds,
       }),
-      [emitSummary, startLoop, stopLoop],
+      [emitSummary, startPhysicsTick, stopLoop],
     );
 
-    const previewTiles = useMemo(() => {
-      if (mode !== 'build' || tool !== 'draw' || draftPoints.length === 0) {
-        return [];
-      }
-      return track(draftPoints, committedTiles, selectedColor, MAX_TRACK_BOUNDS, MAX_DOMINO_COUNT);
-    }, [mode, tool, draftPoints, committedTiles, selectedColor]);
+    const previewTiles = useMemo(
+      () =>
+        mode === 'build' && tool === 'draw' && draftPoints.length > 0
+          ? track(draftPoints, committedTiles, selectedColor, MAX_TRACK_BOUNDS, MAX_DOMINO_COUNT)
+          : [],
+      [mode, tool, draftPoints, committedTiles, selectedColor],
+    );
+    const previewStateRef = useRef({ draft: draftPoints, tiles: previewTiles });
+    previewStateRef.current = { draft: draftPoints, tiles: previewTiles };
 
     useEffect(() => {
-      if (previewTiles.length > lastPreviewCountRef.current) {
-        latestRef.current.onDominoHit(true);
-      }
+      if (previewTiles.length > lastPreviewCountRef.current) latestRef.current.onDominoHit(true);
       lastPreviewCountRef.current = previewTiles.length;
     }, [previewTiles.length]);
 
     const [panResponder] = useState(() => {
-      const resolveTouch = (
+      const eventWorldPoint = (
         event: GestureResponderEvent | undefined,
         matchActive: boolean,
-      ): NativeTouchEvent | undefined => {
-        const nativeEvent = event?.nativeEvent;
-        if (!nativeEvent) return undefined;
-        const activeId = activeTouchIdRef.current;
-        if (matchActive && activeId !== undefined) {
-          const matched = nativeEvent.changedTouches?.find(
-            ({ identifier }) => identifier === activeId,
-          );
-          if (matched) return matched;
-          return nativeEvent.identifier === activeId ? nativeEvent : undefined;
-        }
-        return nativeEvent.changedTouches?.[0] ?? nativeEvent;
-      };
-
-      const toWorldFromEvent = (
-        event: GestureResponderEvent | undefined,
-        matchActive: boolean,
-        worldY = 0,
         clampToBoard = false,
-      ): DominoPoint | null => {
-        const touch = resolveTouch(event, matchActive);
-        const pt = getTouchPoint(touch);
-        if (!pt) return null;
-        const vp = latestRef.current.viewport;
-        const screenPt = clampToBoard ? clampDragScreenPoint(pt, vp) : pt;
-        return screenToWorld(screenPt.x, screenPt.y, vp, worldY);
+      ): { touch: NativeTouchEvent; point: DominoPoint } | null => {
+        const native = event?.nativeEvent;
+        if (!native) return null;
+        const activeId = activeTouchIdRef.current;
+        const touch =
+          matchActive && activeId !== undefined
+            ? (native.changedTouches?.find((t) => t.identifier === activeId) ??
+              (native.identifier === activeId ? native : undefined))
+            : (native.changedTouches?.[0] ?? native);
+        if (!touch || !Number.isFinite(touch.locationX) || !Number.isFinite(touch.locationY)) {
+          return null;
+        }
+        const cur = latestRef.current;
+        const vp = cur.viewport;
+        const worldY = cur.mode === 'build' && cur.tool === 'erase' ? ERASER_PLANE_Y : 0;
+        const bound = (v: number, max: number) =>
+          clampToBoard ? clamp(v, -EDGE_DRAG_OVERSHOOT_PX, max + EDGE_DRAG_OVERSHOOT_PX) : v;
+        const sx = bound(touch.locationX, vp.width);
+        const sy = bound(touch.locationY, vp.height);
+        return { touch, point: screenToWorld(sx, sy, vp, worldY) };
       };
 
       return PanResponder.create({
@@ -440,211 +470,144 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (event) => {
-          const touch = resolveTouch(event, false);
-          const pt = getTouchPoint(touch);
-          if (!pt) return;
-
-          activeTouchIdRef.current = touch?.identifier;
-          const { mode: curMode, tool: curTool, viewport: curVp } = latestRef.current;
-          const worldY = curMode === 'build' && curTool === 'erase' ? ERASER_PLANE_Y : 0;
-          const worldPt = screenToWorld(pt.x, pt.y, curVp, worldY);
-
-          if (curMode === 'play') {
-            playStartPointRef.current = worldPt;
+          const hit = eventWorldPoint(event, false);
+          if (!hit) return;
+          activeTouchIdRef.current = hit.touch.identifier;
+          const cur = latestRef.current;
+          if (cur.mode === 'play') {
+            playStartPointRef.current = hit.point;
             playSwipedRef.current = false;
-            return;
-          }
-
-          if (curTool === 'erase') {
-            eraserPointsRef.current = [worldPt];
-            setEraserPoints([worldPt]);
+          } else if (cur.tool === 'erase') {
+            eraserPointsRef.current = [hit.point];
+            setEraserPoints([hit.point]);
           } else {
-            draftPointsRef.current = [worldPt];
+            draftPointsRef.current = [hit.point];
             lastPreviewCountRef.current = 0;
-            setDraftPoints([worldPt]);
+            setDraftPoints([hit.point]);
           }
         },
         onPanResponderMove: (event) => {
-          const { mode: curMode, tool: curTool, viewport: curVp } = latestRef.current;
-          const worldY = curMode === 'build' && curTool === 'erase' ? ERASER_PLANE_Y : 0;
-          const worldPt = toWorldFromEvent(event, true, worldY, curMode === 'build');
-          if (!worldPt) return;
-
-          if (curMode === 'play') {
+          const cur = latestRef.current;
+          const hit = eventWorldPoint(event, true, cur.mode === 'build');
+          if (!hit) return;
+          if (cur.mode === 'play') {
             const start = playStartPointRef.current;
-            if (!start) return;
-            const d = distance(start, worldPt);
-            const swipeThreshold = Math.max(0.28, 10 / curVp.scale);
-            const swipeRadius = Math.max(0.95, 32 / curVp.scale);
-            if (d > swipeThreshold) {
-              const target =
-                simRef.current.findNearestBody(start, swipeRadius) ??
-                simRef.current.findNearestBody(worldPt, swipeRadius);
-              if (target && target.state === 'upright') {
-                const fwd = target.forward(worldPt) - target.forward(start);
-                const sign: -1 | 0 | 1 = Math.abs(fwd) < 0.08 ? 0 : fwd > 0 ? 1 : -1;
-                pushBodyAndRun(target, sign);
-                playSwipedRef.current = true;
-                playStartPointRef.current = worldPt;
-              }
+            if (!start || distance(start, hit.point) <= Math.max(0.28, 10 / cur.viewport.scale)) {
+              return;
+            }
+            const radius = Math.max(0.95, 32 / cur.viewport.scale);
+            const target =
+              simRef.current.findNearestBody(start, radius) ??
+              simRef.current.findNearestBody(hit.point, radius);
+            if (target && target.state === 'upright') {
+              const fwd = target.forward(hit.point) - target.forward(start);
+              const sign: -1 | 0 | 1 = Math.abs(fwd) < 0.08 ? 0 : fwd > 0 ? 1 : -1;
+              if (simRef.current.push(target, sign)) startPhysicsTick();
+              playSwipedRef.current = true;
+              playStartPointRef.current = hit.point;
             }
             return;
           }
-
-          if (curTool === 'erase') {
-            const prev = eraserPointsRef.current[eraserPointsRef.current.length - 1];
-            if (!prev || distance(prev, worldPt) >= 0.1) {
-              const next = [...eraserPointsRef.current, worldPt];
-              eraserPointsRef.current = next;
-              setEraserPoints(next);
-            }
-          } else {
-            const prev = draftPointsRef.current[draftPointsRef.current.length - 1];
-            if (!prev || distance(prev, worldPt) >= 0.12) {
-              const next = [...draftPointsRef.current, worldPt];
-              draftPointsRef.current = next;
-              setDraftPoints(next);
-            }
+          const isErase = cur.tool === 'erase';
+          const pointsRef = isErase ? eraserPointsRef : draftPointsRef;
+          const prev = pointsRef.current[pointsRef.current.length - 1];
+          if (!prev || distance(prev, hit.point) >= (isErase ? 0.1 : 0.12)) {
+            const next = [...pointsRef.current, hit.point];
+            pointsRef.current = next;
+            (isErase ? setEraserPoints : setDraftPoints)(next);
           }
         },
         onPanResponderRelease: (event) => {
-          const {
-            mode: curMode,
-            tool: curTool,
-            selectedColor: curColor,
-            committedTiles: curTiles,
-            viewport: curVp,
-            effectiveEraserRadius: curEraserRadius,
-            onCommitStroke: commit,
-            onErasePath: erase,
-          } = latestRef.current;
-          const worldY = curMode === 'build' && curTool === 'erase' ? ERASER_PLANE_Y : 0;
-          const worldPt = toWorldFromEvent(event, true, worldY, curMode === 'build');
-          activeTouchIdRef.current = undefined;
-
-          if (curMode === 'play') {
+          const cur = latestRef.current;
+          const worldPt = eventWorldPoint(event, true, cur.mode === 'build')?.point ?? null;
+          if (cur.mode === 'play') {
             const tapPt = worldPt ?? playStartPointRef.current;
             if (!playSwipedRef.current && tapPt) {
-              const tapRadius = Math.max(1.05, 36 / curVp.scale);
-              const nearest = simRef.current.findNearestBody(tapPt, tapRadius);
-              if (nearest && nearest.state === 'upright') {
-                pushBodyAndRun(nearest, 0);
+              const tapRadius = Math.max(1.05, 36 / cur.viewport.scale);
+              const body = simRef.current.findNearestBody(tapPt, tapRadius);
+              if (body && body.state === 'upright' && simRef.current.push(body, 0)) {
+                startPhysicsTick();
               }
             }
-            playStartPointRef.current = null;
-            playSwipedRef.current = false;
+            clearGesture();
             return;
           }
-
-          if (curTool === 'erase') {
-            const points = worldPt
-              ? [...eraserPointsRef.current, worldPt]
-              : eraserPointsRef.current;
-            eraserPointsRef.current = [];
-            setEraserPoints([]);
-            if (points.length > 0) {
-              erase(points, curEraserRadius);
-            }
+          if (cur.tool === 'erase') {
+            const pts = worldPt ? [...eraserPointsRef.current, worldPt] : eraserPointsRef.current;
+            clearGesture();
+            if (pts.length > 0) cur.onErasePath(pts, cur.effectiveEraserRadius);
             return;
           }
-
           const raw = draftPointsRef.current;
-          draftPointsRef.current = [];
-          setDraftPoints([]);
+          const preview = previewStateRef.current;
+          clearGesture();
           if (raw.length > 0) {
-            const built = track(raw, curTiles, curColor, MAX_TRACK_BOUNDS, MAX_DOMINO_COUNT);
-            if (built.length > 0) {
-              commit(built);
-            }
+            const built =
+              preview.draft === raw
+                ? preview.tiles
+                : track(
+                    raw,
+                    cur.committedTiles,
+                    cur.selectedColor,
+                    MAX_TRACK_BOUNDS,
+                    MAX_DOMINO_COUNT,
+                  );
+            if (built.length > 0) cur.onCommitStroke(built);
           }
         },
-        onPanResponderTerminate: () => {
-          draftPointsRef.current = [];
-          eraserPointsRef.current = [];
-          activeTouchIdRef.current = undefined;
-          playStartPointRef.current = null;
-          playSwipedRef.current = false;
-          setDraftPoints([]);
-          setEraserPoints([]);
-        },
+        onPanResponderTerminate: clearGesture,
       });
     });
 
-    // Combine simulation bodies + live draw preview bodies for unified depth-sorted 2.5D rendering
     const previewBodies = useMemo(
       () => previewTiles.map((tile, index) => new DominoBody(10000 + index, tile)),
       [previewTiles],
     );
-
-    const visibleSimBodies =
-      eraserPoints.length === 0
-        ? simRef.current.bodies
-        : simRef.current.bodies.filter(
-            (b) => !isPointNearPath(b.tile, eraserPoints, effectiveEraserRadius),
-          );
-
-    // Project all dominoes back-to-front on every frame
     const bodiesToRender =
       eraserPoints.length > 0
-        ? visibleSimBodies
+        ? simRef.current.bodies.filter(
+            (b) => !isPointNearPath(b.tile, eraserPoints, effectiveEraserRadius),
+          )
         : previewBodies.length > 0
           ? [...simRef.current.bodies, ...previewBodies]
           : simRef.current.bodies;
 
-    const projected: ProjectedDomino[] = projectAllDominoes(bodiesToRender, viewport);
-
-    // Subtle trail guide polyline while actively drawing
-    const draftPolyline = useMemo(() => {
-      if (draftPoints.length < 2) return '';
-      return draftPoints
-        .map((pt) => {
-          const s = projectPoint3D({ x: pt.x, y: 0, z: pt.z }, viewport);
-          return `${s.x.toFixed(1)},${s.y.toFixed(1)}`;
-        })
-        .join(' ');
-    }, [draftPoints, viewport]);
-
+    const projected = projectDominoesCached(
+      bodiesToRender,
+      viewport,
+      isDark,
+      projectionCacheRef.current,
+    );
+    const draftPolyline = useMemo(
+      () =>
+        draftPoints.length < 2
+          ? ''
+          : draftPoints
+              .map((pt) => {
+                const s = projectPoint3D({ x: pt.x, y: 0, z: pt.z }, viewport);
+                return `${s.x.toFixed(1)},${s.y.toFixed(1)}`;
+              })
+              .join(' '),
+      [draftPoints, viewport],
+    );
     const eraserCursor = useMemo(() => {
       if (eraserPoints.length === 0) return null;
       const last = eraserPoints[eraserPoints.length - 1];
       return projectPoint3D({ x: last.x, y: ERASER_PLANE_Y, z: last.z }, viewport);
     }, [eraserPoints, viewport]);
 
-    // Pebble & Paper table: a warm paper sheet fading into its sunken well, a tonal lip rim and a
-    // flat tonal contact patch under each tile (no blurred or black shadows). Every tone follows
-    // the active palette; the literal fallbacks are Oat / Dusk for partial test themes.
-    const boardTheme = {
-      feltTop: colors.surface ?? (isDark ? '#2A2F35' : '#F8F5EF'),
-      feltBottom: colors.sunken ?? colors.surfaceGame ?? (isDark ? '#181B1F' : '#E5DFD3'),
-      rimOuter: colors.lip ?? colors.border ?? (isDark ? '#14171A' : '#D6CDBD'),
-      rimInner: colors.line ?? colors.border ?? (isDark ? '#3A4048' : '#DAD2C4'),
-      dotColor: colors.outline ?? colors.textLight ?? (isDark ? '#8A857D' : '#827A6D'),
-      shadowColor: colors.lip ?? colors.border ?? (isDark ? '#14171A' : '#D6CDBD'),
-      shadowOpacity: isDark ? 0.7 : 0.55,
-      guideStroke: colors.duskInk ?? colors.lavenderInk ?? colors.textLight,
-      guideOpacity: isDark ? 0.6 : 0.45,
-      eraserFill: colors.clay ?? colors.peach ?? (isDark ? '#47362D' : '#EDD9CC'),
-      eraserStroke: colors.clayInk ?? colors.peachInk ?? (isDark ? '#E6C2AD' : '#85513A'),
-    };
-
-    const zoomRatio = viewport.scale / baseViewport.scale;
+    const rootZoom = Math.sqrt(viewport.scale / baseViewport.scale);
     const dotStepX = Math.max(8, 0.72 * viewport.scale);
     const dotStepY = Math.max(7, 0.72 * PROJECTION_TILT_Y * viewport.scale);
-    const dotRadius = Math.max(0.75, 1.15 * Math.sqrt(zoomRatio));
-    const topStrokeWidth = Math.max(0.65, 1.1 * Math.sqrt(zoomRatio));
-    const sideStrokeWidth = Math.max(0.75, 1.25 * Math.sqrt(zoomRatio));
-    const shadowStrokeWidth = Math.max(1.2, 2.5 * Math.sqrt(zoomRatio));
+    const topStrokeWidth = Math.max(0.65, 1.1 * rootZoom);
+    const sideStrokeWidth = Math.max(0.75, 1.25 * rootZoom);
+    const shadowStrokeWidth = Math.max(1.2, 2.5 * rootZoom);
 
     return (
       <View
         style={[
           styles.container,
-          {
-            width,
-            height,
-            borderColor: boardTheme.rimOuter,
-            backgroundColor: boardTheme.feltTop,
-          },
+          { width, height, borderColor: colors.lip, backgroundColor: colors.surface },
           webNoTouchAction,
         ]}
         testID='domino-trail-board'
@@ -652,121 +615,63 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
       >
         <View style={StyleSheet.absoluteFillObject} pointerEvents='none' accessible={false}>
           <Svg width={width} height={height} pointerEvents='none' accessible={false}>
-            <Defs>
-              <LinearGradient id='dominoFeltGrad' x1='0' y1='0' x2='0' y2='1'>
-                <Stop offset='0' stopColor={boardTheme.feltTop} />
-                <Stop offset='1' stopColor={boardTheme.feltBottom} />
-              </LinearGradient>
-              <Pattern
-                id='dominoFeltDots'
-                x={viewport.originX}
-                y={viewport.originY}
-                width={dotStepX}
-                height={dotStepY}
-                patternUnits='userSpaceOnUse'
-              >
-                <Circle
-                  cx={dotStepX / 2}
-                  cy={dotStepY / 2}
-                  r={dotRadius}
-                  fill={boardTheme.dotColor}
-                  opacity={0.28}
-                />
-              </Pattern>
-            </Defs>
-
-            {/* Soft felt/wooden surface */}
-            <Rect x='0' y='0' width={width} height={height} fill='url(#dominoFeltGrad)' />
-            <Rect x='0' y='0' width={width} height={height} fill='url(#dominoFeltDots)' />
-            <Rect
-              x='5'
-              y='5'
-              width={Math.max(0, width - 10)}
-              height={Math.max(0, height - 10)}
-              rx='14'
-              ry='14'
-              fill='none'
-              stroke={boardTheme.rimInner}
-              strokeWidth='2'
+            <BoardSurfaceDefs
+              width={width}
+              height={height}
+              colors={colors}
+              originX={viewport.originX}
+              originY={viewport.originY}
+              dotStepX={dotStepX}
+              dotStepY={dotStepY}
+              dotRadius={Math.max(0.75, 1.15 * rootZoom)}
             />
-
-            {/* Subtle draw guide line */}
             {draftPolyline.length > 0 && (
               <Polyline
                 points={draftPolyline}
                 fill='none'
-                stroke={boardTheme.guideStroke}
-                strokeOpacity={boardTheme.guideOpacity}
+                stroke={colors.duskInk}
+                strokeOpacity={isDark ? 0.6 : 0.45}
                 strokeWidth='3'
                 strokeDasharray='6 6'
                 strokeLinecap='round'
                 strokeLinejoin='round'
               />
             )}
-
-            {/* Flat tonal contact patches beneath all tiles (no blur, never black) */}
             <G testID='domino-shadows-layer'>
               {projected.map((item) => (
-                <Polygon
+                <DominoShadowItem
                   key={`shadow-${item.id}`}
-                  points={item.shadowPoints}
-                  fill={boardTheme.shadowColor}
-                  stroke={boardTheme.shadowColor}
-                  fillOpacity={boardTheme.shadowOpacity}
-                  strokeOpacity={boardTheme.shadowOpacity}
+                  item={item}
+                  fill={colors.lip}
+                  opacity={isDark ? 0.7 : 0.55}
                   strokeWidth={shadowStrokeWidth}
-                  strokeLinejoin='round'
                 />
               ))}
             </G>
-
-            {/* 2.5D rounded domino blocks depth-sorted back-to-front */}
             <G testID='domino-tiles-layer'>
               {projected.map((item) => (
-                <G key={`tile-${item.id}`} testID={`domino-tile-${item.id}`}>
-                  {item.faces.map((face, faceIndex) => (
-                    <G key={faceIndex}>
-                      <Polygon
-                        points={face.points}
-                        fill={face.fill}
-                        stroke={face.stroke}
-                        strokeWidth={face.kind === 'top' ? topStrokeWidth : sideStrokeWidth}
-                        strokeLinejoin='round'
-                      />
-                      {face.divider && (
-                        <Line
-                          x1={face.divider.x1}
-                          y1={face.divider.y1}
-                          x2={face.divider.x2}
-                          y2={face.divider.y2}
-                          stroke={face.stroke}
-                          strokeWidth='1'
-                          strokeLinecap='round'
-                          opacity={0.32}
-                        />
-                      )}
-                    </G>
-                  ))}
-                </G>
+                <DominoTileItem
+                  key={`tile-${item.id}`}
+                  item={item}
+                  topStrokeWidth={topStrokeWidth}
+                  sideStrokeWidth={sideStrokeWidth}
+                />
               ))}
             </G>
-
-            {/* Soft eraser ring indicator while sweeping */}
             {eraserCursor && (
               <Circle
                 cx={eraserCursor.x}
                 cy={eraserCursor.y}
                 r={effectiveEraserRadius * viewport.scale}
-                fill={boardTheme.eraserFill}
+                fill={colors.clay}
                 fillOpacity={0.45}
-                stroke={boardTheme.eraserStroke}
+                stroke={colors.clayInk}
                 strokeWidth='2'
                 strokeDasharray='5 5'
               />
             )}
           </Svg>
         </View>
-
         <View
           {...webGameDragSurface}
           collapsable={false}
@@ -781,7 +686,5 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
 
 const styles = StyleSheet.create({
   container: { borderRadius: Radius.well, borderWidth: 2, overflow: 'hidden' },
-  touchOverlay: {
-    ...StyleSheet.absoluteFillObject,
-  },
+  touchOverlay: StyleSheet.absoluteFillObject,
 });

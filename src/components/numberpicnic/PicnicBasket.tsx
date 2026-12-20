@@ -1,10 +1,10 @@
-import { GamePicture } from '../../ui/components/GamePicture';
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { useThemeColors } from '../../utils/theme';
-import { Space, TypeStyle, Radius, HitTarget, Lip } from '../../ui/tokens';
-import { ThemeColors } from '../../types';
+import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { GamePicture } from '../../ui/components/GamePicture';
+import { HitTarget, Lip, Radius, Space, TypeStyle } from '../../ui/tokens';
+import type { ThemeColors } from '../../types';
+import { useThemeColors } from '../../utils/theme';
 
 interface PicnicBasketProps {
   items: string[];
@@ -72,23 +72,20 @@ export const PicnicBasket: React.FC<PicnicBasketProps> = ({
             <View style={styles.itemsGrid}>
               {displayedItems.map((emoji, index) => {
                 const itemId = ids[index] ?? index;
-                const item = <GamePicture name={emoji} size={24} />;
-                if (!onItemPress || !removableIds.has(itemId)) {
-                  return (
-                    <View
-                      key={itemId}
-                      accessible={false}
-                      style={styles.placedItem}
-                      testID={`picnic-placed-item-${itemId}`}
-                    >
-                      {item}
-                    </View>
-                  );
-                }
-                return (
+                const picture = <GamePicture name={emoji} size={24} />;
+                return !onItemPress || !removableIds.has(itemId) ? (
+                  <View
+                    key={itemId}
+                    accessible={false}
+                    style={styles.placedItem}
+                    testID={`picnic-placed-item-${itemId}`}
+                  >
+                    {picture}
+                  </View>
+                ) : (
                   <Pressable
                     key={itemId}
-                    onPress={() => onItemPress?.(itemId)}
+                    onPress={() => onItemPress(itemId)}
                     disabled={isDragging}
                     accessibilityRole='button'
                     accessibilityLabel={t('games.numberPicnic.removeItemAccessibilityLabel', {
@@ -99,7 +96,7 @@ export const PicnicBasket: React.FC<PicnicBasketProps> = ({
                     style={styles.placedItem}
                     testID={`picnic-placed-item-${itemId}`}
                   >
-                    {item}
+                    {picture}
                   </Pressable>
                 );
               })}
@@ -126,40 +123,35 @@ export const PicnicBasket: React.FC<PicnicBasketProps> = ({
   );
 };
 
-// Pebble & Paper basket: a warm honey paper basket with a woven clay edge and a solid tonal
-// lip. Success turns it calm moss; a full basket only shifts to a quiet neutral outline.
+// Pebble & Paper basket: warm honey paper with a woven clay edge and solid tonal lip.
+// Border widths stay fixed across states so the drop zone never shifts.
 const createStyles = (colors: ThemeColors) => {
   const line = colors.line ?? colors.border;
   const lip = colors.lip ?? colors.border;
-  const basketFill = colors.honey ?? colors.butter ?? colors.surface;
   const basketInk = colors.honeyInk ?? colors.textLight;
-  const weaveEdge = colors.clayInk ?? colors.peachInk ?? colors.border;
   const moss = colors.moss ?? colors.sage ?? colors.success;
   const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
+  const centered = { justifyContent: 'center' as const, alignItems: 'center' as const };
 
   return StyleSheet.create({
-    container: {
-      alignItems: 'center',
-      width: '100%',
-    },
+    container: { alignItems: 'center', width: '100%' },
     handle: {
       width: 100,
       height: 30,
       borderWidth: 4,
-      borderColor: weaveEdge,
       borderBottomWidth: 0,
       borderRadius: 50,
+      borderColor: colors.clayInk ?? colors.peachInk ?? colors.border,
       marginBottom: -15,
       zIndex: 1,
       opacity: 0.55,
     },
     handleCompact: { height: 20, marginBottom: -10 },
-    // Border widths never change between states, so the drop zone never shifts.
     basket: {
       width: '100%',
       maxWidth: 280,
       minHeight: 180,
-      backgroundColor: basketFill,
+      backgroundColor: colors.honey ?? colors.butter ?? colors.surface,
       borderRadius: Radius.card,
       borderWidth: 4,
       borderColor: lip,
@@ -171,16 +163,9 @@ const createStyles = (colors: ThemeColors) => {
       overflow: 'visible',
     },
     basketCompact: { minHeight: 106, paddingTop: Space.sm, paddingBottom: Space.md },
-    basketTarget: {
-      borderColor: colors.seaInk ?? colors.focus ?? colors.primary,
-    },
-    basketCorrect: {
-      borderColor: mossInk,
-      backgroundColor: moss,
-    },
-    basketFull: {
-      borderColor: colors.outline ?? colors.textLight,
-    },
+    basketTarget: { borderColor: colors.seaInk ?? colors.focus ?? colors.primary },
+    basketCorrect: { borderColor: mossInk, backgroundColor: moss },
+    basketFull: { borderColor: colors.outline ?? colors.textLight },
     rim: {
       position: 'absolute',
       top: 0,
@@ -201,35 +186,12 @@ const createStyles = (colors: ThemeColors) => {
     },
     weaveUpper: { top: '42%' },
     weaveLower: { top: '70%' },
-    itemsArea: {
-      minHeight: 100,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
+    itemsArea: { ...centered, minHeight: 100 },
     itemsAreaCompact: { minHeight: 68 },
-    itemsGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      justifyContent: 'center',
-      alignItems: 'center',
-      maxWidth: 240,
-    },
-    placedItem: {
-      minWidth: HitTarget.min,
-      minHeight: HitTarget.min,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    moreIndicator: {
-      ...TypeStyle.helper,
-      color: basketInk,
-      marginTop: Space.xs,
-    },
-    emptyText: {
-      ...TypeStyle.body,
-      color: basketInk,
-      textAlign: 'center',
-    },
+    itemsGrid: { ...centered, flexDirection: 'row', flexWrap: 'wrap', maxWidth: 240 },
+    placedItem: { ...centered, minWidth: HitTarget.min, minHeight: HitTarget.min },
+    moreIndicator: { ...TypeStyle.helper, color: basketInk, marginTop: Space.xs },
+    emptyText: { ...TypeStyle.body, color: basketInk, textAlign: 'center' },
     countBadge: {
       position: 'absolute',
       bottom: -14,
@@ -245,15 +207,8 @@ const createStyles = (colors: ThemeColors) => {
       borderBottomWidth: Lip.width,
       borderBottomColor: lip,
     },
-    countBadgeCorrect: {
-      backgroundColor: moss,
-      borderColor: mossInk,
-      borderBottomColor: mossInk,
-    },
-    countText: {
-      ...TypeStyle.label,
-      color: colors.text,
-    },
+    countBadgeCorrect: { backgroundColor: moss, borderColor: mossInk, borderBottomColor: mossInk },
+    countText: { ...TypeStyle.label, color: colors.text },
     countTextCorrect: { color: mossInk },
   });
 };

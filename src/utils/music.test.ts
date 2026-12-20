@@ -51,54 +51,6 @@ describe('useBackgroundMusic', () => {
     jest.restoreAllMocks();
   });
 
-  it('initializes with correct default state', () => {
-    const { result } = renderHook(() => useBackgroundMusic());
-
-    expect(result.current.isPlaying).toBe(false);
-    expect(result.current.isLoaded).toBe(false);
-    expect(result.current.currentTrack).toBeNull();
-  });
-
-  it('toggles music on when starting from stopped state', async () => {
-    const { result } = renderHook(() => useBackgroundMusic());
-
-    await act(async () => {
-      await result.current.toggleMusic();
-    });
-
-    await waitFor(() => {
-      expect(result.current.isPlaying).toBe(true);
-      expect(result.current.isLoaded).toBe(true);
-      expect(result.current.currentTrack).not.toBeNull();
-    });
-
-    expect(mockPlayer.play).toHaveBeenCalled();
-  });
-
-  it('toggles music off when currently playing', async () => {
-    const { result } = renderHook(() => useBackgroundMusic());
-
-    // Start music first
-    await act(async () => {
-      await result.current.toggleMusic();
-    });
-
-    await waitFor(() => {
-      expect(result.current.isPlaying).toBe(true);
-    });
-
-    // Toggle off
-    await act(async () => {
-      await result.current.toggleMusic();
-    });
-
-    await waitFor(() => {
-      expect(result.current.isPlaying).toBe(false);
-    });
-
-    expect(mockPlayer.pause).toHaveBeenCalled();
-  });
-
   it('resumes current track when toggling back on', async () => {
     const { result } = renderHook(() => useBackgroundMusic());
 

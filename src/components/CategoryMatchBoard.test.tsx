@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, PanResponder, StyleSheet } from 'react-native';
+import { Image, PanResponder, PanResponderCallbacks, StyleSheet } from 'react-native';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { CategoryMatchBoard } from './CategoryMatchBoard';
 
@@ -38,50 +38,18 @@ jest.mock('../utils/theme', () => ({
       borderSubtle: '#F0EDE9',
       overlay: 'rgba(90, 90, 90, 0.4)',
       accent: '#D4A9E6',
-      danger: '#E8A0A0',
     },
     resolvedMode: 'light',
   }),
 }));
 
 jest.mock('../ui/animations', () => ({
+  CALM_EASING: (t: number) => t,
   useAnimationEnabled: () => false,
   useScalePress: () => ({ scale: 1, onPressIn: jest.fn(), onPressOut: jest.fn() }),
 }));
 jest.mock('../utils/sounds', () => ({
   playMatchSound: (...args: unknown[]) => mockPlayMatchSound(...args),
-}));
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) => {
-      const values: Record<string, string> = {
-        'games.categoryMatch.sortingInstruction': 'Put the picture with things like it.',
-        'games.categoryMatch.interactionInstruction': 'Tap a group, or drag the picture to it.',
-        'games.categoryMatch.hint': 'Look at the item type, then choose its group.',
-        'games.categoryMatch.itemAccessibilityLabel': `${String(options?.item)} item`,
-        'games.categoryMatch.selectItemHint': 'Tap to select the picture, or drag it to a group',
-        'games.categoryMatch.categoryAccessibilityLabel': `${String(options?.category)} category`,
-        'games.categoryMatch.categoryActivationHint': 'Put this picture in this group',
-        'games.categoryMatch.correctFeedback': `${String(options?.item)} belongs in ${String(options?.category)}.`,
-        'games.categoryMatch.incorrectFeedback': 'Try another group.',
-        'games.categoryMatch.model': `Model: ${String(options?.item)} belongs in ${String(options?.category)}. Now place it there.`,
-        'games.categoryMatch.modelAccessibilityLabel': `Model: ${String(options?.item)} belongs in ${String(options?.category)}.`,
-        'games.categoryMatch.showHint': 'Show a hint',
-        'games.categoryMatch.replay': 'Show the rule again',
-        'games.categoryMatch.skip': 'Skip',
-        'games.categoryMatch.skippedFeedback': `${String(options?.item)} was skipped. Choose Next when you are ready.`,
-        'games.categoryMatch.next': 'Next item',
-        'games.categoryMatch.nextHint': 'Show a new item using the same sorting rule',
-        'games.categoryMatch.categories.food': 'Food',
-        'games.categoryMatch.categories.toys': 'Toys',
-        'games.categoryMatch.categories.clothes': 'Clothes',
-        'games.categoryMatch.items.apple': 'apple',
-        'games.categoryMatch.items.banana': 'banana',
-        'games.categoryMatch.items.teddy': 'teddy bear',
-      };
-      return values[key] ?? key;
-    },
-  }),
 }));
 
 const touch = (pageX: number, pageY: number, count = 1) => ({
@@ -111,9 +79,9 @@ describe('CategoryMatchBoard', () => {
     jest.clearAllMocks();
     mockBoardSettings.autoAdvance = true;
     jest.spyOn(Math, 'random').mockReturnValue(0);
-    jest
-      .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+    jest.spyOn(PanResponder, 'create').mockImplementation((handlers: PanResponderCallbacks) => ({
+      panHandlers: handlers as unknown as ReturnType<typeof PanResponder.create>['panHandlers'],
+    }));
   });
 
   afterEach(() => {
@@ -123,7 +91,7 @@ describe('CategoryMatchBoard', () => {
   it('explains tap and drag and exposes item and category accessibility labels', () => {
     const screen = render(<CategoryMatchBoard width={360} height={480} />);
 
-    expect(screen.getByText('Tap a group, or drag the picture to it.')).toBeTruthy();
+    expect(screen.getByText('Match the picture to its group.')).toBeTruthy();
     expect(screen.getByTestId('category-draggable-token').props.accessibilityLabel).toBe(
       'apple item',
     );
@@ -236,7 +204,7 @@ describe('CategoryMatchBoard', () => {
       backgroundColor: '#A8D8EA',
     });
     choose('category-zone-toys');
-    expect(screen.getByText('Model: apple belongs in Food. Now place it there.')).toBeTruthy();
+    expect(screen.getByText('Here is one: apple goes with Food. Now you try.')).toBeTruthy();
     expect(
       screen.getByTestId('category-model-cue-food', { includeHiddenElements: true }),
     ).toBeTruthy();
@@ -246,7 +214,7 @@ describe('CategoryMatchBoard', () => {
     });
     choose('category-zone-food');
     expect(screen.getByTestId('category-match-feedback').props.children).toBe(
-      'apple belongs in Food.',
+      'apple goes with Food.',
     );
     expect(screen.getByTestId('category-match-next')).toBeTruthy();
   });
@@ -259,17 +227,12 @@ describe('CategoryMatchBoard', () => {
     });
   });
 
-  it('supports the explicit three-category setting without adding a starter category', () => {
-    const screen = render(<CategoryMatchBoard width={360} height={480} categoryCount={3} />);
-    expect(screen.getByTestId('category-zone-clothes')).toBeTruthy();
-  });
-
   it('automatically advances to the next item after a correct match by default', () => {
     jest.useFakeTimers();
     const screen = render(<CategoryMatchBoard width={360} height={480} />);
     fireEvent.press(screen.getByTestId('category-zone-food'));
     expect(screen.getByTestId('category-match-feedback').props.children).toBe(
-      'apple belongs in Food.',
+      'apple goes with Food.',
     );
     act(() => jest.advanceTimersByTime(1400));
     expect(screen.queryByTestId('category-match-feedback')).toBeNull();

@@ -20,7 +20,7 @@ describe('useTrackedTimeouts', () => {
       result.current.queueTimeout(secondCallback, 200);
     });
 
-    expect(result.current.pendingTimeoutCount).toBe(2);
+    expect(jest.getTimerCount()).toBe(2);
 
     act(() => {
       jest.advanceTimersByTime(100);
@@ -28,14 +28,14 @@ describe('useTrackedTimeouts', () => {
 
     expect(firstCallback).toHaveBeenCalledTimes(1);
     expect(secondCallback).not.toHaveBeenCalled();
-    expect(result.current.pendingTimeoutCount).toBe(1);
+    expect(jest.getTimerCount()).toBe(1);
 
     act(() => {
       jest.advanceTimersByTime(100);
     });
 
     expect(secondCallback).toHaveBeenCalledTimes(1);
-    expect(result.current.pendingTimeoutCount).toBe(0);
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('cancels pending callbacks via clearAllTimeouts and during unmount cleanup', () => {
@@ -51,7 +51,7 @@ describe('useTrackedTimeouts', () => {
       result.current.clearAllTimeouts();
     });
 
-    expect(result.current.pendingTimeoutCount).toBe(0);
+    expect(jest.getTimerCount()).toBe(0);
 
     act(() => {
       jest.advanceTimersByTime(100);

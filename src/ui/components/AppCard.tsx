@@ -4,7 +4,7 @@ import { useThemeColors } from '../../utils/theme';
 import { Space, Radius, tonalLip } from '../tokens';
 import { ThemeColors } from '../../types';
 
-type CardVariant = 'default' | 'elevated' | 'outlined';
+type CardVariant = 'default' | 'elevated';
 
 interface AppCardProps {
   children: React.ReactNode;
@@ -14,11 +14,6 @@ interface AppCardProps {
   variant?: CardVariant;
   /** Additional container style */
   style?: ViewStyle;
-  /**
-   * @deprecated Kept for API compatibility only. Pebble & Paper has no coloured accent
-   * stripes or borders, so this value is intentionally not rendered.
-   */
-  accentColor?: string;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   accessibilityState?: AccessibilityState;
@@ -28,12 +23,10 @@ interface AppCardProps {
 
 /**
  * Pebble & Paper sheet: flat `surface` paper, 1px hairline, solid tonal lip.
- * `outlined` is a flat, lip-less sheet outline for quieter groupings.
  */
 export const AppCard: React.FC<AppCardProps> = ({
   children,
   onPress,
-  variant = 'default',
   style,
   accessibilityLabel,
   accessibilityHint,
@@ -42,9 +35,8 @@ export const AppCard: React.FC<AppCardProps> = ({
   testID,
 }) => {
   const { colors } = useThemeColors();
-  const styles = useMemo(() => createStyles(colors, variant), [colors, variant]);
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const lipColor = colors.lip ?? colors.border;
-  const hasLip = variant !== 'outlined';
   const flatStyle = StyleSheet.flatten(style);
   const baseMarginBottom = typeof flatStyle?.marginBottom === 'number' ? flatStyle.marginBottom : 0;
 
@@ -53,7 +45,7 @@ export const AppCard: React.FC<AppCardProps> = ({
       style={[
         styles.card,
         style,
-        hasLip ? tonalLip(lipColor, pressed && !disabled, baseMarginBottom) : null,
+        tonalLip(lipColor, pressed && !disabled, baseMarginBottom),
         disabled && styles.disabled,
       ]}
       testID={testID}
@@ -80,13 +72,13 @@ export const AppCard: React.FC<AppCardProps> = ({
   return renderSheet(false);
 };
 
-const createStyles = (colors: ThemeColors, variant: CardVariant) =>
+const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     card: {
-      backgroundColor: variant === 'outlined' ? 'transparent' : colors.surface,
+      backgroundColor: colors.surface,
       borderRadius: Radius.card,
       padding: Space.lg,
-      borderWidth: variant === 'outlined' ? 1.5 : 1,
+      borderWidth: 1,
       borderColor: colors.line ?? colors.border,
     },
     disabled: { opacity: 0.55 },

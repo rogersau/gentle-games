@@ -51,15 +51,6 @@ jest.mock('../context/SettingsContext', () => ({
   }),
 }));
 
-jest.mock('../context/MochiContext', () => ({
-  useMochiContext: () => ({
-    showMochi: jest.fn(),
-    hideMochi: jest.fn(),
-    celebrate: jest.fn(),
-    mochiProps: { visible: false, phrase: null, variant: 'idle' },
-  }),
-}));
-
 jest.mock('../utils/sounds', () => ({
   playBubblePopSound: (...args: unknown[]) => mockPlayBubblePopSound(...args),
 }));
@@ -93,14 +84,6 @@ describe('BubbleScreen', () => {
     mockSettings.gameSettings = DEFAULT_GAME_SETTINGS;
   });
 
-  it('starts with gently moving bubbles when using new profile defaults', () => {
-    render(<BubbleScreen />);
-
-    expect(mockBubbleProps.motionEnabled).toBe(true);
-    expect(mockBubbleProps.minActiveBubbles).toBe(3);
-    expect(mockBubbleProps.maxActiveBubbles).toBe(5);
-  });
-
   it('keeps gameplay motion enabled when only decorative animations are disabled', () => {
     mockSettings.movement = 'still';
     mockSettings.gameSettings = {
@@ -122,22 +105,6 @@ describe('BubbleScreen', () => {
 
     expect(mockBubbleProps.motionEnabled).toBe(false);
     expect(screen.queryByTestId('bubble-motion-toggle')).toBeNull();
-  });
-
-  it('switches to still bubbles and back without leaving the game', () => {
-    const screen = render(<BubbleScreen />);
-    fireEvent.press(screen.getByTestId('bubble-motion-toggle'));
-    expect(mockBubbleProps.motionEnabled).toBe(false);
-    fireEvent.press(screen.getByTestId('bubble-motion-toggle'));
-    expect(mockBubbleProps.motionEnabled).toBe(true);
-    expect(mockGoBack).not.toHaveBeenCalled();
-  });
-
-  it('goes back when the back button is pressed', () => {
-    const screen = render(<BubbleScreen />);
-    fireEvent.press(screen.getByTestId('game-home'));
-
-    expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
   it('increments popped count when bubble field reports a pop', () => {

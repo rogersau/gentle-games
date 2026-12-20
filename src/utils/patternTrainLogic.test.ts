@@ -1,8 +1,6 @@
 import {
-  generatePatternTrainRound,
   generateTrainPattern,
   generateTransferPattern,
-  isPatternTrainChoiceCorrect,
   isTrainChoiceCorrect,
 } from './patternTrainLogic';
 
@@ -54,14 +52,6 @@ describe('patternTrainLogic', () => {
     positions.forEach((position) => expect(position).toBeGreaterThan(0));
   });
 
-  it('does not eliminate a distractor from the generated choices', () => {
-    const pattern = generateTrainPattern('medium', () => 0.42);
-    const initialChoices = [...pattern.choices];
-
-    expect(pattern.choices).toEqual(initialChoices);
-    expect(pattern.choices).not.toEqual([pattern.answer]);
-  });
-
   it('reuses the rule and template for transfer with different symbols', () => {
     const first = generateTrainPattern('hard', () => 0.1);
     const transfer = generateTransferPattern(first, () => 0.1);
@@ -76,15 +66,13 @@ describe('patternTrainLogic', () => {
     );
   });
 
-  it('validates answers for the current and legacy shapes', () => {
+  it('validates answers', () => {
     const pattern = generateTrainPattern('easy', () => 0.42);
-    const round = generatePatternTrainRound('easy', () => 0.42);
 
     expect(isTrainChoiceCorrect(pattern, pattern.answer)).toBe(true);
     expect(
       isTrainChoiceCorrect(pattern, pattern.choices.find((choice) => choice !== pattern.answer)!),
     ).toBe(false);
-    expect(isPatternTrainChoiceCorrect(round, round.answer)).toBe(true);
   });
 
   it('keeps the hidden carriage, answer, and offered choices aligned across generated rounds', () => {

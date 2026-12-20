@@ -65,7 +65,7 @@ export const useGrownUpsGate = ({
     if (Platform.OS !== 'web') {
       void Promise.resolve(AccessibilityInfo.isScreenReaderEnabled())
         .then((value) => {
-          if (mounted && !changed) setScreenReader(value === true);
+          if (mounted && !changed && value === true) setScreenReader(true);
         })
         .catch(() => undefined);
     }

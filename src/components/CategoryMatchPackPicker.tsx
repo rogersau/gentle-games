@@ -16,8 +16,8 @@ export function CategoryMatchPackPicker({ onSelected }: { onSelected?: () => voi
         label: t(`settings.categoryMatch.pack.${value}`),
       }))}
       value={pack}
-      onValueChange={(pack) => {
-        void updateGameSettings('category-match', { pack });
+      onValueChange={(nextPack) => {
+        void updateGameSettings('category-match', { pack: nextPack });
         onSelected?.();
       }}
     />

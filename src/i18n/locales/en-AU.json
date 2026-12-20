@@ -1,27 +1,12 @@
 {
   "common": {
-    "save": "Save",
     "cancel": "Cancel",
-    "back": "← Back",
-    "play": "Play",
-    "settings": "Settings",
     "close": "Close",
     "done": "Done",
-    "clear": "Clear",
-    "reset": "Reset",
-    "next": "Next",
-    "continue": "Continue",
     "loading": "Loading...",
-    "timerNotStarted": "Timer not started",
-    "on": "On",
-    "off": "Off",
-    "openOptions": "Open options",
-    "selectOption": "Select an option",
     "pauseMovement": "Pause movement",
     "resumeMovement": "Resume movement",
     "home": "Home",
-    "soundOn": "Sound on",
-    "soundOff": "Sound off",
     "enableSound": "Turn sound on",
     "muteSound": "Turn sound off",
     "more": "More",
@@ -33,16 +18,8 @@
     "againPrompt": "Would you like another go?"
   },
   "home": {
-    "title": "Gentle Games",
     "subtitle": "Choose something gentle",
     "emptyGames": "No games are on the shelf. A grown-up can add them back.",
-    "settingsButton": "Settings",
-    "settingsHint": "Opens app settings",
-    "websiteLink": "Visit gentlegames.org",
-    "websiteLinkFallback": {
-      "title": "Website unavailable",
-      "message": "We couldn't open the Gentle Games website right now. Please try again later."
-    },
     "greeting": "Hello!",
     "invitation": "What shall we play?",
     "gateHoldHint": "Press and hold for three seconds to open grown-up settings.",
@@ -64,8 +41,6 @@
       "name": "Memory Snap",
       "description": "Find matching pairs",
       "title": "Memory Snap",
-      "wellDone": "Well Done!",
-      "completedTitle": "All pairs are together",
       "completed": "All pairs are together.",
       "completedIn": "You finished in {{time}}!",
       "tileMatched": "Card {{position}}, {{value}}, matched",
@@ -92,13 +67,6 @@
         "octopus": "octopus",
         "crab": "crab",
         "lobster": "lobster",
-        "squid": "squid",
-        "shrimp": "shrimp",
-        "jellyfish": "jellyfish",
-        "coral": "coral",
-        "shell": "shell",
-        "wave": "wave",
-        "tree": "tree",
         "flower": "flower",
         "house": "house",
         "car": "car",
@@ -108,8 +76,6 @@
         "banana": "banana",
         "strawberry": "strawberry",
         "carrot": "carrot",
-        "corn": "corn",
-        "broccoli": "broccoli",
         "bunny": "bunny",
         "bear": "bear",
         "cat": "cat",
@@ -205,10 +171,6 @@
         "alarm-clock": "alarm clock",
         "bubbles": "bubbles"
       },
-      "playAgain": "Play Again",
-      "playAgainHint": "Start a new game",
-      "selectDifficulty": "Select difficulty",
-      "lastUsed": "last",
       "notStarted": "—",
       "previewShowing": "Take a quiet look at the cards",
       "previewUntilReady": "Look at the cards until you feel ready",
@@ -218,32 +180,21 @@
       "hintHint": "Reveal one card you have seen before without making a move",
       "timeLabel": "Time {{time}}",
       "moves": "Moves: {{count}}",
-      "goHome": "Home",
-      "goHomeHint": "Return to main screen",
       "instruction": "Find matching pairs.",
       "chooseSecond": "Pick one more card.",
-      "mismatchTap": "Different cards. Tap either to turn them back over.",
       "mismatchWaiting": "Not a match. Try again.",
-      "changeBoard": "Change cards",
       "chooseBoard": "Choose your cards",
       "boardSize_one": "{{count}} pair",
       "boardSize_other": "{{count}} pairs",
-      "boardChangeHint": "A different size starts a new board.",
-      "hintUnavailable": "Turn a card first"
+      "boardChangeHint": "A different size starts a new board."
     },
     "drawing": {
       "name": "Drawing Pad",
       "description": "Draw and make shapes",
       "title": "Drawing Pad",
-      "welcomeBack": "Welcome Back!",
-      "newDrawing": "New Drawing",
-      "newDrawingHint": "Start a blank canvas",
-      "continueDrawing": "Continue",
-      "continueHint": "Resume your saved drawing",
       "clearTitle": "Clear drawing?",
       "clearConfirm": "Clear",
       "pickColour": "Pick a Colour",
-      "useColour": "Use Colour",
       "chooseShape": "Choose Shape",
       "penTool": "Pen tool",
       "rainbowTool": "Rainbow pen tool",
@@ -270,7 +221,6 @@
         "half": "Half",
         "quarter": "Quarter"
       },
-      "continuePrompt": "You have a drawing in progress. Would you like to continue where you left off?",
       "addColour": "Add a custom colour",
       "addColourHint": "Open colour choices",
       "colourButtonHint": "Choose this colour for drawing",
@@ -331,7 +281,6 @@
         "rainbow": "Rainbow",
         "sparkle": "Sparkle",
         "shapes": "Shapes",
-        "mirror": "Mirror",
         "eraser": "Eraser",
         "clear": "Clear"
       },
@@ -348,7 +297,6 @@
       "description": "Colour pictures inside the lines",
       "title": "Colouring In",
       "choosePage": "Pages",
-      "choosePagePrompt": "Choose a picture to colour in.",
       "choosePageHint": "Open this picture to colour in",
       "pageInProgressLabel": "{{page}}, in progress",
       "clearTitle": "Clear colouring?",
@@ -396,10 +344,6 @@
       "name": "Glitter Fall",
       "description": "Watch sparkles drift",
       "title": "Glitter Fall",
-      "addGlitter": "Add Glitter",
-      "addGlitterHint": "Add glitter particles to the globe",
-      "clearGlitter": "Clear Glitter",
-      "clearGlitterHint": "Remove all glitter from the globe",
       "accessibility": "Glitter globe",
       "subtitle": "Tap or drag the sparkles.",
       "stillSubtitle": "Tap the globe to place a sparkle.",
@@ -439,13 +383,10 @@
       "name": "Category Match",
       "description": "Sort pictures into groups",
       "title": "Category Match",
-      "subtitle": "Sort each item by what it is",
       "startSorting": "Start Sorting",
       "startSortingHint": "Begin the category sorting game",
-      "accessibilityLabel": "Category matching game",
       "quickPreview": "Ready to sort?",
       "previewInstruction": "Put each picture with the group it belongs to.",
-      "sortingInstruction": "Put the picture with things like it.",
       "interactionInstruction": "Match the picture to its group.",
       "hint": "Look at the highlighted group.",
       "itemAccessibilityLabel": "{{item}} item",
@@ -457,7 +398,6 @@
       "model": "Here is one: {{item}} goes with {{category}}. Now you try.",
       "modelAccessibilityLabel": "{{item}} goes with {{category}}.",
       "showHint": "Show a hint",
-      "replay": "Show the rule again",
       "skip": "Skip",
       "skippedFeedback": "{{item}} was skipped. Choose Next when you are ready.",
       "next": "Next item",
@@ -565,39 +505,24 @@
       "title": "Breathing Garden",
       "progressLabel": "Breathing ball. Current phase: {{phase}}. {{count}} cycles completed.",
       "phaseProgressLabel": "Breathing ball. Current phase: {{phase}}.",
-      "resetSession": "Reset Session",
       "inhale": "Breathe In",
       "exhale": "Breathe Out",
       "phaseIn": "In",
       "phaseOut": "Out",
       "changeColor": "Colour",
-      "breaths": "Breaths: {{count}}",
       "musicOn": "Play music",
       "musicOff": "Stop music",
-      "comfortMessage": "Tap play to breathe together.",
       "start": "Start",
-      "watchFirst": "Watch first",
-      "breatheNormally": "Breathe normally",
-      "exit": "Exit",
       "pause": "Pause",
       "resume": "Resume",
       "stop": "Stop",
-      "stopWatching": "Stop watching",
-      "soundOn": "Sound on",
-      "soundOff": "Sound off",
       "visualLabel": "Breathing ball",
-      "visualOn": "Show ball",
-      "visualOff": "Hide ball",
-      "watching": "You can watch one breath.",
-      "normalMessage": "Breathe in your own comfortable way. There is no pace to follow.",
       "finished": "Finished for now. You can start again or leave.",
-      "startAgain": "Start again",
       "sessionProgress": "Breathing session progress",
       "session": {
         "title": "Choose a session",
         "breaths": "{{count}} breaths",
-        "openEnded": "Open-ended",
-        "chip": "{{length}} ▾"
+        "openEnded": "Open-ended"
       },
       "paused": "Paused — take your time"
     },
@@ -605,26 +530,15 @@
       "name": "Pattern Train",
       "description": "Complete cosy patterns",
       "missingCarriage": "missing carriage",
-      "difficultyAccessibilityLabel": "{{label}} difficulty",
       "title": "Pattern Train",
-      "nextPattern": "Next Pattern",
-      "subtitle": "Complete the train pattern",
       "chooseDifficulty": "Choose a level",
-      "mode": "Mode",
       "completedRounds": "Completed rounds",
       "roundsAccessibilityLabel": "Completed rounds: {{count}}",
-      "skip": "Skip",
-      "skipHint": "Skip to the next train",
-      "header": {
-        "accessibilityLabel": "Pattern Train game screen"
-      },
       "train": {
-        "accessibilityLabel": "Train carriages in order. {{sequence}}.",
-        "arrived": "A train has arrived. Pattern: {{pattern}}. Drag or tap a carriage to complete the train."
+        "accessibilityLabel": "Train carriages in order. {{sequence}}."
       },
       "platform": {
-        "label": "Tap a picture",
-        "accessibilityLabel": "Platform with {{count}} carriages available"
+        "label": "Tap a picture"
       },
       "carriage": {
         "accessibilityLabel": "Carriage with {{picture}}",
@@ -640,71 +554,29 @@
         "strawberry": "strawberry",
         "teddy": "teddy bear"
       },
-      "instructions": "Tap a carriage or drag it onto the train to fill the gap.",
-      "repeatUnit": "Repeat {{unit}} for the {{rule}}.",
-      "repeatUnitAccessibilityLabel": "Repeat unit: {{unit}}. Rule: {{rule}}.",
-      "rules": {
-        "ab": "AB pattern",
-        "abc": "ABC pattern",
-        "aab": "AAB pattern",
-        "abb": "ABB pattern",
-        "aabb": "AABB pattern",
-        "abba": "ABBA pattern",
-        "abcb": "ABCB pattern"
-      },
       "feedback": {
-        "initial": "Find the missing carriage.",
         "correct": "The train is complete.",
-        "correctAnnouncement": "Correct.",
-        "incorrectAnnouncement": "Try again.",
-        "revealAnnouncement": "The pattern is shown.",
-        "correctOptions": ["Correct.", "That matches."],
-        "incorrect": "Look at the pictures that repeat.",
-        "incorrectOptions": ["Try again.", "That does not match. Try again."],
-        "reveal": "The pattern is shown."
+        "incorrect": "Look at the pictures that repeat."
       },
       "guidance": {
-        "instruction": "Which picture fills the gap?",
         "showPatternButton": "Show me",
         "showPattern": "These pictures repeat: {{unit}}.",
-        "model": "Model: {{sequence}}. Now choose the missing carriage.",
-        "modelAccessibilityLabel": "Complete pattern: {{sequence}}.",
-        "replay": "Show instructions",
-        "hideInstructions": "Hide instructions",
         "skip": "Skip",
-        "next": "Next train",
-        "nextHint": "Show the next train",
-        "modelledFeedback": "Watch the model, then choose the missing carriage.",
         "matchCue": "Tap the {{picture}} to match the picture in the gap."
       },
       "difficulty": {
         "easy": {
-          "label": "Starter",
-          "description": "Two pictures take turns."
+          "label": "Starter"
         },
         "medium": {
-          "label": "Growing",
-          "description": "A group of three pictures repeats."
+          "label": "Growing"
         },
         "hard": {
-          "label": "Challenge",
-          "description": "A group of four pictures repeats."
+          "label": "Challenge"
         }
       },
       "milestone": {
-        "title": "Amazing! {{count}} Trains Completed!",
-        "default": "You're a train conductor!",
-        "messages": [
-          "You're a train conductor!",
-          "Fantastic work!",
-          "You're doing brilliantly!",
-          "Keep up the great work!",
-          "You're amazing at patterns!",
-          "Wonderful job!"
-        ],
-        "rounds": "You've completed {{count}} trains",
-        "continue": "Keep Going!",
-        "continueHint": "Continue playing Pattern Train"
+        "rounds": "You've completed {{count}} trains"
       },
       "changeLevel": "Change level"
     },
@@ -714,15 +586,10 @@
       "title": "Number Picnic",
       "nextPicnic": "Next Picnic",
       "nextPicnicHint": "Start a new picnic whenever you like",
-      "place": "Place",
-      "basket": "Basket",
-      "remove": "Remove",
-      "add": "Add",
       "undo": "Undo",
       "undoHint": "Remove the last item you placed",
       "reset": "Reset",
       "resetHint": "Clear this picnic and keep the same target",
-      "completed": "Completed picnics",
       "instruction": "Tap an item or drag it up to the basket",
       "emptyBasket": "Empty basket",
       "moreItems": "+{{count}} more",
@@ -791,23 +658,18 @@
       },
       "modes": {
         "makeAmount": {
-          "label": "Make the amount",
           "instruction": "Make {{count}} {{item}} in the basket"
         },
         "findAmount": {
-          "label": "Find the amount",
           "instruction": "Find the group with {{count}} {{item}}"
         },
         "matchNumeral": {
-          "label": "Match numeral and amount",
           "instruction": "Which numeral matches this group?"
         },
         "moreFewer": {
-          "label": "More or fewer",
           "instruction": "Choose the group with {{comparison}} items"
         },
         "addOneMore": {
-          "label": "Add one more",
           "instruction": "There are {{count}} {{item}}. Add one more to make {{target}}"
         }
       }
@@ -856,32 +718,11 @@
       }
     }
   },
-  "difficulty": {
-    "title": "Choose a board size",
-    "optionLabel": "{{label}} · {{description}}",
-    "accessibilityLabel": "{{label}} difficulty",
-    "easy": {
-      "label": "6 pairs",
-      "description": "3×4 grid (12 cards)"
-    },
-    "medium": {
-      "label": "10 pairs",
-      "description": "4×5 grid (20 cards)"
-    },
-    "hard": {
-      "label": "15 pairs",
-      "description": "5×6 grid (30 cards)"
-    }
-  },
   "settings": {
     "title": "Grown-ups",
-    "saving": "Saving…",
-    "saved": "Saved",
     "persistenceError": "Settings could not be saved. Your changes are still shown, but may be lost if you close the app.",
     "appearance": {
       "title": "Appearance",
-      "colourMode": "Colour Mode",
-      "colorMode": "Colour Mode",
       "light": "Oat",
       "dark": "Dusk",
       "seaglass": "Sea Glass",
@@ -894,12 +735,7 @@
       "systemDescription": "Oat by day and Dusk by night, following this device.",
       "description": "Choose the calm paper palette that feels most comfortable."
     },
-    "cardPreview": {
-      "label": "Show Card Preview",
-      "description": "Show all cards for 2 seconds before the game starts"
-    },
     "memorySnap": {
-      "title": "Memory Snap",
       "pairs": {
         "title": "Pairs",
         "description": "Choose a board that feels comfortable",
@@ -908,13 +744,7 @@
         "four": "4 pairs · 2×4",
         "six": "6 pairs · 3×4",
         "ten": "10 pairs · 4×5",
-        "fifteen": "15 pairs · 5×6",
-        "twoDescription": "A small 2×2 board",
-        "threeDescription": "A calm 2×3 board",
-        "fourDescription": "A gentle 2×4 board",
-        "sixDescription": "A 3×4 board",
-        "tenDescription": "A 4×5 board",
-        "fifteenDescription": "A 5×6 board"
+        "fifteen": "15 pairs · 5×6"
       },
       "preview": {
         "title": "Preview",
@@ -937,7 +767,6 @@
       }
     },
     "categoryMatch": {
-      "title": "Category Match",
       "categories": {
         "title": "Number of groups",
         "two": "Two groups",
@@ -952,20 +781,11 @@
       },
       "showPreview": "Show picture groups before play"
     },
-    "animations": {
-      "label": "Animations",
-      "description": "Allow gentle movement in games and when changing screens"
-    },
-    "reducedMotion": {
-      "label": "Reduced Motion",
-      "description": "Use still or simpler visuals. Your device’s reduced motion setting also applies."
-    },
     "keepyUppyEasyMode": {
       "label": "Keepy Uppy Easy Mode",
       "description": "Any tap gives a gentle lift while good taps still go higher"
     },
     "bubblePop": {
-      "title": "Bubble Pop",
       "moving": {
         "label": "Moving bubbles",
         "description": "Let bubbles drift across the play area"
@@ -976,7 +796,6 @@
       }
     },
     "glitterFall": {
-      "title": "Glitter Fall",
       "density": {
         "title": "Particle density",
         "verySparse": "Very sparse",
@@ -1004,7 +823,6 @@
       "resetPreset": "Reset individual choices to selected preset"
     },
     "numberPicnic": {
-      "title": "Number Picnic",
       "stage": {
         "title": "Number stage",
         "description": "Choose a calm range of numbers to explore",
@@ -1027,13 +845,6 @@
         "label": "Speak each count",
         "description": "Speak the new count after each item is placed. Sound must also be on.",
         "unavailable": "An offline voice is unavailable in this browser. You can still see the count in the basket."
-      },
-      "maximumQuantity": {
-        "title": "Largest number",
-        "description": "Choose the largest target number. Each picnic has only a few extra items.",
-        "five": "Up to 5",
-        "eight": "Up to 8",
-        "ten": "Up to 10"
       }
     },
     "unfinishedGames": {
@@ -1041,19 +852,13 @@
       "description": "Show games that are still in development (Number Picnic)"
     },
     "sound": {
-      "label": "Sound",
-      "description": "Enable gentle sound effects"
+      "label": "Sound"
     },
     "volume": {
-      "title": "Volume",
       "decrease": "Decrease volume",
       "increase": "Increase volume",
       "current": "Volume {{percent}}%",
       "adjustHint": "Swipe up or down to adjust volume"
-    },
-    "gamesOnHomeScreen": {
-      "title": "Games on Home Screen",
-      "description": "Hide games you don't want on the home screen"
     },
     "parentTimer": {
       "title": "Break reminder",
@@ -1074,8 +879,7 @@
       "description": "Analytics and crash reports stay off until you turn this on."
     },
     "showMochiInGames": {
-      "label": "Mochi cheers in games",
-      "description": "Mochi appears to celebrate milestones and encourage during games. Turn off for a quieter experience."
+      "label": "Mochi cheers in games"
     },
     "pressureFreeMode": {
       "label": "Pressure-free play",
@@ -1148,54 +952,5 @@
   "accessibility": {
     "gameCardHint": "Double tap to play this game",
     "gameCardLabel": "{{title}}. {{description}}"
-  },
-  "mascot": {
-    "greeting": "Hello, friend!",
-    "letsPlay": "Let's play!",
-    "letsMatch": "Let's find the matches!",
-    "letsDraw": "Let's draw something beautiful!",
-    "letsPop": "Let's pop some bubbles!",
-    "letsKeepUp": "Let's keep them aloft!",
-    "letsCategorize": "Let's sort these things!",
-    "letsBreathe": "Let's breathe together.",
-    "letsPattern": "Let's find the pattern!",
-    "letsCount": "Let's count together!",
-    "beautiful": "Beautiful!",
-    "wonderful": "Wonderful!",
-    "greatJob": "Amazing job!",
-    "amazing": "You're amazing!",
-    "takingTime": "You're doing great!",
-    "settingsHelper": "Here's where you can change things.",
-    "celebratePhrases": ["You did it!", "Amazing!", "Wonderful!", "So clever!", "Fantastic!"],
-    "bubblePhrases": [
-      "You're on a roll!",
-      "Pop pop pop!",
-      "So satisfying!",
-      "Keep going!",
-      "Amazing!"
-    ],
-    "keepyUppyPhrases": [
-      "Balloon friend loves you!",
-      "Look at them fly!",
-      "Beautiful taps!",
-      "You're doing amazing!",
-      "So graceful!"
-    ],
-    "numberPicnicPhrases": [
-      "Delicious!",
-      "What a feast!",
-      "Picnic master!",
-      "Yum yum yum!",
-      "Perfect!"
-    ],
-    "patternTrainPhrases": [
-      "All aboard!",
-      "Pattern pro!",
-      "Choo choo!",
-      "You're on track!",
-      "Brilliant!"
-    ],
-    "drawingWelcomePhrases": ["So happy to see you!", "Your drawing awaits!", "Missed you!"],
-    "glitterPhrases": ["This is beautiful!", "You're so creative!", "Sparkly!", "Magnificent!"]
   }
 }

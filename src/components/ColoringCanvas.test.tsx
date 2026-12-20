@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { PanResponder, StyleSheet } from 'react-native';
-import { G, Pattern, Path } from 'react-native-svg';
+import { ClipPath, G, Pattern, Path } from 'react-native-svg';
 import { COLORING_PAGE_BY_ID } from '../assets/coloring-pages';
 import { ColoringCanvas, ColoringCanvasRef } from './ColoringCanvas';
 
@@ -37,7 +37,9 @@ describe('ColoringCanvas', () => {
   beforeEach(() => {
     jest
       .spyOn(PanResponder, 'create')
-      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+      .mockImplementation((handlers: Parameters<typeof PanResponder.create>[0]) => ({
+        panHandlers: handlers as unknown as ReturnType<typeof PanResponder.create>['panHandlers'],
+      }));
   });
 
   afterEach(() => {
@@ -294,5 +296,21 @@ describe('ColoringCanvas', () => {
     expect(screen.getByTestId('coloring-tool-crayon').props.accessibilityState).toEqual({
       selected: true,
     });
+  });
+
+  it('mounts ClipPath definitions lazily only for regions with clipped strokes', () => {
+    const screen = render(
+      <ColoringCanvas page={COLORING_PAGE_BY_ID.butterfly} width={300} height={300} />,
+    );
+
+    expect(screen.UNSAFE_queryAllByType(ClipPath)).toHaveLength(0);
+
+    // Drawing in a single region mounts exactly one ClipPath.
+    performGesture(screen, { x: 150, y: 100 }, [{ x: 165, y: 110 }]);
+    expect(screen.UNSAFE_queryAllByType(ClipPath)).toHaveLength(1);
+
+    // A second stroke in the same region reuses that single ClipPath.
+    performGesture(screen, { x: 150, y: 100 }, [{ x: 158, y: 105 }]);
+    expect(screen.UNSAFE_queryAllByType(ClipPath)).toHaveLength(1);
   });
 });

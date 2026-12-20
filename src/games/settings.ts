@@ -10,6 +10,7 @@ import {
   DEFAULT_GLITTER_SETTINGS,
   GLITTER_PRESETS,
   GlitterFallSettings,
+  isRecord,
   resolveGlitterSettings,
 } from './glitterSettings';
 
@@ -18,6 +19,9 @@ export const SETTINGS_VERSION = 5;
 export type MemorySnapPairCount = 2 | 3 | 4 | 6 | 10 | 15;
 export type MemorySnapPreviewMode = 'none' | 'until-ready' | '4-seconds' | '8-seconds';
 export type MemorySnapMismatchDuration = 1000 | 2000 | 3000;
+export type PatternTrainLevel = 'starter' | 'growing' | 'challenge';
+export type NumberPicnicMaxQuantity = 3 | 5 | 8 | 10;
+export type BreathingSessionLength = 3 | 5 | 10 | 'open-ended';
 
 export interface MemorySnapSettings {
   pairCount: MemorySnapPairCount;
@@ -25,20 +29,15 @@ export interface MemorySnapSettings {
   mismatchDuration: MemorySnapMismatchDuration;
   hintEnabled: boolean;
 }
-export type PatternTrainLevel = 'starter' | 'growing' | 'challenge';
-export type NumberPicnicMaxQuantity = 3 | 5 | 8 | 10;
-export type BreathingSessionLength = 3 | 5 | 10 | 'open-ended';
 export interface CategoryMatchSettings {
   categoryCount: CategoryMatchCategoryCount;
   pack: CategoryMatchPack;
   showPreview: boolean;
 }
-
 export interface BreathingGardenSettings {
   sessionLength: BreathingSessionLength;
   visualCue: boolean;
 }
-
 export interface GameSettingsMap {
   'memory-snap': MemorySnapSettings;
   drawing: Record<string, never>;
@@ -59,12 +58,7 @@ export interface GameSettingsMap {
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
-  'memory-snap': {
-    pairCount: 2,
-    previewMode: 'none',
-    mismatchDuration: 2000,
-    hintEnabled: true,
-  },
+  'memory-snap': { pairCount: 2, previewMode: 'none', mismatchDuration: 2000, hintEnabled: true },
   drawing: {},
   'coloring-in': {},
   'glitter-fall': DEFAULT_GLITTER_SETTINGS,
@@ -73,26 +67,32 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
   'keepy-uppy': { liftMode: 'gentle' },
   'breathing-garden': { sessionLength: 5, visualCue: true },
   'pattern-train': { level: 'starter' },
-  'number-picnic': {
-    maxQuantity: 5,
-    stage: '1-5',
-    mode: 'make-amount',
-    spokenCounting: false,
-  },
+  'number-picnic': { maxQuantity: 5, stage: '1-5', mode: 'make-amount', spokenCounting: false },
   'domino-trail': {},
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
+const PREVIEW_MODES = ['none', 'until-ready', '4-seconds', '8-seconds'] as const;
+const PICNIC_MODES: readonly NumberPicnicMode[] = [
+  'make-amount',
+  'find-amount',
+  'match-numeral',
+  'more-fewer',
+  'add-one-more',
+];
 
-const difficultyToPairCount = (difficulty: unknown): MemorySnapPairCount =>
-  difficulty === 'hard' ? 15 : difficulty === 'medium' ? 10 : 6;
+export const oneOf = <T extends string | number>(
+  value: unknown,
+  allowed: readonly T[],
+  fallback: T,
+): T => (allowed.includes(value as T) ? (value as T) : fallback);
 
-const difficultyToPatternLevel = (difficulty: unknown): PatternTrainLevel =>
-  difficulty === 'hard' ? 'challenge' : difficulty === 'medium' ? 'growing' : 'starter';
+const bool = (value: unknown, fallback: boolean): boolean =>
+  typeof value === 'boolean' ? value : fallback;
 
-const difficultyToMaxQuantity = (difficulty: unknown): NumberPicnicMaxQuantity =>
-  difficulty === 'hard' ? 10 : difficulty === 'medium' ? 8 : 5;
+const asRecord = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+
+const byDifficulty = <T extends string | number>(d: unknown, easy: T, med: T, hard: T): T =>
+  d === 'hard' ? hard : d === 'medium' ? med : easy;
 
 export const maxQuantityToStage = (maxQuantity: NumberPicnicMaxQuantity): NumberPicnicStage =>
   maxQuantity === 3 ? '1-3' : maxQuantity === 5 ? '1-5' : '6-10';
@@ -100,163 +100,109 @@ export const maxQuantityToStage = (maxQuantity: NumberPicnicMaxQuantity): Number
 export const stageToMaxQuantity = (stage: NumberPicnicStage): NumberPicnicMaxQuantity =>
   stage === '1-3' ? 3 : stage === '1-5' ? 5 : 10;
 
-const isNumberPicnicStage = (value: unknown): value is NumberPicnicStage =>
-  value === '1-3' || value === '1-5' || value === '6-10';
-
-const isNumberPicnicMode = (value: unknown): value is NumberPicnicMode =>
-  value === 'make-amount' ||
-  value === 'find-amount' ||
-  value === 'match-numeral' ||
-  value === 'more-fewer' ||
-  value === 'add-one-more';
-
-const isStageModeAvailable = (stage: NumberPicnicStage, mode: NumberPicnicMode): boolean =>
-  mode !== 'add-one-more' || stage === '6-10';
-
-export const pairCountToDifficulty = (pairCount: MemorySnapPairCount): Difficulty =>
-  pairCount === 15 ? 'hard' : pairCount === 10 ? 'medium' : 'easy';
-
 export const patternLevelToDifficulty = (level: PatternTrainLevel): Difficulty =>
   level === 'challenge' ? 'hard' : level === 'growing' ? 'medium' : 'easy';
-
-export const maxQuantityToDifficulty = (maxQuantity: NumberPicnicMaxQuantity): Difficulty =>
-  maxQuantity === 10 ? 'hard' : maxQuantity === 8 ? 'medium' : 'easy';
 
 export function sanitizeGameSettings(
   value: unknown,
   legacy: Record<string, unknown> = {},
 ): GameSettingsMap {
-  const candidate = isObject(value) ? value : {};
-  const isLegacyProfile =
-    !isObject(value) &&
+  const c = asRecord(value);
+  const isLegacy =
+    !isRecord(value) &&
     (legacy.settingsVersion === undefined ||
       (typeof legacy.settingsVersion === 'number' && legacy.settingsVersion < 2)) &&
     Object.keys(legacy).length > 0;
-  const memory = isObject(candidate['memory-snap']) ? candidate['memory-snap'] : {};
-  const glitter = isObject(candidate['glitter-fall']) ? candidate['glitter-fall'] : {};
-  const bubble = isObject(candidate['bubble-pop']) ? candidate['bubble-pop'] : {};
-  const category = isObject(candidate['category-match']) ? candidate['category-match'] : {};
-  const keepy = isObject(candidate['keepy-uppy']) ? candidate['keepy-uppy'] : {};
-  const breathing = isObject(candidate['breathing-garden']) ? candidate['breathing-garden'] : {};
-  const pattern = isObject(candidate['pattern-train']) ? candidate['pattern-train'] : {};
-  const picnic = isObject(candidate['number-picnic']) ? candidate['number-picnic'] : {};
+  const d = DEFAULT_GAME_SETTINGS;
+  const memory = asRecord(c['memory-snap']);
+  const bubble = asRecord(c['bubble-pop']);
+  const category = asRecord(c['category-match']);
+  const breathing = asRecord(c['breathing-garden']);
+  const picnic = asRecord(c['number-picnic']);
 
-  const pairCount = memory.pairCount;
-  const level = pattern.level;
-  const maxQuantity = picnic.maxQuantity;
-  const stage = picnic.stage;
-  const mode = picnic.mode;
-  const previewMode = memory.previewMode;
-  const mismatchDuration = memory.mismatchDuration;
-  const categoryCount = category.categoryCount;
-  const candidateMaxQuantity =
-    maxQuantity === 3 || maxQuantity === 5 || maxQuantity === 8 || maxQuantity === 10
-      ? maxQuantity
-      : difficultyToMaxQuantity(legacy.difficulty);
-  const resolvedStage = isNumberPicnicStage(stage)
-    ? stage
-    : maxQuantityToStage(candidateMaxQuantity);
-  const resolvedMaxQuantity = isNumberPicnicStage(stage)
-    ? stageToMaxQuantity(stage)
-    : candidateMaxQuantity;
+  const previewFlag =
+    typeof memory.showPreview === 'boolean'
+      ? memory.showPreview
+      : typeof legacy.showCardPreview === 'boolean'
+        ? legacy.showCardPreview
+        : undefined;
+  const rawMax = oneOf(
+    picnic.maxQuantity,
+    [3, 5, 8, 10] as const,
+    byDifficulty<NumberPicnicMaxQuantity>(legacy.difficulty, 5, 8, 10),
+  );
+  const hasStage = picnic.stage === '1-3' || picnic.stage === '1-5' || picnic.stage === '6-10';
+  const stage: NumberPicnicStage = hasStage
+    ? (picnic.stage as NumberPicnicStage)
+    : maxQuantityToStage(rawMax);
+  const mode = oneOf(picnic.mode, PICNIC_MODES, d['number-picnic'].mode);
 
   return {
     'memory-snap': {
-      pairCount:
-        pairCount === 2 ||
-        pairCount === 3 ||
-        pairCount === 4 ||
-        pairCount === 6 ||
-        pairCount === 10 ||
-        pairCount === 15
-          ? pairCount
-          : isLegacyProfile
-            ? difficultyToPairCount(legacy.difficulty)
-            : DEFAULT_GAME_SETTINGS['memory-snap'].pairCount,
-      previewMode:
-        previewMode === 'none' ||
-        previewMode === 'until-ready' ||
-        previewMode === '4-seconds' ||
-        previewMode === '8-seconds'
-          ? previewMode
-          : typeof memory.showPreview === 'boolean'
-            ? memory.showPreview
-              ? '4-seconds'
-              : 'none'
-            : typeof legacy.showCardPreview === 'boolean'
-              ? legacy.showCardPreview
-                ? '4-seconds'
-                : 'none'
-              : DEFAULT_GAME_SETTINGS['memory-snap'].previewMode,
-      mismatchDuration:
-        mismatchDuration === 1000 || mismatchDuration === 2000 || mismatchDuration === 3000
-          ? mismatchDuration
-          : DEFAULT_GAME_SETTINGS['memory-snap'].mismatchDuration,
-      hintEnabled:
-        typeof memory.hintEnabled === 'boolean'
-          ? memory.hintEnabled
-          : DEFAULT_GAME_SETTINGS['memory-snap'].hintEnabled,
+      pairCount: oneOf(
+        memory.pairCount,
+        [2, 3, 4, 6, 10, 15] as const,
+        isLegacy
+          ? byDifficulty<MemorySnapPairCount>(legacy.difficulty, 6, 10, 15)
+          : d['memory-snap'].pairCount,
+      ),
+      previewMode: oneOf(
+        memory.previewMode,
+        PREVIEW_MODES,
+        previewFlag === undefined
+          ? d['memory-snap'].previewMode
+          : previewFlag
+            ? '4-seconds'
+            : 'none',
+      ),
+      mismatchDuration: oneOf(
+        memory.mismatchDuration,
+        [1000, 2000, 3000] as const,
+        d['memory-snap'].mismatchDuration,
+      ),
+      hintEnabled: bool(memory.hintEnabled, d['memory-snap'].hintEnabled),
     },
     drawing: {},
     'coloring-in': {},
-    'glitter-fall': isLegacyProfile
+    'glitter-fall': isLegacy
       ? resolveGlitterSettings({ ...GLITTER_PRESETS.explore, shakeResponse: true })
-      : resolveGlitterSettings(glitter),
+      : resolveGlitterSettings(c['glitter-fall']),
     'bubble-pop': {
-      motion: bubble.motion === 'moving' || bubble.motion === 'still' ? bubble.motion : 'moving',
-      density:
-        bubble.density === 'full' || bubble.density === 'sparse'
-          ? bubble.density
-          : isLegacyProfile
-            ? 'full'
-            : 'sparse',
+      motion: oneOf(bubble.motion, ['moving', 'still'] as const, 'moving'),
+      density: oneOf(bubble.density, ['full', 'sparse'] as const, isLegacy ? 'full' : 'sparse'),
     },
     'category-match': {
-      pack: category.pack === 'town' || category.pack === 'outdoors' ? category.pack : 'everyday',
-      categoryCount:
-        categoryCount === 2 || categoryCount === 3
-          ? categoryCount
-          : DEFAULT_GAME_SETTINGS['category-match'].categoryCount,
-      showPreview:
-        typeof category.showPreview === 'boolean'
-          ? category.showPreview
-          : DEFAULT_GAME_SETTINGS['category-match'].showPreview,
+      pack: oneOf(category.pack, ['everyday', 'town', 'outdoors'] as const, 'everyday'),
+      categoryCount: oneOf(category.categoryCount, [2, 3] as const, 2),
+      showPreview: bool(category.showPreview, d['category-match'].showPreview),
     },
     'keepy-uppy': {
-      liftMode:
-        keepy.liftMode === 'precise' || keepy.liftMode === 'gentle'
-          ? keepy.liftMode
-          : legacy.keepyUppyEasyMode === false
-            ? 'precise'
-            : 'gentle',
+      liftMode: oneOf(
+        asRecord(c['keepy-uppy']).liftMode,
+        ['gentle', 'precise'] as const,
+        legacy.keepyUppyEasyMode === false ? 'precise' : 'gentle',
+      ),
     },
     'breathing-garden': {
-      sessionLength:
-        breathing.sessionLength === 3 ||
-        breathing.sessionLength === 5 ||
-        breathing.sessionLength === 10 ||
-        breathing.sessionLength === 'open-ended'
-          ? breathing.sessionLength
-          : DEFAULT_GAME_SETTINGS['breathing-garden'].sessionLength,
-      visualCue: typeof breathing.visualCue === 'boolean' ? breathing.visualCue : true,
+      sessionLength: oneOf(
+        breathing.sessionLength,
+        [3, 5, 10, 'open-ended'] as const,
+        d['breathing-garden'].sessionLength,
+      ),
+      visualCue: bool(breathing.visualCue, true),
     },
     'pattern-train': {
-      level:
-        level === 'starter' || level === 'growing' || level === 'challenge'
-          ? level
-          : difficultyToPatternLevel(legacy.difficulty),
+      level: oneOf(
+        asRecord(c['pattern-train']).level,
+        ['starter', 'growing', 'challenge'] as const,
+        byDifficulty<PatternTrainLevel>(legacy.difficulty, 'starter', 'growing', 'challenge'),
+      ),
     },
     'number-picnic': {
-      maxQuantity: resolvedMaxQuantity,
-      stage: resolvedStage,
-      mode:
-        isNumberPicnicMode(mode) && isStageModeAvailable(resolvedStage, mode)
-          ? mode
-          : DEFAULT_GAME_SETTINGS['number-picnic'].mode,
-      spokenCounting:
-        typeof picnic.spokenCounting === 'boolean'
-          ? picnic.spokenCounting
-          : DEFAULT_GAME_SETTINGS['number-picnic'].spokenCounting,
+      maxQuantity: hasStage ? stageToMaxQuantity(stage) : rawMax,
+      stage,
+      mode: mode === 'add-one-more' && stage !== '6-10' ? d['number-picnic'].mode : mode,
+      spokenCounting: bool(picnic.spokenCounting, d['number-picnic'].spokenCounting),
     },
     'domino-trail': {},
   };
@@ -271,7 +217,6 @@ export function getGameSettings<K extends GameId>(
   },
   gameId: K,
 ): GameSettingsMap[K] {
-  const allSettings =
-    settings.gameSettings ?? sanitizeGameSettings(undefined, settings as Record<string, unknown>);
-  return allSettings[gameId];
+  const all = settings.gameSettings ?? sanitizeGameSettings(undefined, settings);
+  return all[gameId];
 }

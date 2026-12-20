@@ -44,5 +44,5 @@ export const APP_ROUTES = {
 } as const satisfies Record<AppRouteName, AppRouteName>;
 
 export function isAppRouteName(routeName: string | undefined): routeName is AppRouteName {
-  return !!routeName && routeName in APP_ROUTES;
+  return !!routeName && Object.prototype.hasOwnProperty.call(APP_ROUTES, routeName);
 }

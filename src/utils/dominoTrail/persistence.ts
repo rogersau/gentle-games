@@ -8,6 +8,8 @@ interface SavedDominoTrailPayload {
   strokes: DominoStroke[];
 }
 
+const round4 = (value: number): number => Number(value.toFixed(4));
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -22,16 +24,12 @@ function sanitizeTile(value: unknown): DominoTile | null {
   const count = DOMINO_PALETTE.length;
   const color = ((Math.floor(candidate.color) % count) + count) % count;
 
-  const tile: DominoTile = {
-    x: Number(candidate.x.toFixed(4)),
-    z: Number(candidate.z.toFixed(4)),
-    yaw: Number(candidate.yaw.toFixed(4)),
+  return {
+    x: round4(candidate.x),
+    z: round4(candidate.z),
+    yaw: round4(candidate.yaw),
     color,
   };
-  if (isFiniteNumber(candidate.field)) {
-    tile.field = candidate.field;
-  }
-  return tile;
 }
 
 export function sanitizeDominoStrokes(raw: unknown): DominoStroke[] | null {
@@ -65,9 +63,9 @@ export function serializeDominoStrokes(strokes: readonly DominoStroke[]): string
     version: 1,
     strokes: strokes.map((stroke) =>
       stroke.map((t) => ({
-        x: Number(t.x.toFixed(4)),
-        z: Number(t.z.toFixed(4)),
-        yaw: Number(t.yaw.toFixed(4)),
+        x: round4(t.x),
+        z: round4(t.z),
+        yaw: round4(t.yaw),
         color: t.color,
       })),
     ),
@@ -93,9 +91,5 @@ export async function loadDominoStrokes(): Promise<DominoStroke[] | null> {
 }
 
 export async function saveDominoStrokes(strokes: readonly DominoStroke[]): Promise<void> {
-  if (strokes.length === 0) {
-    await AsyncStorage.setItem(DOMINO_TRAIL_STORAGE_KEY, serializeDominoStrokes([]));
-    return;
-  }
   await AsyncStorage.setItem(DOMINO_TRAIL_STORAGE_KEY, serializeDominoStrokes(strokes));
 }

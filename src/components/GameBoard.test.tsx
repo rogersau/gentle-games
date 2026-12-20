@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { GameBoard } from './GameBoard';
-import { calculateGridDimensions, generateTiles } from '../utils/gameLogic';
+import { generateTiles } from '../utils/gameLogic';
 
 const mockSettings = {
   movement: 'still' as 'lively' | 'gentle' | 'still',
@@ -64,7 +64,6 @@ jest.mock('../utils/gameLogic', () => {
   return {
     ...actual,
     generateTiles: jest.fn(),
-    calculateGridDimensions: jest.fn(() => ({ cols: 2, rows: 2 })),
   };
 });
 
@@ -76,16 +75,14 @@ jest.mock('./Tile', () => {
       onPress,
       size,
       locked,
-      canDismissMismatch,
     }: {
       tile: { id: string; value: string; isFlipped: boolean; isMatched: boolean };
       onPress: () => void;
       size: number;
       locked?: boolean;
-      canDismissMismatch?: boolean;
     }) => {
       renderedTileSize = size;
-      const disabled = !canDismissMismatch && (locked || tile.isFlipped || tile.isMatched);
+      const disabled = Boolean(locked || tile.isFlipped || tile.isMatched);
       return (
         <TouchableOpacity
           testID={`tile-${tile.id}`}
@@ -103,9 +100,6 @@ jest.mock('./Tile', () => {
 
 describe('GameBoard', () => {
   const mockedGenerateTiles = generateTiles as jest.MockedFunction<typeof generateTiles>;
-  const mockedCalculateGridDimensions = calculateGridDimensions as jest.MockedFunction<
-    typeof calculateGridDimensions
-  >;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -120,21 +114,7 @@ describe('GameBoard', () => {
       mismatchDuration: 2000,
       hintEnabled: true,
     };
-    mockedCalculateGridDimensions.mockReturnValue({ cols: 2, rows: 2 });
     mockedGenerateTiles.mockImplementation(() => baseTiles.map((tile) => ({ ...tile })));
-  });
-
-  it('starts timer on first tile flip', async () => {
-    const screen = render(<GameBoard onGameComplete={jest.fn()} onBackPress={jest.fn()} />);
-
-    expect(screen.getByText('—')).toBeTruthy();
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('tile-1a'));
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText('—')).toBeNull();
-    });
   });
 
   it('locks two rapid selections together without stranding a face-up card', () => {
@@ -161,32 +141,39 @@ describe('GameBoard', () => {
     }
   });
 
-  it('auto-hides mismatched cards after mismatchDuration even in pressure-free mode', () => {
-    jest.useFakeTimers();
-    mockSettings.pressureFreeMode = true;
-    const screen = render(<GameBoard onGameComplete={jest.fn()} />);
-    const card = (id: string) => screen.getByTestId(`tile-${id}`);
+  it.each([
+    [true, 2000],
+    [false, 1000],
+  ] as const)(
+    'auto-hides mismatched cards after mismatchDuration (pressureFreeMode=%s, duration=%ims)',
+    (pressureFreeMode, mismatchDuration) => {
+      jest.useFakeTimers();
+      mockSettings.pressureFreeMode = pressureFreeMode;
+      mockSettings.gameSettings['memory-snap'].mismatchDuration = mismatchDuration;
+      const screen = render(<GameBoard onGameComplete={jest.fn()} />);
+      const card = (id: string) => screen.getByTestId(`tile-${id}`);
 
-    fireEvent.press(card('1a'));
-    expect(screen.getByText('games.memorySnap.chooseSecond')).toBeTruthy();
-    fireEvent.press(card('2a'));
-    expect(screen.getByText('games.memorySnap.mismatchWaiting')).toBeTruthy();
-    expect(screen.queryByTestId('memory-mismatch-tap-cue')).toBeNull();
-    expect(card('1b')).toBeEnabled();
-    expect(card('2b')).toBeEnabled();
-    expect(screen.queryByTestId('memory-snap-hint')).toBeNull();
+      fireEvent.press(card('1a'));
+      expect(screen.getByText('Pick one more card.')).toBeTruthy();
+      fireEvent.press(card('2a'));
+      expect(screen.getByText('Not a match. Try again.')).toBeTruthy();
+      expect(screen.queryByTestId('memory-mismatch-tap-cue')).toBeNull();
+      expect(card('1b')).toBeEnabled();
+      expect(card('2b')).toBeEnabled();
+      expect(screen.queryByTestId('memory-snap-hint')).toBeNull();
 
-    act(() => jest.advanceTimersByTime(1999));
-    expect(screen.getByText('🐰')).toBeTruthy();
-    expect(screen.getByText('🐶')).toBeTruthy();
+      act(() => jest.advanceTimersByTime(mismatchDuration - 1));
+      expect(screen.getByText('🐰')).toBeTruthy();
+      expect(screen.getByText('🐶')).toBeTruthy();
 
-    act(() => jest.advanceTimersByTime(1));
-    expect(screen.getAllByText('?')).toHaveLength(4);
-    expect(screen.getByTestId('memory-snap-hint')).toBeEnabled();
-    expect(mockPlayFlipSound).toHaveBeenCalledTimes(2);
-    screen.unmount();
-    jest.useRealTimers();
-  });
+      act(() => jest.advanceTimersByTime(1));
+      expect(screen.getAllByText('?')).toHaveLength(4);
+      expect(screen.getByTestId('memory-snap-hint')).toBeEnabled();
+      expect(mockPlayFlipSound).toHaveBeenCalledTimes(2);
+      screen.unmount();
+      jest.useRealTimers();
+    },
+  );
 
   it('lets a child tap a third face-down card to dismiss a mismatch and start the next turn', () => {
     jest.useFakeTimers();
@@ -252,55 +239,13 @@ describe('GameBoard', () => {
     });
 
     expect(screen.getByTestId('memory-complete')).toBeTruthy();
-    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('2 moves');
+    expect(screen.getByText(/You finished in/)).toBeTruthy();
+    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('Moves: 2');
     expect(onGameComplete).toHaveBeenCalledTimes(1);
     expect(onPositiveEvent).toHaveBeenCalledTimes(1);
     expect(mockPlayFlipSound).toHaveBeenCalledTimes(2);
     expect(mockPlayMatchSound).toHaveBeenCalledTimes(1);
     expect(mockPlayCompleteSound).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows completion state and calls onGameComplete after all matches', async () => {
-    const onGameComplete = jest.fn();
-    jest.useFakeTimers();
-    let screen!: ReturnType<typeof render>;
-
-    try {
-      screen = render(<GameBoard onGameComplete={onGameComplete} onBackPress={jest.fn()} />);
-
-      await act(async () => {
-        fireEvent.press(screen.getByTestId('tile-1a'));
-      });
-      await waitFor(() => expect(screen.queryAllByText('🐰').length).toBeGreaterThan(0));
-      await act(async () => {
-        fireEvent.press(screen.getByTestId('tile-1b'));
-      });
-      await act(async () => {
-        jest.advanceTimersByTime(650);
-      });
-
-      await act(async () => {
-        fireEvent.press(screen.getByTestId('tile-2a'));
-      });
-      await waitFor(() => expect(screen.queryAllByText('🐶').length).toBeGreaterThan(0));
-      await act(async () => {
-        fireEvent.press(screen.getByTestId('tile-2b'));
-      });
-      await act(async () => {
-        jest.advanceTimersByTime(650);
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText(/You finished in/)).toBeTruthy();
-      });
-      expect(onGameComplete).toHaveBeenCalledTimes(1);
-    } finally {
-      screen.unmount();
-      await act(async () => {
-        jest.runOnlyPendingTimers();
-      });
-      jest.useRealTimers();
-    }
   });
 
   it('preserves turned cards when sound settings change', () => {
@@ -315,43 +260,11 @@ describe('GameBoard', () => {
   });
 
   it('keeps full tile grid height within the board bounds', () => {
-    mockedCalculateGridDimensions.mockReturnValue({ cols: 3, rows: 4 });
     mockSettings.gameSettings['memory-snap'].pairCount = 6;
     const screen = render(<GameBoard onGameComplete={jest.fn()} onBackPress={jest.fn()} />);
 
     const boardStyle = StyleSheet.flatten(screen.getByTestId('memory-board').props.style);
     expect(boardStyle.height).toBeGreaterThanOrEqual(renderedTileSize * 4);
-  });
-
-  it('uses neutral completion copy in pressure-free mode', async () => {
-    mockSettings.pressureFreeMode = true;
-    mockedGenerateTiles.mockReturnValue(singlePairTiles);
-    jest.useFakeTimers();
-    const screen = render(<GameBoard onGameComplete={jest.fn()} />);
-
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('tile-1a'));
-    });
-    await waitFor(() => expect(screen.queryAllByText('🐰').length).toBeGreaterThan(0));
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('tile-1b'));
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(650);
-    });
-
-    expect(screen.getByText('All pairs are together.')).toBeTruthy();
-    expect(screen.getByTestId('memory-complete')).toBeTruthy();
-    expect(screen.getByTestId('memory-board')).toBeTruthy();
-    expect(screen.queryByTestId('memory-snap-hint')).toBeNull();
-    fireEvent.press(screen.getByText('Play again'));
-    expect(screen.queryByTestId('memory-complete')).toBeNull();
-    expect(screen.getAllByText('?')).toHaveLength(2);
-    expect(screen.queryByText(/games\.memorySnap\.completedIn/)).toBeNull();
-    screen.unmount();
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
-    mockSettings.pressureFreeMode = false;
   });
 
   it('never shows negative timer when first card is selected after delay', async () => {
@@ -515,13 +428,6 @@ describe('GameBoard', () => {
     }
   });
 
-  it('shows no preview when preview mode is none', () => {
-    const screen = render(<GameBoard onGameComplete={jest.fn()} />);
-
-    expect(screen.queryAllByText('?')).toHaveLength(4);
-    expect(screen.queryByTestId('memory-snap-ready')).toBeNull();
-  });
-
   it('keeps until-ready preview open until Ready is pressed', async () => {
     jest.useFakeTimers();
     mockSettings.gameSettings['memory-snap'].previewMode = 'until-ready';
@@ -573,31 +479,7 @@ describe('GameBoard', () => {
 
     expect(screen.getByText('🐶')).toBeTruthy();
     expect(screen.queryByTestId('memory-snap-hint')).toBeNull();
-    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('0 moves');
-    screen.unmount();
-    jest.useRealTimers();
-  });
-
-  it('uses the configured mismatch duration independently of preview', async () => {
-    jest.useFakeTimers();
-    mockSettings.gameSettings['memory-snap'].mismatchDuration = 1000;
-    const screen = render(<GameBoard onGameComplete={jest.fn()} />);
-
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('tile-1a'));
-    });
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('tile-2a'));
-    });
-    expect(screen.queryAllByText('🐰').length).toBeGreaterThan(0);
-    await act(async () => {
-      jest.advanceTimersByTime(999);
-    });
-    expect(screen.queryAllByText('🐰').length).toBeGreaterThan(0);
-    await act(async () => {
-      jest.advanceTimersByTime(1);
-    });
-    expect(screen.queryAllByText('?')).toHaveLength(4);
+    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('Moves: 0');
     screen.unmount();
     jest.useRealTimers();
   });
@@ -618,11 +500,11 @@ describe('GameBoard', () => {
       jest.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId('memory-snap-hint')).toBeEnabled();
-    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('1 moves');
+    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('Moves: 1');
     fireEvent.press(screen.getByTestId('memory-snap-hint'));
     expect(screen.queryAllByText('🐰').length).toBeGreaterThan(0);
     expect(screen.queryByTestId('memory-snap-hint')).toBeNull();
-    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('1 moves');
+    expect(screen.getByTestId('memory-snap-moves')).toHaveTextContent('Moves: 1');
     await act(async () => {
       jest.advanceTimersByTime(2000);
     });

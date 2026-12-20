@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createGuidedRoundController, GuidedRoundState } from '../guided-practice/controller';
+import { useCallback, useRef, useState } from 'react';
+import { GuidedRoundState, useGuidedRound } from '../guided-practice/controller';
 import { Difficulty } from '../types';
 import {
   generateTrainPattern,
@@ -31,8 +31,6 @@ export interface PatternTrainGameActions {
   submitChoice: (choice: string) => ChoiceResult | null;
   showHint: () => void;
   skipRound: () => void;
-  replayInstructions: () => void;
-  resetGame: () => void;
 }
 
 export interface UsePatternTrainGameReturn {
@@ -46,8 +44,6 @@ interface UsePatternTrainGameOptions {
   showMilestones?: boolean;
 }
 
-const createController = () => createGuidedRoundController({ hintAfter: 1, modelAfter: 2 });
-
 export function usePatternTrainGame({
   difficulty: initialDifficulty,
   t,
@@ -58,25 +54,15 @@ export function usePatternTrainGame({
   const [completedRounds, setCompletedRounds] = useState(0);
   const [showDifficultySelector, setShowDifficultySelector] = useState(false);
   const [attachedCarriage, setAttachedCarriage] = useState<string | null>(null);
-  const [guidedRound, setGuidedRound] = useState<GuidedRoundState>(() =>
-    createController().getState(),
-  );
-  const [initialController] = useState(createController);
-  const controllerRef = useRef(initialController);
-
-  useEffect(() => {
-    return () => {
-      controllerRef.current.dispose();
-    };
-  }, []);
-
-  const resetController = useCallback(() => {
-    controllerRef.current.dispose();
-    controllerRef.current = createController();
-    const nextState = controllerRef.current.getState();
-    setGuidedRound(nextState);
-    return nextState;
-  }, []);
+  const {
+    guidedRound,
+    getState: getGuidedState,
+    attempt: attemptGuided,
+    showHint,
+    skip: skipGuided,
+    startNextExample,
+    reset: resetGuided,
+  } = useGuidedRound({ hintAfter: 1, modelAfter: 2 });
 
   const replacePattern = useCallback((nextPattern: TrainPattern) => {
     currentPattern.current = nextPattern;
@@ -88,13 +74,13 @@ export function usePatternTrainGame({
     (nextDifficulty: Difficulty) => {
       replacePattern(generateTrainPattern(nextDifficulty));
       setShowDifficultySelector(false);
-      resetController();
+      resetGuided();
     },
-    [replacePattern, resetController],
+    [replacePattern, resetGuided],
   );
 
   const startNewRound = useCallback(() => {
-    const currentGuidedRound = controllerRef.current.getState();
+    const currentGuidedRound = getGuidedState();
     if (
       currentPattern.current !== pattern ||
       (currentGuidedRound.phase !== 'corrected' && currentGuidedRound.phase !== 'skipped')
@@ -106,12 +92,12 @@ export function usePatternTrainGame({
         ? generateTransferPattern(pattern)
         : generateTrainPattern(pattern.difficulty);
     replacePattern(nextPattern);
-    setGuidedRound(controllerRef.current.startNextExample());
-  }, [pattern, replacePattern]);
+    startNextExample();
+  }, [getGuidedState, pattern, replacePattern, startNextExample]);
 
   const submitChoice = useCallback(
     (choice: string): ChoiceResult | null => {
-      const previousRound = controllerRef.current.getState();
+      const previousRound = getGuidedState();
       if (
         currentPattern.current !== pattern ||
         previousRound.phase === 'corrected' ||
@@ -121,9 +107,8 @@ export function usePatternTrainGame({
       }
 
       const isCorrect = isTrainChoiceCorrect(pattern, choice);
-      const nextGuidedRound = controllerRef.current.attempt(isCorrect);
+      const nextGuidedRound = attemptGuided(isCorrect);
       if (nextGuidedRound === previousRound) return null;
-      setGuidedRound(nextGuidedRound);
 
       if (isCorrect) {
         setAttachedCarriage(choice);
@@ -132,28 +117,13 @@ export function usePatternTrainGame({
 
       return { isCorrect, guidedRound: nextGuidedRound };
     },
-    [pattern],
+    [attemptGuided, getGuidedState, pattern],
   );
 
   const skipRound = useCallback(() => {
     if (currentPattern.current !== pattern) return;
-    if (controllerRef.current.skip().phase === 'skipped') startNewRound();
-  }, [pattern, startNewRound]);
-
-  const showHint = useCallback(() => {
-    setGuidedRound(controllerRef.current.showHint());
-  }, []);
-
-  const replayInstructions = useCallback(() => {
-    setGuidedRound(controllerRef.current.replayInstructions());
-  }, []);
-
-  const resetGame = useCallback(() => {
-    replacePattern(generateTrainPattern(initialDifficulty));
-    setCompletedRounds(0);
-    setShowDifficultySelector(false);
-    resetController();
-  }, [initialDifficulty, replacePattern, resetController]);
+    if (skipGuided().phase === 'skipped') startNewRound();
+  }, [pattern, skipGuided, startNewRound]);
 
   const state: PatternTrainGameState = {
     pattern,
@@ -178,8 +148,6 @@ export function usePatternTrainGame({
     submitChoice,
     showHint,
     skipRound,
-    replayInstructions,
-    resetGame,
   };
 
   return { state, actions };

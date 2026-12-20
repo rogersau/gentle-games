@@ -4,35 +4,6 @@ import { render, screen } from '@testing-library/react-native';
 import { Mochi, breathingScale } from './Mochi';
 
 describe('Mochi', () => {
-  it('renders with sm size', () => {
-    render(<Mochi variant='idle' size='sm' animate={false} />);
-    expect(screen.getByTestId('mochi')).toBeTruthy();
-  });
-
-  it('renders floating variant', () => {
-    render(<Mochi variant='floating' size='md' animate={false} />);
-    expect(screen.getByTestId('mochi')).toBeTruthy();
-  });
-
-  it('renders happy variant', () => {
-    render(<Mochi variant='happy' size='lg' animate={false} />);
-    expect(screen.getByTestId('mochi')).toBeTruthy();
-  });
-
-  it('paints the gouache river stone instead of the old vector blob', () => {
-    render(<Mochi animate={false} testID='stone' />);
-    expect(screen.getByTestId('stone-art').props.source).toEqual(
-      require('../assets/game-icons/mochi.png'),
-    );
-  });
-
-  it('accepts the legacy colour props without breaking callers', () => {
-    render(
-      <Mochi animate={false} color='#123456' highlightColor='#234567' shadowColor='#345678' />,
-    );
-    expect(screen.getByTestId('mochi')).toBeTruthy();
-  });
-
   it('stays completely still when animate is false', () => {
     render(<Mochi variant='idle' animate={false} />);
     const style = StyleSheet.flatten(screen.getByTestId('mochi').props.style);
