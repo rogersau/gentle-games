@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
-import { Radius, Shadow } from '../tokens';
+import { Lip, Radius } from '../tokens';
 import { ThemeColors } from '../../types';
 
 import { GamePicture } from './GamePicture';
@@ -21,9 +21,9 @@ interface IconBadgeProps {
 
 const sizeMap: Record<BadgeSize, { container: number; pictureSize: number; borderWidth: number }> =
   {
-    sm: { container: 36, pictureSize: 18, borderWidth: 2 },
-    md: { container: 52, pictureSize: 28, borderWidth: 3 },
-    lg: { container: 68, pictureSize: 38, borderWidth: 3 },
+    sm: { container: 36, pictureSize: 18, borderWidth: 1.5 },
+    md: { container: 52, pictureSize: 28, borderWidth: 1.5 },
+    lg: { container: 68, pictureSize: 38, borderWidth: 1.5 },
   };
 
 export const IconBadge: React.FC<IconBadgeProps> = ({
@@ -59,19 +59,22 @@ const createStyles = (
   showBorder: boolean,
 ) => {
   const s = sizeMap[size];
-  const bg = backgroundColor ?? colors.surfaceElevated;
+  const bg = backgroundColor ?? colors.surface ?? colors.surfaceElevated;
+  const ring = showBorder ? s.borderWidth : 0;
 
   return StyleSheet.create({
+    // Pebble & Paper: a paper pebble with a solid hairline and tonal lip (no dashes, no shadow).
     outerRing: {
-      width: s.container + (showBorder ? s.borderWidth * 2 + 4 : 0),
-      height: s.container + (showBorder ? s.borderWidth * 2 + 4 : 0),
+      width: s.container + ring * 2,
+      height: s.container + (showBorder ? ring + Lip.width : 0),
       borderRadius: Radius.full,
-      borderWidth: showBorder ? s.borderWidth : 0,
-      borderColor: colors.borderSubtle,
-      borderStyle: 'dashed',
+      borderWidth: ring,
+      borderColor: colors.line ?? colors.border,
+      borderBottomWidth: showBorder ? Lip.width : 0,
+      borderBottomColor: colors.lip ?? colors.border,
       alignItems: 'center',
       justifyContent: 'center',
-      ...Shadow.sm,
+      overflow: 'hidden',
     },
     innerCircle: {
       width: s.container,

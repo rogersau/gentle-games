@@ -4,16 +4,15 @@ import {
   AccessibilityRole,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  Pressable,
   Animated,
   ViewStyle,
   TextStyle,
 } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
 import { useScalePress } from '../animations';
-import { Space, Radius, Shadow, TypeStyle, HitTarget, ON_ACCENT_TEXT } from '../tokens';
+import { Space, Radius, TypeStyle, HitTarget, tonalLip } from '../tokens';
 import { ThemeColors } from '../../types';
-import { ResolvedThemeMode } from '../../utils/theme';
 import { ControlIcon, ControlIconName } from './ControlIcon';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -40,6 +39,10 @@ interface AppButtonProps {
   testID?: string;
 }
 
+/**
+ * Pebble & Paper pill button. Flat paper face with a solid 3px tonal lip that the face
+ * sinks 2px into when pressed. No shadows, no bounce.
+ */
 export const AppButton: React.FC<AppButtonProps> = ({
   label,
   icon,
@@ -58,25 +61,33 @@ export const AppButton: React.FC<AppButtonProps> = ({
   'aria-checked': ariaChecked,
   testID,
 }) => {
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors } = useThemeColors();
   const { scale, onPressIn, onPressOut } = useScalePress();
-  const styles = useMemo(
-    () => createStyles(colors, resolvedMode, variant, size),
-    [colors, resolvedMode, variant, size],
-  );
+  const palette = useMemo(() => resolveVariant(colors, variant), [colors, variant]);
+  const styles = useMemo(() => createStyles(colors, palette, size), [colors, palette, size]);
 
   const displayedLabel = disabled ? (disabledLabel ?? label) : label;
   const iconMetrics = iconSizeMap[size];
+  const inkColor = disabled ? colors.textLight : palette.text;
+  const flatStyle = StyleSheet.flatten(style);
+  const baseMarginBottom = typeof flatStyle?.marginBottom === 'number' ? flatStyle.marginBottom : 0;
 
   return (
     <Animated.View style={{ transform: [{ scale }], alignSelf: fullWidth ? 'stretch' : 'auto' }}>
-      <TouchableOpacity
-        style={[styles.button, fullWidth && styles.fullWidth, style, disabled && styles.disabled]}
+      <Pressable
+        style={({ pressed }) => [
+          styles.button,
+          fullWidth && styles.fullWidth,
+          style,
+          // Lip after the caller style so the press sink always compensates its margin.
+          palette.lip ? tonalLip(palette.lip, pressed && !disabled, baseMarginBottom) : null,
+          disabled && styles.disabled,
+          pressed && !disabled && variant === 'ghost' ? styles.ghostPressed : null,
+        ]}
         onPress={onPress}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
         disabled={disabled}
-        activeOpacity={0.9}
         hitSlop={BUTTON_TOUCH_SLOP}
         pressRetentionOffset={BUTTON_PRESS_RETENTION}
         accessibilityLabel={
@@ -92,7 +103,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
         {icon ? (
           <ControlIcon
             name={icon}
-            color={disabled ? colors.textLight : styles.label.color}
+            color={inkColor}
             size={iconMetrics.size}
             strokeWidth={iconMetrics.strokeWidth}
           />
@@ -100,9 +111,60 @@ export const AppButton: React.FC<AppButtonProps> = ({
         <Text style={[styles.label, textStyle, disabled && { color: colors.textLight }]}>
           {displayedLabel}
         </Text>
-      </TouchableOpacity>
+      </Pressable>
     </Animated.View>
   );
+};
+
+interface VariantPalette {
+  bg: string;
+  text: string;
+  border: string;
+  borderWidth: number;
+  /** Tonal lip colour, or null for flat (quiet) buttons. */
+  lip: string | null;
+}
+
+const resolveVariant = (colors: ThemeColors, variant: ButtonVariant): VariantPalette => {
+  const line = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+
+  switch (variant) {
+    case 'primary':
+      return {
+        bg: colors.action ?? colors.primary,
+        text: colors.actionInk ?? colors.text,
+        border: colors.actionLip ?? colors.action ?? colors.primary,
+        borderWidth: 0,
+        lip: colors.actionLip ?? lip,
+      };
+    case 'secondary':
+      return {
+        bg: colors.surface,
+        text: colors.text,
+        border: line,
+        borderWidth: 1.5,
+        lip,
+      };
+    case 'danger':
+      // Soft clay — never a harsh red.
+      return {
+        bg: colors.clay ?? colors.peach ?? colors.surface,
+        text: colors.clayInk ?? colors.peachInk ?? colors.text,
+        border: colors.clay ?? colors.peach ?? line,
+        borderWidth: 0,
+        lip,
+      };
+    case 'ghost':
+    default:
+      return {
+        bg: 'transparent',
+        text: colors.text,
+        border: 'transparent',
+        borderWidth: 0,
+        lip: null,
+      };
+  }
 };
 
 const iconSizeMap: Record<ButtonSize, { size: number; strokeWidth: number }> = {
@@ -113,62 +175,21 @@ const iconSizeMap: Record<ButtonSize, { size: number; strokeWidth: number }> = {
 
 const sizeMap = {
   sm: { paddingVertical: Space.sm, paddingHorizontal: Space.lg, minHeight: HitTarget.min },
-  md: { paddingVertical: Space.md, paddingHorizontal: Space.xl, minHeight: HitTarget.min },
+  md: { paddingVertical: Space.md, paddingHorizontal: Space.xl, minHeight: HitTarget.button },
   lg: {
     paddingVertical: Space.base,
     paddingHorizontal: Space['2xl'],
-    minHeight: HitTarget.min + 12,
+    minHeight: HitTarget.comfortable + 4,
   },
 };
 
-const createStyles = (
-  colors: ThemeColors,
-  resolvedMode: ResolvedThemeMode,
-  variant: ButtonVariant,
-  size: ButtonSize,
-) => {
+const createStyles = (colors: ThemeColors, v: VariantPalette, size: ButtonSize) => {
   const sizeValues = sizeMap[size];
-  const lineBorder = colors.line ?? colors.border;
-
-  const variantStyles: Record<
-    ButtonVariant,
-    { bg: string; text: string; border: string; borderWidth: number }
-  > = {
-    primary: {
-      bg: colors.primary,
-      text: resolvedMode === 'dark' ? ON_ACCENT_TEXT : colors.text,
-      border:
-        resolvedMode === 'dark'
-          ? (colors.cardFront ?? colors.text)
-          : (colors.skyInk ?? colors.text),
-      borderWidth: 2,
-    },
-    secondary: {
-      bg: colors.lavender ?? colors.surface,
-      text: colors.lavenderInk ?? colors.text,
-      border: resolvedMode === 'dark' ? lineBorder : '#D6C6E8',
-      borderWidth: 1.5,
-    },
-    ghost: {
-      bg: colors.surface,
-      text: colors.text,
-      border: lineBorder,
-      borderWidth: 1.5,
-    },
-    danger: {
-      bg: colors.peach ?? colors.danger,
-      text: colors.peachInk ?? colors.text,
-      border: resolvedMode === 'dark' ? lineBorder : '#E9C9B6',
-      borderWidth: 1.5,
-    },
-  };
-
-  const v = variantStyles[variant];
   const labelType =
     size === 'sm'
       ? TypeStyle.buttonSm
       : size === 'lg'
-        ? { ...TypeStyle.button, fontSize: 19, lineHeight: 24 }
+        ? { ...TypeStyle.button, fontSize: 18, lineHeight: 24 }
         : TypeStyle.button;
 
   return StyleSheet.create({
@@ -181,7 +202,6 @@ const createStyles = (
       gap: Space.sm,
       alignItems: 'center',
       justifyContent: 'center',
-      ...(variant === 'primary' ? Shadow.md : variant === 'ghost' ? Shadow.sm : undefined),
       ...sizeValues,
     },
     label: {
@@ -190,10 +210,15 @@ const createStyles = (
       textAlign: 'center',
       flexShrink: 1,
     },
+    // Disabled: textLight ink on flat sunken, no lip (DESIGN.md → Feedback and states).
     disabled: {
       backgroundColor: colors.sunken ?? colors.surface,
-      borderColor: lineBorder,
+      borderColor: colors.line ?? colors.border,
       borderWidth: 1.5,
+      borderBottomWidth: 1.5,
+    },
+    ghostPressed: {
+      backgroundColor: colors.sunken ?? colors.surface,
     },
     fullWidth: {
       width: '100%',

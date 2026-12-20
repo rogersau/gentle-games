@@ -17,9 +17,15 @@ import { ControlIcon } from '../ui/components/ControlIcon';
 import { useSettings } from '../context/SettingsContext';
 import {
   CategoryMatchCategoryCount,
+  ColorMode,
+  DUSK_COLORS,
   Movement,
   NumberPicnicMode,
   NumberPicnicStage,
+  OAT_COLORS,
+  SEAGLASS_COLORS,
+  STONE_COLORS,
+  ThemeColors,
 } from '../types';
 import { GAME_REGISTRY, GameId } from '../games/registry';
 import { useSystemReducedMotion, useThemeColors } from '../utils/theme';
@@ -35,7 +41,7 @@ import {
   AppButton,
 } from '../ui/components';
 import { ControlIconName } from '../ui/components/ControlIcon';
-import { Radius, Shadow, Space, TypeStyle } from '../ui/tokens';
+import { HitTarget, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
 import {
   getGameSettings,
   MemorySnapMismatchDuration,
@@ -162,7 +168,10 @@ export const SettingsScreen: React.FC = () => {
           style={[
             TypeStyle.body,
             styles.error,
-            { color: colors.peachInk, backgroundColor: colors.peach },
+            {
+              color: colors.clayInk ?? colors.peachInk,
+              backgroundColor: colors.clay ?? colors.peach,
+            },
           ]}
         >
           {t('settings.persistenceError')}
@@ -174,7 +183,7 @@ export const SettingsScreen: React.FC = () => {
             <View style={styles.groupItem}>
               <SettingToggle
                 label={t('settings.sound.label')}
-                artwork={<RowIcon icon='sound' fill={colors.sky} ink={colors.skyInk} />}
+                artwork={<RowIcon icon='sound' tint='sea' />}
                 value={settings.soundEnabled}
                 onValueChange={(soundEnabled) => updateSettings({ soundEnabled })}
               />
@@ -205,27 +214,27 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <SettingsRow
               label={t('settings.appearance.title')}
-              artwork={<RowIcon icon='eye' fill={colors.lavender} ink={colors.lavenderInk} />}
+              artwork={<RowIcon icon='eye' tint='dusk' />}
               value={currentAppearance}
               onPress={() => open('appearance')}
             />
             <SettingToggle
               label={t('settings.pressureFreeMode.label')}
               description={t('settings.pressureFreeMode.description')}
-              artwork={<RowIcon icon='check' fill={colors.sage} ink={colors.sageInk} />}
+              artwork={<RowIcon icon='check' tint='moss' />}
               value={settings.pressureFreeMode !== false}
               onValueChange={(pressureFreeMode) => updateSettings({ pressureFreeMode })}
             />
             <SettingToggle
               label={t('settings.showMochiInGames.label')}
-              artwork={<RowIcon icon='circle' fill={colors.rose} ink={colors.peachInk} />}
+              artwork={<RowIcon icon='circle' tint='rose' />}
               value={settings.showMochiInGames}
               onValueChange={(showMochiInGames) => updateSettings({ showMochiInGames })}
             />
             <SettingToggle
               label={t('settings.grownUpsHoldGate.label')}
               description={t('settings.grownUpsHoldGate.description')}
-              artwork={<RowIcon icon='lock' fill={colors.sky} ink={colors.skyInk} />}
+              artwork={<RowIcon icon='lock' tint='sea' />}
               value={settings.grownUpsHoldGate !== false}
               onValueChange={(grownUpsHoldGate) => updateSettings({ grownUpsHoldGate })}
             />
@@ -234,20 +243,20 @@ export const SettingsScreen: React.FC = () => {
             <SettingToggle
               label={t('settings.autoAdvance.label')}
               description={t('settings.autoAdvance.description')}
-              artwork={<RowIcon icon='next' fill={colors.sage} ink={colors.sageInk} />}
+              artwork={<RowIcon icon='next' tint='moss' />}
               value={settings.autoAdvance !== false}
               onValueChange={(autoAdvance) => updateSettings({ autoAdvance })}
             />
             <SettingsRow
               label={t('settings.parentTimer.title')}
-              artwork={<RowIcon icon='pause' fill={colors.peach} ink={colors.peachInk} />}
+              artwork={<RowIcon icon='pause' tint='clay' />}
               value={timerLabel(settings.parentTimerMinutes)}
               onPress={() => open('break')}
             />
             <SettingsRow
               label={t('settings.games.title')}
               description={t('settings.games.description')}
-              artwork={<RowIcon icon='cards' fill={colors.butter} ink={colors.peachInk} />}
+              artwork={<RowIcon icon='cards' tint='honey' />}
               value={String(games.length)}
               onPress={() => open('games')}
             />
@@ -263,7 +272,7 @@ export const SettingsScreen: React.FC = () => {
                 <SettingsRow
                   label={t('settings.updates.title')}
                   description={t(`settings.updates.status.${pwaUpdateState}`)}
-                  artwork={<RowIcon icon='repeat' fill={colors.sage} ink={colors.sageInk} />}
+                  artwork={<RowIcon icon='repeat' tint='moss' />}
                   value={
                     pwaUpdateState === 'checking'
                       ? t('settings.updates.checkingShort')
@@ -296,15 +305,19 @@ export const SettingsScreen: React.FC = () => {
           <Text style={[styles.description, { color: colors.textLight }]}>
             {t('settings.appearance.description')}
           </Text>
-          <SegmentedControl
-            options={(['light', 'dark', 'system'] as const).map((value) => ({
-              value,
-              label: t(`settings.appearance.${value}`),
-            }))}
-            value={settings.colorMode}
-            onValueChange={(colorMode) => updateSettings({ colorMode })}
-            wrap
-          />
+          <View style={styles.paletteList} accessibilityRole='radiogroup'>
+            {PALETTE_CHOICES.map((choice) => (
+              <PaletteSwatch
+                key={choice.value}
+                label={t(`settings.appearance.${choice.value}`)}
+                description={t(`settings.appearance.${choice.value}Description`)}
+                swatches={choice.swatches}
+                checked={settings.colorMode === choice.value}
+                onPress={() => updateSettings({ colorMode: choice.value })}
+                testID={`settings-appearance-${choice.value}`}
+              />
+            ))}
+          </View>
         </Group>
       )}
       {page === 'break' && (
@@ -396,7 +409,7 @@ export const SettingsScreen: React.FC = () => {
       {page === 'game' && game && (
         <>
           <View style={styles.hero}>
-            <View style={[styles.heroTile, { backgroundColor: colors.sky }]}>
+            <View style={styles.heroArt}>
               <GameArtwork gameId={game.id} size={64} />
             </View>
             <View style={styles.heroCopy}>
@@ -426,20 +439,131 @@ export const SettingsScreen: React.FC = () => {
   );
 };
 
-const RowIcon: React.FC<{ icon: ControlIconName; fill: string; ink: string }> = ({
-  icon,
-  fill,
-  ink,
-}) => (
-  <View
-    style={[styles.rowIcon, { backgroundColor: fill }]}
-    accessibilityElementsHidden
-    importantForAccessibility='no-hide-descendants'
-    aria-hidden
-  >
-    <ControlIcon name={icon} size={17} color={ink} />
-  </View>
-);
+type RowTint = 'moss' | 'sea' | 'dusk' | 'clay' | 'honey' | 'rose';
+
+// Botanical fill/ink pairs, with legacy fallbacks so partial test themes still render.
+const resolveRowTint = (colors: ThemeColors, tint: RowTint) => {
+  switch (tint) {
+    case 'moss':
+      return {
+        fill: colors.moss ?? colors.sage,
+        ink: colors.mossInk ?? colors.sageInk ?? colors.text,
+      };
+    case 'sea':
+      return { fill: colors.sea ?? colors.sky, ink: colors.seaInk ?? colors.skyInk ?? colors.text };
+    case 'dusk':
+      return {
+        fill: colors.dusk ?? colors.lavender,
+        ink: colors.duskInk ?? colors.lavenderInk ?? colors.text,
+      };
+    case 'clay':
+      return {
+        fill: colors.clay ?? colors.peach,
+        ink: colors.clayInk ?? colors.peachInk ?? colors.text,
+      };
+    case 'honey':
+      return { fill: colors.honey ?? colors.butter, ink: colors.honeyInk ?? colors.text };
+    case 'rose':
+      return { fill: colors.rose, ink: colors.roseInk ?? colors.peachInk ?? colors.text };
+  }
+};
+
+const RowIcon: React.FC<{ icon: ControlIconName; tint: RowTint }> = ({ icon, tint }) => {
+  const { colors } = useThemeColors();
+  const { fill, ink } = resolveRowTint(colors, tint);
+  return (
+    <View
+      style={[styles.rowIcon, { backgroundColor: fill }]}
+      accessibilityElementsHidden
+      importantForAccessibility='no-hide-descendants'
+      aria-hidden
+    >
+      <ControlIcon name={icon} size={18} color={ink} />
+    </View>
+  );
+};
+
+type PaletteSwatches = readonly [paper: string, sheet: string, accent: string];
+
+const swatchesFor = (palette: ThemeColors): PaletteSwatches => [
+  palette.background,
+  palette.surface,
+  palette.action ?? palette.primary,
+];
+
+const PALETTE_CHOICES: readonly { value: ColorMode; swatches: PaletteSwatches }[] = [
+  { value: 'light', swatches: swatchesFor(OAT_COLORS) },
+  { value: 'dark', swatches: swatchesFor(DUSK_COLORS) },
+  { value: 'seaglass', swatches: swatchesFor(SEAGLASS_COLORS) },
+  { value: 'stone', swatches: swatchesFor(STONE_COLORS) },
+  // Match device: half Oat, half Dusk.
+  { value: 'system', swatches: [OAT_COLORS.background, DUSK_COLORS.background, OAT_COLORS.action] },
+];
+
+// A tactile paper card per palette: real paper / sheet / accent dots, a label and a short
+// description. Selected = 2.5px textLight ring plus a tick; every card reserves the same ring
+// space so selection never moves content.
+const PaletteSwatch: React.FC<{
+  label: string;
+  description: string;
+  swatches: PaletteSwatches;
+  checked: boolean;
+  testID?: string;
+  onPress: () => void;
+}> = ({ label, description, swatches, checked, testID, onPress }) => {
+  const { colors } = useThemeColors();
+  const lip = colors.lip ?? colors.border;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole='radio'
+      accessibilityLabel={label}
+      accessibilityHint={description}
+      accessibilityState={{ checked }}
+      aria-checked={checked}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.palette,
+        {
+          backgroundColor: colors.surface,
+          borderColor: checked ? colors.textLight : (colors.line ?? colors.border),
+        },
+        tonalLip(lip, pressed),
+      ]}
+    >
+      <View
+        style={styles.paletteDots}
+        accessibilityElementsHidden
+        importantForAccessibility='no-hide-descendants'
+        aria-hidden
+      >
+        {swatches.map((swatch, index) => (
+          <View
+            key={index}
+            style={[
+              styles.paletteDot,
+              index > 0 && styles.paletteDotOverlap,
+              { backgroundColor: swatch, borderColor: colors.outline ?? colors.border },
+            ]}
+          />
+        ))}
+      </View>
+      <View style={styles.rowCopy}>
+        <Text style={[TypeStyle.label, { color: colors.text }]}>{label}</Text>
+        <Text style={[TypeStyle.helper, { color: colors.textLight }]}>{description}</Text>
+      </View>
+      <View style={styles.paletteCheck} aria-hidden>
+        {checked && (
+          <ControlIcon
+            name='check'
+            size={18}
+            color={colors.mossInk ?? colors.sageInk ?? colors.text}
+          />
+        )}
+      </View>
+    </Pressable>
+  );
+};
 
 const Group: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, children }) => {
   const { colors } = useThemeColors();
@@ -454,8 +578,8 @@ const Group: React.FC<{ title?: string; children: React.ReactNode }> = ({ title,
       <View
         style={[
           styles.groupBody,
-          Shadow.sm,
-          { backgroundColor: colors.surface, borderColor: colors.line },
+          { backgroundColor: colors.surface, borderColor: colors.line ?? colors.border },
+          tonalLip(colors.lip ?? colors.border),
         ]}
       >
         {items.map((child, index) => (
@@ -871,17 +995,10 @@ const styles = StyleSheet.create({
     gap: Space.base,
   },
   group: { gap: Space.xs + 2 },
-  groupTitle: {
-    ...TypeStyle.helper,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    marginLeft: Space.xs,
-  },
+  groupTitle: { ...TypeStyle.label, marginLeft: Space.xs },
   groupBody: {
-    borderWidth: 1.5,
-    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderRadius: Radius.card,
     paddingHorizontal: Space.md,
     overflow: 'hidden',
   },
@@ -894,30 +1011,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.md,
-    minHeight: 54,
+    minHeight: HitTarget.comfortable,
     paddingVertical: Space.sm,
   },
   rowIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   rowCopy: { flex: 1, gap: 2 },
-  rowValue: { ...TypeStyle.helper, fontSize: 14, fontWeight: '700' },
+  rowValue: { ...TypeStyle.helper, fontFamily: TypeStyle.label.fontFamily },
   chevron: { transform: [{ rotate: '180deg' }] },
   hero: { flexDirection: 'row', alignItems: 'center', gap: Space.md, paddingHorizontal: Space.xs },
-  heroTile: {
-    width: 76,
-    height: 76,
-    borderRadius: 20,
+  heroArt: { flexShrink: 0 },
+  paletteList: { gap: Space.md, paddingTop: Space.xs, paddingBottom: Space.md },
+  palette: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: Space.md,
+    minHeight: HitTarget.comfortable + Space.base,
+    paddingHorizontal: Space.md,
+    paddingVertical: Space.md,
+    borderRadius: Radius.card,
+    borderWidth: 2.5,
   },
+  paletteDots: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
+  paletteDot: { width: 28, height: 28, borderRadius: Radius.full, borderWidth: 1 },
+  paletteDotOverlap: { marginLeft: -Space.sm },
+  paletteCheck: { width: 24, alignItems: 'center', flexShrink: 0 },
   heroCopy: { flex: 1, gap: 2 },
   controlLabel: { ...TypeStyle.label },
   description: { ...TypeStyle.helper, marginBottom: Space.xs },
-  error: { borderRadius: Radius.md, padding: Space.md },
+  error: { borderRadius: Radius.control, padding: Space.md },
 });

@@ -16,11 +16,20 @@ import { useThemeColors } from '../../utils/theme';
 import { AppButton } from './AppButton';
 import { AppModal } from './AppModal';
 import { ControlIcon } from './ControlIcon';
-import { Radius, Space, TypeStyle } from '../tokens';
+import { HitTarget, Radius, Space, TypeStyle, tonalLip } from '../tokens';
 
 const HOLD_MS = 3000;
 const RING_LENGTH = 2 * Math.PI * 45;
 const PILL_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+const HOLD_VEIL_ALPHA = 0.94;
+
+/** `#RRGGBB` → `rgba(r, g, b, a)` so the hold veil follows the active paper palette. */
+export const paperVeil = (color: string | undefined, alpha = HOLD_VEIL_ALPHA): string => {
+  const match = /^#([0-9a-f]{6})$/i.exec(color ?? '');
+  if (!match) return color ?? 'transparent';
+  const value = parseInt(match[1], 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+};
 
 export const useGrownUpsGate = ({
   enabled,
@@ -32,7 +41,7 @@ export const useGrownUpsGate = ({
   active?: boolean;
 }) => {
   const { t } = useTranslation();
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors } = useThemeColors();
   const [screenReader, setScreenReader] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [challenge, setChallenge] = useState<ReturnType<typeof generateMathQuestion> | null>(null);
@@ -123,8 +132,13 @@ export const useGrownUpsGate = ({
         }
       : {};
 
-  const holdVeilColor =
-    resolvedMode === 'dark' ? 'rgba(38, 42, 49, 0.94)' : 'rgba(251, 248, 241, 0.94)';
+  // Pebble & Paper: warm palette-aware paper veil, moss progress, sheet pill with a lip.
+  const holdVeilColor = paperVeil(colors.background);
+  const mossFill = colors.moss ?? colors.sage ?? colors.sunken ?? colors.surface;
+  const mossInk = colors.mossInk ?? colors.sageInk ?? colors.action ?? colors.text;
+  const line = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+  const holding = progress !== null;
 
   const renderPill = (floating = false) => (
     <Pressable
@@ -134,10 +148,10 @@ export const useGrownUpsGate = ({
         styles.pill,
         floating && styles.pillFloating,
         {
-          backgroundColor: progress !== null ? colors.sky : colors.sunken,
-          borderColor: progress !== null ? colors.skyInk : 'transparent',
-          opacity: pressed && progress === null ? 0.85 : 1,
+          backgroundColor: holding ? mossFill : colors.surface,
+          borderColor: holding ? mossInk : line,
         },
+        tonalLip(lip, pressed || holding),
       ]}
       accessibilityRole='button'
       accessibilityLabel={t('settings.title')}
@@ -172,15 +186,9 @@ export const useGrownUpsGate = ({
       testID='home-grown-ups'
     >
       {enabled && (
-        <ControlIcon
-          name='lock'
-          color={progress !== null ? colors.skyInk : colors.textLight}
-          size={14}
-        />
+        <ControlIcon name='lock' color={holding ? mossInk : colors.textLight} size={16} />
       )}
-      <Text
-        style={[styles.pillLabel, { color: progress !== null ? colors.skyInk : colors.textLight }]}
-      >
+      <Text style={[styles.pillLabel, { color: holding ? mossInk : colors.textLight }]}>
         {t('settings.title')}
       </Text>
     </Pressable>
@@ -222,7 +230,10 @@ export const useGrownUpsGate = ({
             {error && (
               <Text
                 accessibilityLiveRegion='polite'
-                style={[TypeStyle.body, { color: colors.peachInk }]}
+                style={[
+                  TypeStyle.body,
+                  { color: colors.clayInk ?? colors.peachInk ?? colors.text },
+                ]}
               >
                 {t('parentTimer.error')}
               </Text>
@@ -241,19 +252,12 @@ export const useGrownUpsGate = ({
         >
           <View style={styles.ring}>
             <Svg width={104} height={104} viewBox='0 0 104 104'>
+              <Circle cx={52} cy={52} r={45} stroke={line} strokeWidth={8} fill={colors.surface} />
               <Circle
                 cx={52}
                 cy={52}
                 r={45}
-                stroke={colors.line}
-                strokeWidth={8}
-                fill={colors.surface}
-              />
-              <Circle
-                cx={52}
-                cy={52}
-                r={45}
-                stroke={colors.skyInk}
+                stroke={mossInk}
                 strokeWidth={8}
                 fill='none'
                 strokeDasharray={RING_LENGTH}
@@ -264,7 +268,7 @@ export const useGrownUpsGate = ({
               />
             </Svg>
             <View style={styles.lock}>
-              <ControlIcon name='lock' size={32} color={colors.skyInk} />
+              <ControlIcon name='lock' size={32} color={mossInk} />
             </View>
           </View>
           <Text style={[TypeStyle.title, { color: colors.text }]}>{t('home.gateHolding')}</Text>
@@ -296,14 +300,14 @@ export const GrownUpsGate: React.FC<{ enabled: boolean; onOpen: () => void; acti
 const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
-    gap: 5,
+    gap: Space.xs + 2,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
     borderRadius: Radius.full,
-    paddingHorizontal: Space.md,
+    paddingHorizontal: Space.base,
     paddingVertical: Space.sm,
-    minHeight: 36,
+    minHeight: HitTarget.min,
   },
   pillFloating: {
     position: 'absolute',
@@ -312,7 +316,7 @@ const styles = StyleSheet.create({
   },
   pillLabel: {
     ...TypeStyle.helper,
-    fontWeight: '700',
+    fontFamily: TypeStyle.label.fontFamily,
   },
   hold: {
     ...StyleSheet.absoluteFillObject,
@@ -328,8 +332,8 @@ const styles = StyleSheet.create({
   input: {
     ...TypeStyle.label,
     borderWidth: 1.5,
-    borderRadius: Radius.md,
-    minHeight: 48,
+    borderRadius: Radius.control,
+    minHeight: HitTarget.comfortable,
     paddingHorizontal: Space.md,
   },
 });

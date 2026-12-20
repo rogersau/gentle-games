@@ -91,8 +91,9 @@ export const GuidedPracticePrompt: React.FC<GuidedPracticePromptProps> = ({
 };
 
 const styles = StyleSheet.create({
-  instruction: { ...TypeStyle.body, textAlign: 'center' },
-  feedback: { ...TypeStyle.bodySm, marginTop: Space.xs, textAlign: 'center' },
+  // Calm Pebble & Paper copy: reading text in Lexend 400, neutral feedback in textLight.
+  instruction: { ...TypeStyle.bodyLg, textAlign: 'center' },
+  feedback: { ...TypeStyle.helper, marginTop: Space.xs, textAlign: 'center' },
   support: { ...TypeStyle.body, marginTop: Space.sm, textAlign: 'center' },
   model: { marginTop: Space.sm, alignItems: 'center' },
   actions: {

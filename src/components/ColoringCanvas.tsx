@@ -28,7 +28,7 @@ import { ThemeColors } from '../types';
 import { AppModal } from '../ui/components';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import { GamePicture } from '../ui/components/GamePicture';
-import { ON_ACCENT_TEXT, Radius, Space, TypeStyle } from '../ui/tokens';
+import { Lip, ON_ACCENT_TEXT, Radius, Space, TypeStyle } from '../ui/tokens';
 import {
   canvasPointToPagePoint,
   COLORING_BRUSH_WIDTH,
@@ -123,10 +123,13 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
     },
     ref,
   ) => {
-    const { colors, resolvedMode } = useThemeColors();
+    const { colors, resolvedMode, isDark: themeIsDark } = useThemeColors();
+    const isDark = themeIsDark ?? resolvedMode === 'dark';
     const { t } = useTranslation();
     const themedStyles = useMemo(() => createThemedStyles(colors), [colors]);
-    const paperColor = resolvedMode === 'dark' ? DARK_PAPER_COLOR : LIGHT_PAPER_COLOR;
+    // The colouring page itself stays plain drawing paper so every crayon reads true; only the
+    // surrounding chrome follows the Pebble & Paper palette.
+    const paperColor = isDark ? DARK_PAPER_COLOR : LIGHT_PAPER_COLOR;
 
     const [state, setState] = useState(() => ({
       history: compactColoringHistory(initialHistory),
@@ -480,7 +483,10 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
       <View style={styles.container}>
         <View
           testID='coloring-canvas-container'
-          style={[styles.canvasContainer, { width, height, backgroundColor: colors.surfaceGame }]}
+          style={[
+            styles.canvasContainer,
+            { width, height, backgroundColor: colors.sunken ?? colors.surfaceGame },
+          ]}
         >
           <View
             testID='coloring-page-frame'
@@ -547,8 +553,9 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   testID='palette-color-button'
                   style={[
                     styles.colorButton,
+                    themedStyles.swatch,
                     { backgroundColor: color },
-                    isSelected ? styles.selectedColor : undefined,
+                    isSelected ? themedStyles.swatchSelected : undefined,
                   ]}
                   onPress={() => handleColorSelect(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
@@ -714,7 +721,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
               style={[
                 styles.toolButton,
                 themedStyles.toolButton,
-                !canUndo && { backgroundColor: colors.sunken, borderColor: colors.line },
+                !canUndo && themedStyles.toolButtonDisabled,
               ]}
               onPress={handleUndo}
               disabled={!canUndo}
@@ -760,8 +767,9 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                   testID='color-picker-preset-button'
                   style={[
                     styles.gridColorButton,
+                    themedStyles.swatch,
                     { backgroundColor: color },
-                    isSelected ? styles.gridColorSelected : undefined,
+                    isSelected ? themedStyles.swatchSelected : undefined,
                   ]}
                   onPress={() => selectPresetColor(color)}
                   hitSlop={COLOR_BUTTON_HIT_SLOP}
@@ -780,13 +788,27 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
   },
 );
 
+// Pebble & Paper chrome: paper pill tools with a tonal lip, the moss-sage action fill when
+// selected, and swatches ringed in `textLight` when chosen (no scale jump, no shadow).
 const createThemedStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    toolButton: { backgroundColor: colors.surface, borderColor: colors.border },
-    toolButtonActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+    toolButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line ?? colors.border,
+      borderBottomColor: colors.lip ?? colors.border,
     },
+    toolButtonActive: {
+      backgroundColor: colors.action ?? colors.primary,
+      borderColor: colors.actionLip ?? colors.primary,
+      borderBottomColor: colors.actionLip ?? colors.primary,
+    },
+    toolButtonDisabled: {
+      backgroundColor: colors.sunken ?? colors.surface,
+      borderColor: colors.line ?? colors.border,
+      borderBottomColor: colors.line ?? colors.border,
+    },
+    swatch: { borderColor: colors.line ?? colors.border },
+    swatchSelected: { borderColor: colors.textLight ?? colors.text, borderWidth: 3 },
   });
 
 const styles = StyleSheet.create({
@@ -795,16 +817,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
   },
-  canvasContainer: {
-    position: 'relative',
-    borderRadius: Radius.lg,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
+  canvasContainer: { position: 'relative', borderRadius: Radius.well, overflow: 'hidden' },
   pageFrame: {
     position: 'absolute',
     overflow: 'hidden',
@@ -840,13 +853,7 @@ const styles = StyleSheet.create({
     gap: Space.sm,
     alignItems: 'center',
   },
-  colorButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
-  },
+  colorButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 2 },
   customColorButton: {
     justifyContent: 'center',
     alignItems: 'center',
@@ -854,11 +861,6 @@ const styles = StyleSheet.create({
   plusText: {
     fontSize: 24,
     fontWeight: '600',
-  },
-  selectedColor: {
-    borderColor: '#5A5A5A',
-    borderWidth: 3,
-    transform: [{ scale: 1.1 }],
   },
   toolButtons: {
     flexDirection: 'row',
@@ -879,7 +881,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 10,
     borderRadius: Radius.full,
-    borderWidth: 2,
+    borderWidth: 1.5,
+    borderBottomWidth: Lip.width,
   },
   toolLabel: {
     ...TypeStyle.bodySm,
@@ -892,18 +895,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 16,
   },
-  gridColorButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#E8E4E1',
-  },
-  gridColorSelected: {
-    borderColor: '#5A5A5A',
-    borderWidth: 3,
-    transform: [{ scale: 1.1 }],
-  },
+  gridColorButton: { width: 48, height: 48, borderRadius: 24, borderWidth: 2 },
   accessibilityAnnouncement: {
     position: 'absolute',
     left: -1000,

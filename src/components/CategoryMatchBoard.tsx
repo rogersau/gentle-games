@@ -25,10 +25,9 @@ import {
   isCategoryMatchCorrect,
 } from '../utils/categoryMatchLogic';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
-import type { ResolvedThemeMode } from '../utils/theme';
 import { useSettings } from '../context/SettingsContext';
 import { playMatchSound } from '../utils/sounds';
-import { Radius, Space, TypeStyle } from '../ui/tokens';
+import { Lip, Radius, Space, TypeStyle } from '../ui/tokens';
 import { createGuidedRoundController } from '../guided-practice/controller';
 import { GuidedPracticePrompt } from '../ui/components/GuidedPracticePrompt';
 import { ControlIcon } from '../ui/components/ControlIcon';
@@ -75,8 +74,9 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   const { settings } = useSettings();
   const animationsEnabled = !useReducedMotion();
   const { t } = useTranslation();
-  const { colors, resolvedMode } = useThemeColors();
-  const styles = useMemo(() => createStyles(colors, resolvedMode), [colors, resolvedMode]);
+  const { colors, resolvedMode, isDark: themeIsDark } = useThemeColors();
+  const isDark = themeIsDark ?? resolvedMode === 'dark';
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [controller] = useState(() => createGuidedRoundController({ hintAfter: 1, modelAfter: 2 }));
   const [guidedRound, setGuidedRound] = useState(controller.getState);
   const [round, setRound] = useState(() =>
@@ -419,9 +419,7 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
                   <View style={styles.modelCue} aria-hidden testID={`category-model-cue-${id}`}>
                     <ControlIcon
                       name='tap'
-                      color={
-                        colors.skyInk ?? (resolvedMode === 'dark' ? colors.background : colors.text)
-                      }
+                      color={colors.seaInk ?? colors.skyInk ?? colors.text}
                       size={18}
                     />
                   </View>
@@ -486,18 +484,24 @@ export const CategoryMatchBoard: React.FC<CategoryMatchBoardProps> = ({
   return renderShell ? renderShell(prompt, action, board, more) : board;
 };
 
-const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) => {
-  const cardText = resolvedMode === 'dark' ? colors.background : colors.text;
-  const skyFill = colors.sky ?? colors.primary;
-  const skyBorder = colors.skyInk ?? cardText;
+// Pebble & Paper: a sunken well holding paper group cards with a tonal lip. Hints and models
+// use the calm sea pair, a match uses moss, and a wrong try simply dims. Never red.
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const cardText = colors.text;
+  const paper = colors.surface ?? colors.cardFront;
   const lineBorder = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+  const hintFill = colors.sea ?? colors.sky ?? colors.primary;
+  const hintBorder = colors.seaInk ?? colors.skyInk ?? cardText;
+  const matchFill = colors.moss ?? colors.sage ?? colors.success;
+  const matchInk = colors.mossInk ?? colors.sageInk ?? cardText;
 
   return StyleSheet.create({
     container: {
-      borderRadius: Radius.xl,
-      backgroundColor: colors.surfaceGame,
-      borderWidth: 2,
-      borderColor: colors.cardBack,
+      borderRadius: Radius.well,
+      backgroundColor: colors.sunken ?? colors.surfaceGame,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: lineBorder,
       padding: Space.md,
     },
     instruction: {
@@ -523,14 +527,16 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) => {
     tokenPressable: { flex: 1 },
     draggableToken: {
       flex: 1,
-      borderRadius: Radius.xl,
-      backgroundColor: colors.cardFront,
-      borderWidth: 3,
-      borderColor: colors.primary,
+      borderRadius: Radius.card,
+      backgroundColor: paper,
+      borderWidth: 2.5,
+      borderColor: colors.outline ?? colors.primary,
+      borderBottomWidth: Lip.width + 1,
+      borderBottomColor: lip,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    selectedToken: { borderColor: cardText },
+    selectedToken: { borderColor: cardText, borderBottomColor: cardText },
     zoneRow: {
       flexDirection: 'row',
       gap: Space.sm,
@@ -539,25 +545,36 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) => {
     zoneCard: {
       flex: 1,
       minWidth: 0,
-      borderRadius: Radius.lg,
-      borderWidth: 3,
-      borderColor: colors.cardBack,
-      backgroundColor: colors.cardFront,
+      borderRadius: Radius.card,
+      borderWidth: 2.5,
+      borderColor: lineBorder,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: lip,
+      backgroundColor: paper,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: Space.xs,
       paddingVertical: Space.sm,
       gap: Space.xxs,
     },
-    zoneCardActive: { borderColor: cardText },
+    zoneCardActive: { borderColor: cardText, borderBottomColor: cardText },
     zoneCardTried: { opacity: 0.48, borderColor: lineBorder },
-    zoneCardHinted: { backgroundColor: skyFill, borderColor: skyBorder },
+    zoneCardHinted: {
+      backgroundColor: hintFill,
+      borderColor: hintBorder,
+      borderBottomColor: hintBorder,
+    },
     zoneCardModelled: {
-      backgroundColor: skyFill,
-      borderColor: skyBorder,
+      backgroundColor: hintFill,
+      borderColor: hintBorder,
+      borderBottomColor: hintBorder,
       borderStyle: 'dashed',
     },
-    zoneCardMatched: { borderColor: cardText, backgroundColor: colors.success },
+    zoneCardMatched: {
+      borderColor: matchInk,
+      borderBottomColor: matchInk,
+      backgroundColor: matchFill,
+    },
     exampleRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -579,7 +596,8 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) => {
       top: Space.xs,
       end: Space.sm,
       fontSize: 16,
-      color: cardText,
+      fontFamily: TypeStyle.label.fontFamily,
+      color: matchInk,
     },
     nextButton: {
       marginTop: Space.md,

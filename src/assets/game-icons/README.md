@@ -1,25 +1,31 @@
-# Gentle Games artwork
+# Gentle Games artwork — Soft Matte Gouache
 
-These transparent PNGs were generated as one cohesive set with the built-in OpenAI image-generation tool, then cropped and optimised to 512×512 for mobile use.
+These 512×512 PNGs were generated as one cohesive set with Nano Banana in the **Soft Matte Gouache & Storybook Paper** art direction for the **Pebble & Paper** visual system.
 
-Shared art direction:
+## Shared art direction
 
-- Rounded, hand-painted storybook illustrations with subtle paper texture
-- Powder blue, blush pink, muted lavender, mint, apricot, and warm yellow
-- Soft outlines, generous padding, no text, and no background scene
-- Calm, readable silhouettes suitable for a 72px game-card icon well
+- **Medium:** Gentle matte gouache painting / soft Scandinavian children's picture-book style with subtle dry-brush matte pigment texture.
+- **Form:** Organic rounded shapes, soft tonal shading, zero harsh black outlines, zero 3D plastic gloss or cast drop shadows, zero text, and zero faces (except Mochi).
+- **Palette:** Muted botanical & stone pigments matching Pebble & Paper (oat `#EFEAE1`, sage moss `#DCE3D3`, sea mist `#D5E2E6`, dusk slate `#DDDFEA`, warm clay `#E6D9CC`, warm honey `#EFE2C3`, dusty rose `#ECD9D9`) — never neon, never pure white (`#FFFFFF`) or pure black (`#000000`).
+- **Framing:** Single centered subject occupying ~62% of a 1:1 square on its flat matching Pebble & Paper tint so it crops cleanly into an organic pebble frame on Home tiles and settings rows.
 
-Each prompt paired that direction with a single game subject:
+## Reusable Nano Banana prompt template
 
-- `memory-snap`: four interlocking pastel puzzle pieces
-- `drawing`: painter's palette and soft brush
-- `coloring-in`: open colouring book with a smiling sun and three pastel crayons
-- `glitter-fall`: pastel sparkle snow globe
-- `bubble-pop`: three softly opaque bubbles
-- `category-match`: overlapping apple and star cards
-- `keepy-uppy`: blush balloon with a blue string
-- `breathing-garden`: symmetrical five-petal flower
-- `pattern-train`: lavender engine with two pastel carriages
-- `number-picnic`: woven basket with fruit and a picnic cloth
+```text
+1:1 square icon in soft matte gouache / Scandinavian children's picture-book style. Gentle dry-brush pigment texture, organic rounded shapes, flat calm lighting, subtle tonal shading. ZERO black outlines, ZERO 3D gloss or drop shadows, ZERO text or faces. Muted earthy botanical palette (never neon, never pure white or black). Single centered [SUBJECT] taking ~62% of frame on a flat, solid, uniform [TINT HEX] paper background.
+```
 
-The generated sources used a flat chroma-key background. The checked-in files have that background removed and retain transparent corners.
+## Asset inventory
+
+- `memory-snap.png` (Sea `#D5E2E6`): Two gently overlapping oat cards with a sage-moss leaf and honey star
+- `drawing.png` (Clay `#E6D9CC`): Chunky rounded honey-wood pencil beside a soft dusk-blue gouache stroke
+- `coloring-in.png` (Rose `#ECD9D9`): Rounded wooden paintbrush beside a three-stripe muted botanical arch
+- `glitter-fall.png` (Dusk `#DDDFEA`): Rounded cork-stoppered calm-down jar with drifting gold and cream specks
+- `bubble-pop.png` (Sea `#D5E2E6`): Three gentle matte-painted soap bubbles in sea, rose, and oat
+- `category-match.png` (Honey `#EFE2C3`): Three chunky rounded sorting blocks (moss circle, clay triangle, dusk square)
+- `keepy-uppy.png` (Rose `#ECD9D9`): Plump dusty-rose matte balloon with a loose curling taupe string
+- `breathing-garden.png` (Moss `#DCE3D3`): Rounded five-petal oat flower with honey center and sage leaves
+- `pattern-train.png` (Clay `#E6D9CC`): Chunky rounded terracotta & oat toy train engine with cream steam puff
+- `number-picnic.png` (Honey `#EFE2C3`): Cozy woven honey picnic basket with moss plaid cloth and two apples
+- `domino-trail.png` (Dusk `#DDDFEA`): Two rounded oat wooden domino tiles with soft dusk-slate dots
+- `mochi.png` (transparent RGBA): Smooth oat-taupe river stone pebble with a sleepy closed-eye smile in soft cocoa

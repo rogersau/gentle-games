@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Platform, StyleSheet, View, Text, TouchableOpacity, Pressable } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
-import { Space, Radius, TypeStyle, HitTarget } from '../tokens';
+import { Space, Radius, TypeStyle, HitTarget, Lip } from '../tokens';
 import { ThemeColors } from '../../types';
 import { ResolvedThemeMode } from '../../utils/theme';
 import { useTranslation } from 'react-i18next';
@@ -134,13 +134,16 @@ const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
       alignItems: 'center',
       gap: Space.sm,
     },
+    // Pebble & Paper: paper sheet circles with a tonal lip; moss-ink fill on a quiet track.
     button: {
-      width: HitTarget.min,
-      height: HitTarget.min,
+      width: HitTarget.button,
+      height: HitTarget.button,
       borderRadius: Radius.full,
       backgroundColor: colors.surface,
-      borderWidth: 2,
-      borderColor: colors.border,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: colors.lip ?? colors.border,
       justifyContent: 'center',
       alignItems: 'center',
     },
@@ -149,7 +152,10 @@ const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
       color: colors.text,
       lineHeight: 24,
     },
-    buttonDisabled: { backgroundColor: colors.sunken },
+    buttonDisabled: {
+      backgroundColor: colors.sunken ?? colors.surface,
+      borderBottomColor: colors.line ?? colors.border,
+    },
     buttonTextDisabled: { color: colors.textLight },
     barTrack: {
       flex: 1,
@@ -163,12 +169,12 @@ const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
       flex: 1,
       height: 20,
       borderRadius: Radius.xs,
-      backgroundColor: colors.sunken,
+      backgroundColor: colors.sunken ?? colors.surface,
       borderWidth: 1,
-      borderColor: colors.outline,
+      borderColor: colors.outline ?? colors.border,
     },
     segmentFilled: {
-      backgroundColor: colors.skyInk,
-      borderColor: colors.skyInk,
+      backgroundColor: colors.mossInk ?? colors.skyInk ?? colors.text,
+      borderColor: colors.mossInk ?? colors.skyInk ?? colors.text,
     },
   });

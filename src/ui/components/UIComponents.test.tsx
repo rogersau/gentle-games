@@ -1,6 +1,6 @@
 import React from 'react';
 import { gamePictures } from '../../assets/game-pictures';
-import { Text, Modal, Image } from 'react-native';
+import { Text, Modal, Image, StyleSheet } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AppButton } from './AppButton';
 import { AppCard } from './AppCard';
@@ -12,6 +12,7 @@ import { IconBadge } from './IconBadge';
 import { SectionHeader } from './SectionHeader';
 import { SegmentedControl } from './SegmentedControl';
 import { SettingToggle } from './SettingToggle';
+import { paperVeil } from './GrownUpsGate';
 
 // Mocks for grouped tests
 jest.mock('../../utils/theme', () => ({
@@ -246,6 +247,58 @@ describe('UI Components', () => {
     });
   });
 
+  describe('GameCard (Pebble & Paper)', () => {
+    it('shows the description only when asked, keeping it in the accessible name', () => {
+      const { getByText, getByRole } = render(
+        <GameCard
+          gameId='domino-trail'
+          title='Domino Trail'
+          description='Line up dominoes'
+          onPress={jest.fn()}
+          showDescription
+        />,
+      );
+      expect(getByText('Line up dominoes')).toBeTruthy();
+      expect(getByRole('button', { name: 'Domino Trail. Line up dominoes' })).toBeTruthy();
+    });
+
+    it('sits on a paper sheet rather than a full-bleed tint', () => {
+      const { getByTestId } = render(
+        <GameCard
+          gameId='memory-snap'
+          title='Game'
+          description='Desc'
+          onPress={jest.fn()}
+          testID='tile'
+        />,
+      );
+      const style = StyleSheet.flatten(getByTestId('tile').props.style);
+      expect(style.backgroundColor).toBe('#FFFFFF');
+      expect(style.borderBottomWidth).toBe(3);
+    });
+  });
+
+  describe('GameArtwork wiring', () => {
+    const expected: Record<string, unknown> = {
+      'memory-snap': require('../../assets/game-icons/memory-snap.png'),
+      drawing: require('../../assets/game-icons/drawing.png'),
+      'coloring-in': require('../../assets/game-icons/coloring-in.png'),
+      'glitter-fall': require('../../assets/game-icons/glitter-fall.png'),
+      'bubble-pop': require('../../assets/game-icons/bubble-pop.png'),
+      'category-match': require('../../assets/game-icons/category-match.png'),
+      'keepy-uppy': require('../../assets/game-icons/keepy-uppy.png'),
+      'breathing-garden': require('../../assets/game-icons/breathing-garden.png'),
+      'pattern-train': require('../../assets/game-icons/pattern-train.png'),
+      'number-picnic': require('../../assets/game-icons/number-picnic.png'),
+      'domino-trail': require('../../assets/game-icons/domino-trail.png'),
+    };
+
+    it.each(Object.keys(expected))('renders the matching gouache icon for %s', (gameId) => {
+      const screen = render(<GameArtwork gameId={gameId as never} />);
+      expect(screen.getByTestId(`game-artwork-${gameId}`).props.source).toEqual(expected[gameId]);
+    });
+  });
+
   describe('GameArtwork', () => {
     it('falls back to the code-native illustration when an asset cannot load', () => {
       const screen = render(<GameArtwork gameId='bubble-pop' />);
@@ -310,11 +363,31 @@ describe('UI Components', () => {
       expect(onValueChange).toHaveBeenCalledWith('b');
     });
 
+    it('raises the selected option as a paper sheet inside a sunken well', () => {
+      const { getByRole } = render(
+        <SegmentedControl options={mockOptions} value='a' onValueChange={jest.fn()} />,
+      );
+      const selected = StyleSheet.flatten(getByRole('radio', { name: 'Option A' }).props.style);
+      const other = StyleSheet.flatten(getByRole('radio', { name: 'Option B' }).props.style);
+      expect(selected.backgroundColor).toBe('#FFFFFF');
+      expect(other.backgroundColor).toBe('transparent');
+      // Selection never moves content: both options reserve the same border space.
+      expect(selected.borderBottomWidth).toBe(other.borderBottomWidth);
+    });
+
     it('renders with wrap option', () => {
       const { getByText } = render(
         <SegmentedControl options={mockOptions} value='a' onValueChange={jest.fn()} wrap />,
       );
       expect(getByText('Option A')).toBeTruthy();
+    });
+  });
+
+  describe('GrownUpsGate paper veil', () => {
+    it('derives a warm translucent veil from the active paper colour', () => {
+      expect(paperVeil('#EFEAE1')).toBe('rgba(239, 234, 225, 0.94)');
+      expect(paperVeil('#1F2328', 0.5)).toBe('rgba(31, 35, 40, 0.5)');
+      expect(paperVeil(undefined)).toBe('transparent');
     });
   });
 

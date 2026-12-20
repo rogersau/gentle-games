@@ -17,10 +17,12 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { ThemeColors } from '../types';
-import { ResolvedThemeMode, useThemeColors } from '../utils/theme';
+import { useThemeColors } from '../utils/theme';
 import { useAnimationEnabled } from '../ui/animations';
 import { useSettings } from './SettingsContext';
-import { HitTarget } from '../ui/tokens';
+import { HitTarget, Lip, ON_ACCENT_TEXT, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
+import { FontFamily } from '../ui/fonts';
+import { paperVeil } from '../ui/components/GrownUpsGate';
 import { generateMathQuestion, isMathAnswer } from '../utils/grownUpsChallenge';
 
 interface ParentTimerContextType {
@@ -71,7 +73,7 @@ const parsePersistedSession = (value: string | null): PersistedTimerSession | nu
 export const ParentTimerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { settings } = useSettings();
   const animationsEnabled = useAnimationEnabled();
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors } = useThemeColors();
   const initialDurationMinutes = settings.parentTimerMinutes;
   const [secondsRemaining, setSecondsRemaining] = useState(initialDurationMinutes * 60);
   const [isLocked, setIsLocked] = useState(false);
@@ -336,14 +338,14 @@ export const ParentTimerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [mathChallenge.answer, animationsEnabled, shakeAnim, continueSession, userAnswer]);
 
   const { t } = useTranslation();
-  const styles = React.useMemo(() => createStyles(colors, resolvedMode), [colors, resolvedMode]);
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
 
   return (
     <ParentTimerContext.Provider value={{ secondsRemaining, isLocked }}>
       {children}
       <Modal
         animationType={animationsEnabled ? 'fade' : 'none'}
-        transparent={false}
+        transparent
         visible={isLocked}
         onRequestClose={() => {
           // The device Back action dismisses the keyboard/answer attempt without
@@ -429,100 +431,107 @@ export const ParentTimerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
 export const useParentTimer = () => useContext(ParentTimerContext);
 
-const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
-  StyleSheet.create({
-    lockScreen: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
+// Pebble & Paper break screen: a calm paper veil, a moss pebble behind the clock, a sheet card
+// with a tonal lip (no shadow), the moss-sage action pill and a quiet hold link. Errors use the
+// clay ink, never red. Legacy fallbacks keep partial test themes rendering.
+const createStyles = (colors: ThemeColors) => {
+  const line = colors.line ?? colors.border ?? colors.cardBack;
+  const lip = colors.lip ?? colors.border ?? colors.cardBack;
+  return StyleSheet.create({
+    lockScreen: { flex: 1, backgroundColor: paperVeil(colors.background, 0.98) },
     lockContainer: {
       flexGrow: 1,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: 32,
+      padding: Space['2xl'],
     },
     lockIcon: {
-      marginBottom: 16,
+      width: 104,
+      height: 104,
+      borderRadius: Radius.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.moss ?? colors.sage ?? colors.surface ?? colors.cardFront,
+      marginBottom: Space.base,
     },
     lockTitle: {
-      fontSize: 28,
-      fontWeight: '700',
-      color: colors.text,
+      ...TypeStyle.display,
+      color: colors.mossInk ?? colors.sageInk ?? colors.text,
       textAlign: 'center',
-      marginBottom: 8,
+      marginBottom: Space.sm,
     },
     lockSubtitle: {
-      fontSize: 16,
+      ...TypeStyle.bodyLg,
       color: colors.textLight,
       textAlign: 'center',
-      marginBottom: 32,
+      marginBottom: Space['2xl'],
     },
     challengeCard: {
-      backgroundColor: colors.cardFront,
-      borderRadius: 20,
-      padding: 28,
+      backgroundColor: colors.surface ?? colors.cardFront,
+      borderRadius: Radius.card,
+      borderWidth: 1,
+      borderColor: line,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: lip,
+      padding: Space.xl + Space.xs,
       width: '100%',
       maxWidth: 340,
       alignItems: 'center',
-      marginBottom: 28,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
+      marginBottom: Space.xl + Space.xs,
     },
-    challengeLabel: {
-      fontSize: 16,
-      color: resolvedMode === 'dark' ? colors.cardBack : colors.textLight,
-      marginBottom: 8,
-    },
+    challengeLabel: { ...TypeStyle.body, color: colors.textLight, marginBottom: Space.sm },
     challengeQuestion: {
+      fontFamily: FontFamily.semiBold,
       fontSize: 36,
-      fontWeight: '700',
-      color: resolvedMode === 'dark' ? colors.background : colors.text,
-      marginBottom: 20,
+      lineHeight: 44,
+      color: colors.text,
+      marginBottom: Space.lg,
     },
     answerInput: {
       width: '80%',
-      height: 52,
-      borderRadius: 14,
+      height: HitTarget.comfortable,
+      borderRadius: Radius.control,
       borderWidth: 2,
-      borderColor: colors.primary,
-      backgroundColor: resolvedMode === 'dark' ? colors.background : '#FFFFFF',
+      borderColor: colors.outline ?? colors.textLight,
+      backgroundColor: colors.background,
+      fontFamily: FontFamily.semiBold,
       fontSize: 24,
-      fontWeight: '600',
       color: colors.text,
       textAlign: 'center',
-      paddingHorizontal: 16,
+      paddingHorizontal: Space.base,
     },
     errorText: {
-      marginTop: 12,
-      fontSize: 14,
-      color: resolvedMode === 'dark' ? colors.secondary : '#B76A7C',
-      fontWeight: '600',
+      ...TypeStyle.label,
+      marginTop: Space.md,
+      color: colors.clayInk ?? colors.peachInk ?? colors.textLight,
+      textAlign: 'center',
     },
     unlockButton: {
-      minHeight: HitTarget.min,
-      backgroundColor: colors.primary,
-      paddingHorizontal: 40,
-      paddingVertical: 16,
-      borderRadius: 25,
+      minHeight: HitTarget.button,
+      justifyContent: 'center',
+      backgroundColor: colors.action ?? colors.primary,
+      paddingHorizontal: Space['3xl'],
+      paddingVertical: Space.md,
+      borderRadius: Radius.full,
+      ...tonalLip(colors.actionLip ?? lip),
     },
     unlockButtonText: {
-      fontSize: 18,
-      fontWeight: '600',
-      color: colors.cardFront,
+      ...TypeStyle.button,
+      color: colors.actionInk ?? ON_ACCENT_TEXT,
+      textAlign: 'center',
     },
     holdButton: {
-      marginTop: 16,
+      marginTop: Space.base,
       minHeight: HitTarget.min,
       minWidth: HitTarget.min,
-      padding: 16,
+      padding: Space.base,
       justifyContent: 'center',
     },
     holdButtonText: {
-      color: colors.text,
-      fontSize: 16,
+      ...TypeStyle.body,
+      color: colors.textLight,
       textAlign: 'center',
+      textDecorationLine: 'underline',
     },
   });
+};

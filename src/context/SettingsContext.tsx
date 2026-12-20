@@ -84,7 +84,18 @@ const toTheme = (value: unknown, fallback: Settings['theme']): Settings['theme']
 };
 
 const toColorMode = (value: unknown, fallback: ColorMode): ColorMode => {
-  if (value === 'light' || value === 'dark' || value === 'system') return value;
+  if (
+    value === 'light' ||
+    value === 'dark' ||
+    value === 'seaglass' ||
+    value === 'stone' ||
+    value === 'system'
+  ) {
+    return value;
+  }
+  // Defensive aliases for the Pebble & Paper palette names.
+  if (value === 'oat') return 'light';
+  if (value === 'dusk') return 'dark';
   return fallback;
 };
 

@@ -2,22 +2,40 @@ import { useColorScheme, AccessibilityInfo } from 'react-native';
 import { createContext, createElement, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSettings } from '../context/SettingsContext';
-import { ColorMode, DARK_PASTEL_COLORS, PASTEL_COLORS, ThemeColors } from '../types';
+import {
+  ColorMode,
+  DUSK_COLORS,
+  OAT_COLORS,
+  SEAGLASS_COLORS,
+  STONE_COLORS,
+  ThemeColors,
+} from '../types';
 
-export type ResolvedThemeMode = 'light' | 'dark';
+/**
+ * The palette actually shown. 'light' is Oat and 'dark' is Dusk (legacy names kept for
+ * persistence compatibility); 'seaglass' and 'stone' are the two extra sensory palettes.
+ */
+export type ResolvedThemeMode = 'light' | 'dark' | 'seaglass' | 'stone';
+
+const PALETTES: Record<ResolvedThemeMode, ThemeColors> = {
+  light: OAT_COLORS,
+  dark: DUSK_COLORS,
+  seaglass: SEAGLASS_COLORS,
+  stone: STONE_COLORS,
+};
 
 export const resolveThemeMode = (
   mode: ColorMode | undefined,
   systemScheme: ReturnType<typeof useColorScheme>,
 ): ResolvedThemeMode => {
-  if (mode === 'light' || mode === 'dark') {
+  if (mode === 'light' || mode === 'dark' || mode === 'seaglass' || mode === 'stone') {
     return mode;
   }
   return systemScheme === 'dark' ? 'dark' : 'light';
 };
 
 export const getThemeColors = (mode: ResolvedThemeMode): ThemeColors =>
-  mode === 'dark' ? DARK_PASTEL_COLORS : PASTEL_COLORS;
+  PALETTES[mode] ?? OAT_COLORS;
 
 export const useThemeColors = () => {
   const { settings } = useSettings();
@@ -27,6 +45,8 @@ export const useThemeColors = () => {
   return {
     colors: getThemeColors(resolvedMode),
     resolvedMode,
+    /** Only Dusk is a dim palette; Oat, Sea Glass and Stone are all light paper. */
+    isDark: resolvedMode === 'dark',
     colorMode: settings.colorMode,
   };
 };

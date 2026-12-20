@@ -21,7 +21,7 @@ export const TrainTrack: React.FC<TrainTrackProps> = ({ width = 400 }) => {
           y1='6'
           x2={width}
           y2='6'
-          stroke={colors.textLight}
+          stroke={colors.outline ?? colors.textLight}
           strokeWidth='3'
           strokeLinecap='round'
         />
@@ -30,7 +30,7 @@ export const TrainTrack: React.FC<TrainTrackProps> = ({ width = 400 }) => {
           y1='18'
           x2={width}
           y2='18'
-          stroke={colors.textLight}
+          stroke={colors.outline ?? colors.textLight}
           strokeWidth='3'
           strokeLinecap='round'
         />
@@ -44,8 +44,7 @@ export const TrainTrack: React.FC<TrainTrackProps> = ({ width = 400 }) => {
             width='8'
             height='20'
             rx='2'
-            fill={colors.border}
-            opacity='0.6'
+            fill={colors.lip ?? colors.border}
           />
         ))}
       </Svg>

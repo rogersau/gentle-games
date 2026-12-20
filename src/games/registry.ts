@@ -1,4 +1,4 @@
-import { PASTEL_COLORS } from '../types';
+import { OAT_COLORS, PebbleTint } from '../types';
 import type { AppRouteName } from '../types/navigation';
 import { APP_ROUTES } from '../types/navigation';
 import type { TranslationKey } from '../i18n/types';
@@ -28,6 +28,13 @@ export interface GameDefinition {
   route: AppRouteName;
   nameKey: TranslationKey;
   descriptionKey: TranslationKey;
+  /**
+   * Pebble & Paper botanical tint for this game's pebble/tile. It matches the flat
+   * background of the game's gouache icon. Resolve per palette with `colors[tint]`
+   * (fill) and `colors[tintInkKey(tint)]` (ink).
+   */
+  tint: PebbleTint;
+  /** Oat-palette value of `tint`, kept for consumers that need a static colour. */
   accentColor: string;
   isUnfinished: boolean;
   launchMode: GameLaunchMode;
@@ -40,7 +47,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.Game,
     nameKey: 'games.memorySnap.name',
     descriptionKey: 'games.memorySnap.description',
-    accentColor: PASTEL_COLORS.primary,
+    tint: 'sea',
+    accentColor: OAT_COLORS.sea,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['memory-snap'],
@@ -50,7 +58,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.Drawing,
     nameKey: 'games.drawing.name',
     descriptionKey: 'games.drawing.description',
-    accentColor: PASTEL_COLORS.secondary,
+    tint: 'clay',
+    accentColor: OAT_COLORS.clay,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES.drawing,
@@ -60,7 +69,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.ColoringIn,
     nameKey: 'games.coloringIn.name',
     descriptionKey: 'games.coloringIn.description',
-    accentColor: PASTEL_COLORS.accent,
+    tint: 'rose',
+    accentColor: OAT_COLORS.rose,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['coloring-in'],
@@ -70,7 +80,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.Glitter,
     nameKey: 'games.glitterFall.name',
     descriptionKey: 'games.glitterFall.description',
-    accentColor: PASTEL_COLORS.accent,
+    tint: 'dusk',
+    accentColor: OAT_COLORS.dusk,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['glitter-fall'],
@@ -80,7 +91,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.Bubble,
     nameKey: 'games.bubblePop.name',
     descriptionKey: 'games.bubblePop.description',
-    accentColor: PASTEL_COLORS.success,
+    tint: 'sea',
+    accentColor: OAT_COLORS.sea,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['bubble-pop'],
@@ -90,7 +102,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.CategoryMatch,
     nameKey: 'games.categoryMatch.name',
     descriptionKey: 'games.categoryMatch.description',
-    accentColor: PASTEL_COLORS.cardBack,
+    tint: 'honey',
+    accentColor: OAT_COLORS.honey,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['category-match'],
@@ -100,7 +113,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.KeepyUppy,
     nameKey: 'games.keepyUppy.name',
     descriptionKey: 'games.keepyUppy.description',
-    accentColor: PASTEL_COLORS.secondary,
+    tint: 'rose',
+    accentColor: OAT_COLORS.rose,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['keepy-uppy'],
@@ -110,7 +124,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.BreathingGarden,
     nameKey: 'games.breathingGarden.name',
     descriptionKey: 'games.breathingGarden.description',
-    accentColor: PASTEL_COLORS.accent,
+    tint: 'moss',
+    accentColor: OAT_COLORS.moss,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['breathing-garden'],
@@ -120,7 +135,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.PatternTrain,
     nameKey: 'games.patternTrain.name',
     descriptionKey: 'games.patternTrain.description',
-    accentColor: PASTEL_COLORS.primary,
+    tint: 'clay',
+    accentColor: OAT_COLORS.clay,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['pattern-train'],
@@ -130,7 +146,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.NumberPicnic,
     nameKey: 'games.numberPicnic.name',
     descriptionKey: 'games.numberPicnic.description',
-    accentColor: PASTEL_COLORS.success,
+    tint: 'honey',
+    accentColor: OAT_COLORS.honey,
     isUnfinished: true,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['number-picnic'],
@@ -140,7 +157,8 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     route: APP_ROUTES.DominoTrail,
     nameKey: 'games.dominoTrail.name',
     descriptionKey: 'games.dominoTrail.description',
-    accentColor: PASTEL_COLORS.peach,
+    tint: 'dusk',
+    accentColor: OAT_COLORS.dusk,
     isUnfinished: false,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['domino-trail'],

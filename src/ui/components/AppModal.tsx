@@ -5,12 +5,13 @@ import {
   View,
   Text,
   Modal,
+  Pressable,
   ScrollView,
   TouchableOpacity,
   ViewStyle,
 } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
-import { Space, Radius, Shadow, TypeStyle, HitTarget } from '../tokens';
+import { Space, Radius, TypeStyle, HitTarget, tonalLip } from '../tokens';
 import { ThemeColors } from '../../types';
 import { useTranslation } from 'react-i18next';
 import { useAnimationEnabled } from '../animations';
@@ -52,6 +53,7 @@ export const AppModal: React.FC<AppModalProps> = ({
 }) => {
   const { colors } = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const lipColor = colors.lip ?? colors.border;
   const { t } = useTranslation();
   const animationsEnabled = useAnimationEnabled();
 
@@ -83,7 +85,12 @@ export const AppModal: React.FC<AppModalProps> = ({
           />
         )}
         <View
-          style={[styles.content, placement === 'bottom' && styles.sheet, contentStyle]}
+          style={[
+            styles.content,
+            tonalLip(lipColor),
+            placement === 'bottom' && styles.sheet,
+            contentStyle,
+          ]}
           accessibilityViewIsModal
         >
           {title && (
@@ -103,8 +110,12 @@ export const AppModal: React.FC<AppModalProps> = ({
           </ScrollView>
           {footer}
           {showClose && (
-            <TouchableOpacity
-              style={[styles.closeButton, disabled && styles.disabled]}
+            <Pressable
+              style={({ pressed }) => [
+                styles.closeButton,
+                tonalLip(lipColor, pressed && !disabled, 0),
+                disabled && styles.disabled,
+              ]}
               onPress={onClose}
               disabled={disabled}
               accessibilityLabel={displayedCloseLabel}
@@ -112,7 +123,7 @@ export const AppModal: React.FC<AppModalProps> = ({
               accessibilityState={{ ...accessibilityState, disabled }}
             >
               <Text style={styles.closeText}>{displayedCloseLabel}</Text>
-            </TouchableOpacity>
+            </Pressable>
           )}
         </View>
       </View>
@@ -120,6 +131,8 @@ export const AppModal: React.FC<AppModalProps> = ({
   );
 };
 
+// Pebble & Paper dialog: warm paper sheet with a hairline and tonal lip, muted ink veil,
+// pill close button. No drop shadows.
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     overlay: {
@@ -135,6 +148,7 @@ const createStyles = (colors: ThemeColors) =>
       maxHeight: '85%',
       borderBottomLeftRadius: 0,
       borderBottomRightRadius: 0,
+      borderBottomWidth: 0,
       paddingBottom: Space['2xl'],
     },
     content: {
@@ -144,7 +158,8 @@ const createStyles = (colors: ThemeColors) =>
       width: '100%',
       maxWidth: 420,
       maxHeight: '100%',
-      ...Shadow.lg,
+      borderWidth: 1,
+      borderColor: colors.line ?? colors.border,
     },
     body: {
       flexShrink: 1,
@@ -160,17 +175,21 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: Space.base,
     },
     closeButton: {
-      backgroundColor: colors.border,
+      backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border,
       paddingHorizontal: Space['2xl'],
       paddingVertical: Space.md,
       borderRadius: Radius.full,
       alignItems: 'center',
+      alignSelf: 'center',
+      minWidth: 160,
       marginTop: Space.base,
-      minHeight: HitTarget.min,
+      minHeight: HitTarget.button,
       justifyContent: 'center',
     },
     disabled: {
-      opacity: 0.5,
+      opacity: 0.55,
     },
     closeText: {
       ...TypeStyle.button,

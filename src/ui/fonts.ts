@@ -1,11 +1,20 @@
-import { useFonts as useNunitoFonts } from '@expo-google-fonts/nunito';
+import { useFonts as useLexendFonts } from '@expo-google-fonts/lexend';
+
+/**
+ * Pebble & Paper typography uses Lexend in exactly two weights (see DESIGN.md):
+ * 400 Regular for reading text and 600 SemiBold for titles, labels and buttons.
+ * All five legacy keys are kept so existing styles compile, but they collapse onto
+ * the two calm weights.
+ */
+export const LEXEND_REGULAR = 'Lexend_400Regular';
+export const LEXEND_SEMIBOLD = 'Lexend_600SemiBold';
 
 export const FontFamily = {
-  regular: 'Nunito_400Regular',
-  medium: 'Nunito_500Medium',
-  semiBold: 'Nunito_600SemiBold',
-  bold: 'Nunito_700Bold',
-  extraBold: 'Nunito_800ExtraBold',
+  regular: LEXEND_REGULAR,
+  medium: LEXEND_REGULAR,
+  semiBold: LEXEND_SEMIBOLD,
+  bold: LEXEND_SEMIBOLD,
+  extraBold: LEXEND_SEMIBOLD,
 } as const;
 
 // Fallback for when fonts haven't loaded yet
@@ -18,12 +27,9 @@ export const SystemFontFamily = {
 } as const;
 
 export const useFonts = () => {
-  const [fontsLoaded, fontError] = useNunitoFonts({
-    Nunito_400Regular: require('@expo-google-fonts/nunito/400Regular/Nunito_400Regular.ttf'),
-    Nunito_500Medium: require('@expo-google-fonts/nunito/500Medium/Nunito_500Medium.ttf'),
-    Nunito_600SemiBold: require('@expo-google-fonts/nunito/600SemiBold/Nunito_600SemiBold.ttf'),
-    Nunito_700Bold: require('@expo-google-fonts/nunito/700Bold/Nunito_700Bold.ttf'),
-    Nunito_800ExtraBold: require('@expo-google-fonts/nunito/800ExtraBold/Nunito_800ExtraBold.ttf'),
+  const [fontsLoaded, fontError] = useLexendFonts({
+    Lexend_400Regular: require('@expo-google-fonts/lexend/400Regular/Lexend_400Regular.ttf'),
+    Lexend_600SemiBold: require('@expo-google-fonts/lexend/600SemiBold/Lexend_600SemiBold.ttf'),
   });
 
   return { fontsLoaded, fontError };

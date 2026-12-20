@@ -39,6 +39,10 @@ export const BreathingGardenScreen: React.FC = () => {
   const paused = isPaced && activity.paused;
   const ballSize = Math.max(1, Math.min(MAX_BALL_SIZE, windowWidth - Space.lg * 4));
   const colorScheme = defaultColorSchemes[colorIndex];
+  // Breathing is a moss activity: calm moss fills with moss-ink strokes (legacy fallbacks keep
+  // partial test themes rendering).
+  const mossInk = colors.mossInk ?? colors.sageInk ?? colors.textLight ?? colors.text;
+  const mossFill = colors.moss ?? colors.sage ?? colors.surface ?? colors.background;
 
   const changeActivity = useCallback((next: Activity) => {
     activityRef.current = next;
@@ -123,8 +127,8 @@ export const BreathingGardenScreen: React.FC = () => {
             testID={`breathing-session-dot-${index}`}
             style={[
               styles.progressDot,
-              { borderColor: colors.textLight },
-              index < completedBreaths && { backgroundColor: colors.textLight },
+              { borderColor: mossInk },
+              index < completedBreaths && { backgroundColor: mossInk },
             ]}
           />
         ))}
@@ -190,9 +194,6 @@ export const BreathingGardenScreen: React.FC = () => {
                 breathingPhase={motionEnabled ? phase : null}
                 breathingProgress={progress}
                 animate={motionEnabled}
-                color={colorScheme.primary}
-                highlightColor={colorScheme.accent}
-                shadowColor={colorScheme.accent}
               />
             </View>
           ) : null}
@@ -205,8 +206,8 @@ export const BreathingGardenScreen: React.FC = () => {
               key={threshold}
               style={[
                 styles.phaseDot,
-                { borderColor: colors.textLight },
-                progress >= threshold && { backgroundColor: colors.textLight },
+                { borderColor: mossInk, backgroundColor: mossFill },
+                progress >= threshold && { backgroundColor: mossInk },
               ]}
             />
           ))}
@@ -229,8 +230,8 @@ export const BreathingGardenScreen: React.FC = () => {
       testID={paused ? 'breathing-resume' : 'breathing-pause'}
     />
   ) : null;
-  const playInk = colors.skyInk ?? colors.text;
-  const playBg = colors.surface ?? colors.background;
+  const playInk = mossInk;
+  const playBg = mossFill;
 
   return (
     <GameShell
@@ -389,6 +390,6 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   progressDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
-  phaseDots: { flexDirection: 'row', gap: Space.xs },
-  phaseDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
+  phaseDots: { flexDirection: 'row', gap: Space.sm },
+  phaseDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
 });

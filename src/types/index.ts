@@ -11,7 +11,11 @@ export interface Tile {
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type Movement = 'still' | 'gentle' | 'lively';
-export type ColorMode = 'light' | 'dark' | 'system';
+/**
+ * Persisted colour preference. 'light' is the Oat palette and 'dark' is the Dusk palette;
+ * the legacy names are kept so existing saved settings keep working unchanged.
+ */
+export type ColorMode = 'light' | 'dark' | 'seaglass' | 'stone' | 'system';
 
 export interface ThemeColors {
   background: string;
@@ -45,6 +49,30 @@ export interface ThemeColors {
   peachInk: string;
   butter: string;
   rose: string;
+  // Pebble & Paper tokens (see DESIGN.md)
+  /** Solid 3px tonal lip under raised sheets — replaces blurred drop shadows. */
+  lip: string;
+  /** Primary action pill fill, its ink and its lip. */
+  action: string;
+  actionInk: string;
+  actionLip: string;
+  /** Keyboard / switch-access focus ring. */
+  focus: string;
+  /** Botanical tints (fills) with paired inks for text and strokes on that tint. */
+  moss: string;
+  mossInk: string;
+  sea: string;
+  seaInk: string;
+  dusk: string;
+  duskInk: string;
+  clay: string;
+  clayInk: string;
+  honey: string;
+  honeyInk: string;
+  roseInk: string;
+  /** Mochi the sleepy river stone. */
+  mochi: string;
+  mochiHighlight: string;
 }
 
 export interface Settings {
@@ -401,88 +429,273 @@ export const NUMBER_PICNIC_ITEMS = [
 ];
 
 /**
- * Dedicated balloon palette for KeepyUppy with guaranteed contrast against both
- * light and dark theme backgrounds. These colors are chosen to stand out against:
- * - Light mode: primary (#A8D8EA - light blue), success (#B8E6B8 - light green)
- * - Dark mode: primary (#7FB1C1 - muted blue), success (#95C5A3 - muted green)
- *
- * Colors are warm/coral/peach/pink/purple tones that contrast well with blue backgrounds.
+ * Keepy Uppy balloon palette — calm matte botanical pigments (Pebble & Paper).
+ * Mid-tone so every balloon stays clearly distinct from both the light paper/well
+ * surfaces (Oat, Sea Glass, Stone) and the dim Dusk surfaces, without neon saturation.
+ * None of these match a palette's primary, success or cardBack token exactly.
  */
 export const BALLOON_PALETTE = [
-  '#FF8B7B', // Coral - high contrast against blue
-  '#FFB67B', // Peach - warm contrast
-  '#FFE17B', // Soft yellow - bright contrast
-  '#FFB6C1', // Pastel pink - gentle but distinct
-  '#DDA0DD', // Plum - purple contrast
-  '#C9B1FF', // Lavender - distinct from blue
-  '#FF9E9E', // Salmon pink - warm contrast
-  '#F4A460', // Sandy brown - earthy contrast
-  '#98FB98', // Mint green - fresh contrast
-  '#87CEFA', // Light sky blue - lighter than background
+  '#C98B6B', // Terracotta clay
+  '#C49A4C', // Honey ochre
+  '#C98F94', // Dusty rose
+  '#8FA67E', // Moss
+  '#7FA8A2', // Sea glass
+  '#8D97BE', // Dusk slate
+  '#A88AA6', // Heather plum
+  '#D0946F', // Apricot
+  '#9AA36F', // Olive sage
+  '#7E9BB5', // Harbour blue
 ] as const;
 
-export const PASTEL_COLORS: ThemeColors = {
-  background: '#FBF8F1',
-  surface: '#FFFFFF',
-  surfaceElevated: '#FFFFFF',
-  surfaceGame: '#FFFFFF',
-  sunken: '#F3EFE6',
-  line: '#E6E0D5',
-  outline: '#938B7F',
-  border: '#E6E0D5',
-  borderSubtle: '#EFEAE0',
-  text: '#3D444D',
-  textLight: '#5C636C',
-  sky: '#D9EDF5',
-  skyInk: '#2F6D85',
-  lavender: '#EEE5F6',
-  lavenderInk: '#664A86',
-  sage: '#DFF0DC',
-  sageInk: '#3B6E4A',
-  peach: '#FCE7DA',
-  peachInk: '#8E5230',
-  butter: '#FBF1D2',
-  rose: '#FBE3E7',
-  primary: '#A8D8EA',
-  secondary: '#FFB6C1',
-  accent: '#D4A9E6',
-  success: '#B8E6B8',
-  matched: '#DFF0DC',
-  danger: '#FCE7DA',
-  cardBack: '#E6E0D5',
-  cardFront: '#FFFFFF',
-  overlay: 'rgba(61, 68, 77, 0.36)',
+/** Botanical tints shared by every palette; each has a paired `${tint}Ink` token. */
+export type PebbleTint = 'moss' | 'sea' | 'dusk' | 'clay' | 'honey' | 'rose';
+
+export const PEBBLE_TINTS: readonly PebbleTint[] = ['moss', 'sea', 'dusk', 'clay', 'honey', 'rose'];
+
+/** Theme key of the readable ink paired with a tint (e.g. 'moss' → 'mossInk'). */
+export const tintInkKey = (tint: PebbleTint): `${PebbleTint}Ink` => `${tint}Ink`;
+
+// ─── Pebble & Paper sensory palettes ─────────────────────────────
+// Matte, warm and calm. No pure white or pure black anywhere. Every ink/fill pair is
+// verified in src/ui/contrast.test.ts (>= 4.5:1 text, >= 3:1 controls). See DESIGN.md.
+
+/** Oat — warm daylight. The default light palette. */
+export const OAT_COLORS: ThemeColors = {
+  // Paper layers
+  background: '#EFEAE1',
+  surface: '#F8F5EF',
+  surfaceElevated: '#F8F5EF',
+  surfaceGame: '#E5DFD3',
+  sunken: '#E5DFD3',
+  line: '#DAD2C4',
+  border: '#DAD2C4',
+  borderSubtle: '#E3DCD0',
+  lip: '#D6CDBD',
+  outline: '#827A6D',
+  // Ink
+  text: '#3A3F3B',
+  textLight: '#5C615B',
+  // Action pill
+  action: '#B9C7AC',
+  actionInk: '#2E3A2B',
+  actionLip: '#9DAD8F',
+  focus: '#6E80A8',
+  // Botanical tints and paired inks
+  moss: '#DCE3D3',
+  mossInk: '#4A6346',
+  sea: '#D5E2E0',
+  seaInk: '#3D615D',
+  dusk: '#DDDFEA',
+  duskInk: '#4D5679',
+  clay: '#EDD9CC',
+  clayInk: '#85513A',
+  honey: '#EFE2C3',
+  honeyInk: '#785D24',
+  rose: '#ECD9D8',
+  roseInk: '#844B4F',
+  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
+  sky: '#D5E2E0',
+  skyInk: '#3D615D',
+  lavender: '#DDDFEA',
+  lavenderInk: '#4D5679',
+  sage: '#DCE3D3',
+  sageInk: '#4A6346',
+  peach: '#EDD9CC',
+  peachInk: '#85513A',
+  butter: '#EFE2C3',
+  // Mochi
+  mochi: '#D9BFAE',
+  mochiHighlight: '#EAD8CB',
+  // Legacy semantic roles
+  primary: '#B9C7AC',
+  secondary: '#EDD9CC',
+  accent: '#DDDFEA',
+  success: '#C6D2BA',
+  matched: '#DCE3D3',
+  danger: '#EDD9CC',
+  cardBack: '#DDDFEA',
+  cardFront: '#F8F5EF',
+  overlay: 'rgba(58, 63, 59, 0.36)',
 };
 
-export const DARK_PASTEL_COLORS: ThemeColors = {
-  background: '#262A31',
-  surface: '#323741',
-  surfaceElevated: '#3B414D',
-  surfaceGame: '#323741',
-  sunken: '#292E36',
-  line: '#494F5A',
-  outline: '#958E85',
-  border: '#494F5A',
-  borderSubtle: '#3B414C',
-  text: '#ECE7DF',
-  textLight: '#B9B3AA',
-  sky: '#344B57',
-  skyInk: '#8CC7DC',
-  lavender: '#443851',
-  lavenderInk: '#DCC1F1',
-  sage: '#344B3E',
-  sageInk: '#B3DCB7',
-  peach: '#503B32',
-  peachInk: '#F2BB9C',
-  butter: '#493F2E',
-  rose: '#4C3745',
-  primary: '#8CC7DC',
-  secondary: '#D59CB2',
-  accent: '#B28DC7',
-  success: '#95C5A3',
-  matched: '#8B9099',
-  danger: '#F2BB9C',
-  cardBack: '#4A4E57',
-  cardFront: '#E9E4DC',
-  overlay: 'rgba(0, 0, 0, 0.5)',
+/** Dusk — evening light that stays dim. The dark palette. */
+export const DUSK_COLORS: ThemeColors = {
+  // Paper layers
+  background: '#1F2328',
+  surface: '#2A2F35',
+  surfaceElevated: '#2A2F35',
+  surfaceGame: '#181B1F',
+  sunken: '#181B1F',
+  line: '#3A4048',
+  border: '#3A4048',
+  borderSubtle: '#30353C',
+  lip: '#14171A',
+  outline: '#8A857D',
+  // Ink
+  text: '#E4DFD6',
+  textLight: '#A8A39A',
+  // Action pill
+  action: '#93A684',
+  actionInk: '#1B2418',
+  actionLip: '#6E8061',
+  focus: '#9FB0D8',
+  // Botanical tints and paired inks
+  moss: '#323E2F',
+  mossInk: '#C1D3B6',
+  sea: '#2C3D3C',
+  seaInk: '#B3D2CD',
+  dusk: '#333950',
+  duskInk: '#C3CAE6',
+  clay: '#47362D',
+  clayInk: '#E6C2AD',
+  honey: '#47402F',
+  honeyInk: '#E4D2A2',
+  rose: '#463439',
+  roseInk: '#E5BEC1',
+  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
+  sky: '#2C3D3C',
+  skyInk: '#B3D2CD',
+  lavender: '#333950',
+  lavenderInk: '#C3CAE6',
+  sage: '#323E2F',
+  sageInk: '#C1D3B6',
+  peach: '#47362D',
+  peachInk: '#E6C2AD',
+  butter: '#47402F',
+  // Mochi
+  mochi: '#8C7B70',
+  mochiHighlight: '#A39184',
+  // Legacy semantic roles
+  primary: '#93A684',
+  secondary: '#47362D',
+  accent: '#333950',
+  success: '#7F936F',
+  matched: '#323E2F',
+  danger: '#47362D',
+  cardBack: '#333950',
+  cardFront: '#2A2F35',
+  overlay: 'rgba(16, 18, 20, 0.6)',
 };
+
+/** Sea Glass — cool, quiet and airy. */
+export const SEAGLASS_COLORS: ThemeColors = {
+  // Paper layers
+  background: '#E3EBE9',
+  surface: '#F0F5F3',
+  surfaceElevated: '#F0F5F3',
+  surfaceGame: '#D5E0DD',
+  sunken: '#D5E0DD',
+  line: '#C8D6D2',
+  border: '#C8D6D2',
+  borderSubtle: '#D3DFDB',
+  lip: '#C0CFCA',
+  outline: '#6C7D7A',
+  // Ink
+  text: '#30403F',
+  textLight: '#506160',
+  // Action pill
+  action: '#AFCBC4',
+  actionInk: '#203A36',
+  actionLip: '#90B0A8',
+  focus: '#5F76A5',
+  // Botanical tints and paired inks
+  moss: '#D6E4D6',
+  mossInk: '#3F6447',
+  sea: '#CFE3E1',
+  seaInk: '#335F5B',
+  dusk: '#D7DDEB',
+  duskInk: '#475680',
+  clay: '#E8DBD3',
+  clayInk: '#7A5242',
+  honey: '#E9E3CB',
+  honeyInk: '#6C5D2C',
+  rose: '#E7DADD',
+  roseInk: '#7B4C57',
+  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
+  sky: '#CFE3E1',
+  skyInk: '#335F5B',
+  lavender: '#D7DDEB',
+  lavenderInk: '#475680',
+  sage: '#D6E4D6',
+  sageInk: '#3F6447',
+  peach: '#E8DBD3',
+  peachInk: '#7A5242',
+  butter: '#E9E3CB',
+  // Mochi
+  mochi: '#BFD0D6',
+  mochiHighlight: '#D7E3E7',
+  // Legacy semantic roles
+  primary: '#AFCBC4',
+  secondary: '#E8DBD3',
+  accent: '#D7DDEB',
+  success: '#BCD3BF',
+  matched: '#D6E4D6',
+  danger: '#E8DBD3',
+  cardBack: '#D7DDEB',
+  cardFront: '#F0F5F3',
+  overlay: 'rgba(48, 64, 63, 0.36)',
+};
+
+/** Stone — low colour, for colour-sensitive play. */
+export const STONE_COLORS: ThemeColors = {
+  // Paper layers
+  background: '#E9E7E3',
+  surface: '#F4F3F0',
+  surfaceElevated: '#F4F3F0',
+  surfaceGame: '#DEDBD5',
+  sunken: '#DEDBD5',
+  line: '#D1CDC6',
+  border: '#D1CDC6',
+  borderSubtle: '#DCD9D3',
+  lip: '#CBC7BF',
+  outline: '#7A7874',
+  // Ink
+  text: '#3A3A39',
+  textLight: '#5D5C59',
+  // Action pill
+  action: '#CFCCC4',
+  actionInk: '#2E2E2D',
+  actionLip: '#B3AFA6',
+  focus: '#6B707E',
+  // Botanical tints and paired inks
+  moss: '#DEE0D9',
+  mossInk: '#4D5449',
+  sea: '#DBDFDE',
+  seaInk: '#4A5553',
+  dusk: '#DCDDE2',
+  duskInk: '#4E505B',
+  clay: '#E3DDD9',
+  clayInk: '#5D544F',
+  honey: '#E4E0D5',
+  honeyInk: '#5B5546',
+  rose: '#E3DCDB',
+  roseInk: '#5D5151',
+  // Legacy accent aliases (sky = sea, lavender = dusk, sage = moss, peach = clay, butter = honey)
+  sky: '#DBDFDE',
+  skyInk: '#4A5553',
+  lavender: '#DCDDE2',
+  lavenderInk: '#4E505B',
+  sage: '#DEE0D9',
+  sageInk: '#4D5449',
+  peach: '#E3DDD9',
+  peachInk: '#5D544F',
+  butter: '#E4E0D5',
+  // Mochi
+  mochi: '#CDC8C1',
+  mochiHighlight: '#DFDBD5',
+  // Legacy semantic roles
+  primary: '#CFCCC4',
+  secondary: '#E3DDD9',
+  accent: '#DCDDE2',
+  success: '#CDD0C6',
+  matched: '#DEE0D9',
+  danger: '#E3DDD9',
+  cardBack: '#DCDDE2',
+  cardFront: '#F4F3F0',
+  overlay: 'rgba(58, 58, 57, 0.36)',
+};
+/** Backwards-compatible alias for the default light palette (Oat). */
+export const PASTEL_COLORS: ThemeColors = OAT_COLORS;
+
+/** Backwards-compatible alias for the dark palette (Dusk). */
+export const DARK_PASTEL_COLORS: ThemeColors = DUSK_COLORS;

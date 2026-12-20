@@ -31,12 +31,15 @@ export interface BallColorScheme {
   name: string;
 }
 
+// Pebble & Paper botanical pigments: a pale matte fill with a mid-tone ring of the same tint.
+// Names are kept stable for saved preferences and tests (Ocean = sea, Mint = moss,
+// Sunset = honey, Lavender = dusk slate).
 export const defaultColorSchemes: BallColorScheme[] = [
-  { primary: '#B4D7E8', accent: '#7FB3D5', name: 'Ocean' },
-  { primary: '#F5C6D6', accent: '#E8A4C9', name: 'Rose' },
-  { primary: '#C8E6C9', accent: '#A5D6A7', name: 'Mint' },
-  { primary: '#FFE0B2', accent: '#FFCC80', name: 'Sunset' },
-  { primary: '#E1BEE7', accent: '#CE93D8', name: 'Lavender' },
+  { primary: '#D5E2E0', accent: '#9FBDB8', name: 'Ocean' },
+  { primary: '#ECD9D8', accent: '#C9A3A5', name: 'Rose' },
+  { primary: '#DCE3D3', accent: '#A9B99C', name: 'Mint' },
+  { primary: '#EFE2C3', accent: '#D1B985', name: 'Sunset' },
+  { primary: '#DDDFEA', accent: '#A9AFC8', name: 'Lavender' },
 ];
 
 interface BreathingBallProps {

@@ -128,6 +128,6 @@ describe('ui animations hooks', () => {
     const toValues = (Animated.timing as jest.Mock).mock.calls.map(
       ([, config]) => (config as { toValue: number }).toValue,
     );
-    expect(toValues).toEqual(expect.arrayContaining([0.96, 1]));
+    expect(toValues).toEqual(expect.arrayContaining([0.98, 1]));
   });
 });
