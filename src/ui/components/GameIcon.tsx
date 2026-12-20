@@ -384,6 +384,63 @@ function renderGameIcon(gameId: GameId, color: string): React.ReactNode {
           <Path d='M9 55h46' stroke={SOFT_GREEN} strokeWidth='3' strokeLinecap='round' />
         </G>
       );
+    case 'domino-trail':
+      return (
+        <G>
+          <Path
+            d='M8 52c14 3 34 3 48 0'
+            fill='none'
+            stroke={SOFT_GREEN}
+            strokeWidth='3'
+            strokeLinecap='round'
+          />
+          <G transform='rotate(28 21 44)'>
+            <Rect
+              x='13'
+              y='20'
+              width='13'
+              height='28'
+              rx='3'
+              fill={SOFT_PINK}
+              stroke={INK}
+              strokeWidth='2'
+            />
+            <Path d='M16 34h7' stroke={INK} strokeWidth='1.5' strokeLinecap='round' opacity={0.5} />
+          </G>
+          <G transform='rotate(14 34 45)'>
+            <Rect
+              x='27'
+              y='18'
+              width='13'
+              height='30'
+              rx='3'
+              fill={SOFT_YELLOW}
+              stroke={INK}
+              strokeWidth='2'
+            />
+            <Path d='M30 33h7' stroke={INK} strokeWidth='1.5' strokeLinecap='round' opacity={0.5} />
+          </G>
+          <G>
+            <Rect
+              x='42'
+              y='17'
+              width='13'
+              height='31'
+              rx='3'
+              fill={SOFT_BLUE}
+              stroke={INK}
+              strokeWidth='2'
+            />
+            <Path
+              d='M45 32.5h7'
+              stroke={INK}
+              strokeWidth='1.5'
+              strokeLinecap='round'
+              opacity={0.5}
+            />
+          </G>
+        </G>
+      );
     default:
       return assertNever(gameId);
   }

@@ -125,4 +125,22 @@ export const GAME_OUTCOMES = {
     usabilityIndicators: ['Can add and remove items', 'Can complete without dragging'],
     accessibilityAndSensoryAssumptions: ['Tap input supplements dragging', 'No forced timer'],
   },
+  'domino-trail': {
+    mode: 'creative-play',
+    immediateTarget: null,
+    completionMeaning:
+      'The child decides when their domino trail is ready to build, topple, or reset.',
+    prohibitedClaims: [...NO_THERAPY_CLAIMS, 'creative quality or correctness'],
+    recordPerformance: false,
+    usabilityIndicators: [
+      'Can draw or stamp a domino track',
+      'Can push and reset dominoes without dragging',
+      'Can undo or clear deliberately',
+    ],
+    accessibilityAndSensoryAssumptions: [
+      'One-tap shapes and Push button supplement dragging',
+      'Reduced motion and optional slow speed are respected',
+      'Sound is optional',
+    ],
+  },
 } as const satisfies Record<GameId, GameOutcomeDefinition>;

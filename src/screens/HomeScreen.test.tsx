@@ -99,7 +99,7 @@ describe('HomeScreen', () => {
     const screen = render(<HomeScreen />);
     expect(screen.getByRole('header', { name: 'Hello!' })).toBeTruthy();
     expect(screen.getByText('What shall we play?')).toBeTruthy();
-    expect(screen.getAllByTestId(/^home-game-/)).toHaveLength(9);
+    expect(screen.getAllByTestId(/^home-game-/)).toHaveLength(10);
     expect(screen.getByRole('button', { name: 'Memory Snap. Find matching pairs' })).toBeTruthy();
     expect(screen.queryByText('Find matching pairs')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();

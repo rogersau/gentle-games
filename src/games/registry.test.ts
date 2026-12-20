@@ -39,6 +39,7 @@ describe('game registry', () => {
       'breathing-garden': APP_ROUTES.BreathingGarden,
       'pattern-train': APP_ROUTES.PatternTrain,
       'number-picnic': APP_ROUTES.NumberPicnic,
+      'domino-trail': APP_ROUTES.DominoTrail,
     });
 
     for (const game of GAME_REGISTRY) {
@@ -184,6 +185,15 @@ describe('game registry', () => {
         descriptionKey: 'games.numberPicnic.description',
         accentColor: PASTEL_COLORS.success,
         isUnfinished: true,
+        launchMode: 'direct',
+      },
+      {
+        id: 'domino-trail',
+        route: APP_ROUTES.DominoTrail,
+        nameKey: 'games.dominoTrail.name',
+        descriptionKey: 'games.dominoTrail.description',
+        accentColor: PASTEL_COLORS.peach,
+        isUnfinished: false,
         launchMode: 'direct',
       },
     ]);
