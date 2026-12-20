@@ -1,8 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { NavigationContainer, NavigationState } from '@react-navigation/native';
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+  NavigationState,
+} from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Initialize i18n before app renders
@@ -13,8 +18,15 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { initializeSounds, unloadSounds } from './src/utils/sounds';
 import { installPwaBackNavigationGuard } from './src/utils/pwaBackGuard';
 import { trackScreenView } from './src/utils/analytics';
-import { PASTEL_COLORS } from './src/types';
-import { SystemMotionProvider, useReducedMotion, useThemeColors } from './src/utils/theme';
+import { DUSK_COLORS, OAT_COLORS } from './src/types';
+import {
+  SystemColorSchemeProvider,
+  SystemMotionProvider,
+  useReducedMotion,
+  useSyncSystemColorScheme,
+  useSystemColorScheme,
+  useThemeColors,
+} from './src/utils/theme';
 import { useFonts } from './src/ui/fonts';
 import { GentleErrorBoundary } from './src/components/GentleErrorBoundary';
 import { installPwaInteractionGuards } from './src/utils/pwaInteractionGuards';
@@ -94,11 +106,16 @@ const STACK_SCREENS: ReadonlyArray<{
   { name: APP_ROUTES.DominoTrail, component: DominoTrailScreen },
 ];
 
-const LoadingScreen: React.FC<{ background?: string }> = ({ background }) => (
-  <View style={[styles.loadingContainer, background ? { backgroundColor: background } : undefined]}>
-    <ActivityIndicator size='large' color={LOADING_SPINNER_COLOR} />
-  </View>
-);
+const LoadingScreen: React.FC<{ background?: string }> = ({ background }) => {
+  const systemScheme = useSystemColorScheme();
+  const palette = systemScheme === 'dark' ? DUSK_COLORS : OAT_COLORS;
+  const spinnerColor = palette.mossInk ?? palette.action ?? palette.primary;
+  return (
+    <View style={[styles.loadingContainer, { backgroundColor: background ?? palette.background }]}>
+      <ActivityIndicator size='large' color={spinnerColor} />
+    </View>
+  );
+};
 
 /**
  * Extract the active route name from the navigation state.
@@ -115,10 +132,11 @@ const AppNavigator: React.FC = () => {
   // Only Dusk is a dim palette; Oat, Sea Glass and Stone keep dark status-bar icons.
   const statusBarIsLight = isDark ?? resolvedMode === 'dark';
   const reducedMotion = useReducedMotion();
+  const syncSystemColorScheme = useSyncSystemColorScheme();
   const routeNameRef = useRef<AppRouteName | undefined>(undefined);
 
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     let metaTag = document.querySelector('meta[name="theme-color"]');
     if (!metaTag) {
       metaTag = document.createElement('meta');
@@ -126,19 +144,47 @@ const AppNavigator: React.FC = () => {
       document.head.appendChild(metaTag);
     }
     metaTag.setAttribute('content', colors.background);
-  }, [colors.background]);
-
-  const handleStateChange = useCallback((state: NavigationState | undefined) => {
-    const currentRouteName = getActiveRouteName(state);
-    const typedRouteName = isAppRouteName(currentRouteName) ? currentRouteName : undefined;
-    if (typedRouteName && typedRouteName !== routeNameRef.current) {
-      trackScreenView(typedRouteName);
+    if (document.documentElement) {
+      document.documentElement.style.backgroundColor = colors.background;
+      document.documentElement.style.colorScheme = statusBarIsLight ? 'dark' : 'light';
     }
-    routeNameRef.current = typedRouteName;
-  }, []);
+    if (document.body) {
+      document.body.style.backgroundColor = colors.background;
+    }
+  }, [colors.background, statusBarIsLight]);
+
+  const navigationTheme = useMemo(() => {
+    const base = statusBarIsLight ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      dark: statusBarIsLight,
+      colors: {
+        ...base.colors,
+        primary: colors.action ?? colors.primary,
+        background: colors.background,
+        card: colors.surface ?? colors.background,
+        text: colors.text,
+        border: colors.line ?? colors.border ?? base.colors.border,
+        notification: colors.clay ?? colors.secondary ?? base.colors.notification,
+      },
+    };
+  }, [statusBarIsLight, colors]);
+
+  const handleStateChange = useCallback(
+    (state: NavigationState | undefined) => {
+      syncSystemColorScheme();
+      const currentRouteName = getActiveRouteName(state);
+      const typedRouteName = isAppRouteName(currentRouteName) ? currentRouteName : undefined;
+      if (typedRouteName && typedRouteName !== routeNameRef.current) {
+        trackScreenView(typedRouteName);
+      }
+      routeNameRef.current = typedRouteName;
+    },
+    [syncSystemColorScheme],
+  );
 
   return (
-    <NavigationContainer onStateChange={handleStateChange}>
+    <NavigationContainer theme={navigationTheme} onStateChange={handleStateChange}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -194,11 +240,13 @@ export const AppContent: React.FC = () => {
   }
 
   return (
-    <SystemMotionProvider>
-      <ParentTimerProvider>
-        <AppNavigator />
-      </ParentTimerProvider>
-    </SystemMotionProvider>
+    <SystemColorSchemeProvider>
+      <SystemMotionProvider>
+        <ParentTimerProvider>
+          <AppNavigator />
+        </ParentTimerProvider>
+      </SystemMotionProvider>
+    </SystemColorSchemeProvider>
   );
 };
 
@@ -230,16 +278,11 @@ export default function App() {
   );
 }
 
-// Before settings load we cannot know the chosen palette, so the loading screen rests on calm
-// Oat paper with a moss-ink spinner (>= 3:1 on Oat paper, never a bright accent).
-const LOADING_SPINNER_COLOR =
-  PASTEL_COLORS.mossInk ?? PASTEL_COLORS.action ?? PASTEL_COLORS.primary;
-
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: PASTEL_COLORS.background,
+    backgroundColor: OAT_COLORS.background,
   },
 });

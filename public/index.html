@@ -49,11 +49,18 @@
         margin: 0;
         overscroll-behavior: none;
         -webkit-text-size-adjust: 100%;
+        background: #efeae1;
+        color-scheme: light dark;
       }
       /* These styles disable body scrolling if you are using <ScrollView> */
       body {
         overflow: hidden;
-        background: #fffef7;
+      }
+      @media (prefers-color-scheme: dark) {
+        html,
+        body {
+          background: #1f2328;
+        }
       }
       /* These styles make the root element full-height */
       #root {

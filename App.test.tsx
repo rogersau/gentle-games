@@ -9,6 +9,7 @@ import { reconcileObservability } from './src/utils/observabilityBootstrap';
 import { initializeSounds, unloadSounds } from './src/utils/sounds';
 
 const mockNavigationContainer = jest.fn();
+const mockSyncSystemColorScheme = jest.fn();
 const renderedScreenNames: string[] = [];
 
 jest.mock('expo-splash-screen', () => ({
@@ -33,14 +34,22 @@ jest.mock('./src/ui/fonts', () => ({
 
 jest.mock('./src/utils/theme', () => ({
   useReducedMotion: () => false,
+  SystemColorSchemeProvider: ({ children }: { children: React.ReactNode }) => children,
   SystemMotionProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSystemColorScheme: jest.fn(() => 'light'),
+  useSyncSystemColorScheme: () => mockSyncSystemColorScheme,
   useThemeColors: jest.fn(() => ({
     resolvedMode: 'light',
+    isDark: false,
     colors: {
       background: '#ffffff',
+      surface: '#f8f5ef',
       text: '#000000',
       textLight: '#666666',
       primary: '#4A90E2',
+      action: '#B9C7AC',
+      line: '#DAD2C4',
+      clay: '#EDD9CC',
     },
   })),
 }));
@@ -71,12 +80,17 @@ jest.mock('posthog-react-native', () => ({
   PostHogProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-jest.mock('@react-navigation/native', () => ({
-  NavigationContainer: (props: { children: React.ReactNode }) => {
-    mockNavigationContainer(props);
-    return props.children;
-  },
-}));
+jest.mock('@react-navigation/native', () => {
+  const actual = jest.requireActual('@react-navigation/native');
+  return {
+    DefaultTheme: actual.DefaultTheme,
+    DarkTheme: actual.DarkTheme,
+    NavigationContainer: (props: { children: React.ReactNode }) => {
+      mockNavigationContainer(props);
+      return props.children;
+    },
+  };
+});
 
 jest.mock('@react-navigation/stack', () => ({
   createStackNavigator: () => {
@@ -341,6 +355,76 @@ describe('AppContent observability bootstrap', () => {
     expect(mockedTrackScreenView).toHaveBeenCalledTimes(2);
     expect(mockedTrackScreenView).toHaveBeenNthCalledWith(1, APP_ROUTES.Home);
     expect(mockedTrackScreenView).toHaveBeenNthCalledWith(2, APP_ROUTES.Settings);
+    expect(mockSyncSystemColorScheme).toHaveBeenCalledTimes(3);
+  });
+
+  it('passes a matching dark navigation theme when Dusk is active', async () => {
+    const { useThemeColors } = require('./src/utils/theme') as {
+      useThemeColors: jest.Mock;
+    };
+    useThemeColors.mockReturnValueOnce({
+      resolvedMode: 'dark',
+      isDark: true,
+      colors: {
+        background: '#1F2328',
+        surface: '#2A2F35',
+        text: '#E4DFD6',
+        textLight: '#A8A39A',
+        primary: '#93A684',
+        action: '#93A684',
+        line: '#3A4048',
+        clay: '#47362D',
+      },
+    });
+
+    const screen = render(<AppContent />);
+    expect(await screen.findByText('Settings')).toBeTruthy();
+
+    const navProps = mockNavigationContainer.mock.calls.at(-1)?.[0];
+    expect(navProps?.theme?.dark).toBe(true);
+    expect(navProps?.theme?.colors?.background).toBe('#1F2328');
+    expect(navProps?.theme?.colors?.card).toBe('#2A2F35');
+  });
+
+  it('syncs web theme-color, document background, and colorScheme with active palette', async () => {
+    const { Platform } = require('react-native') as typeof import('react-native');
+    const originalOS = Platform.OS;
+    const originalDocument = (globalThis as Record<string, unknown>).document;
+    const { useThemeColors } = require('./src/utils/theme') as { useThemeColors: jest.Mock };
+    const metaTag = { setAttribute: jest.fn() };
+    const doc = {
+      querySelector: jest.fn(() => metaTag),
+      documentElement: { style: { backgroundColor: '', colorScheme: '' } },
+      body: { style: { backgroundColor: '' } },
+    };
+    (globalThis as Record<string, unknown>).document = doc;
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    useThemeColors.mockReturnValueOnce({
+      resolvedMode: 'dark',
+      isDark: true,
+      colors: {
+        background: '#1F2328',
+        surface: '#2A2F35',
+        text: '#E4DFD6',
+        textLight: '#A8A39A',
+        primary: '#93A684',
+        action: '#93A684',
+        line: '#3A4048',
+        clay: '#47362D',
+      },
+    });
+
+    try {
+      const screen = render(<AppContent />);
+      expect(await screen.findByText('Settings')).toBeTruthy();
+      expect(metaTag.setAttribute).toHaveBeenCalledWith('content', '#1F2328');
+      expect(doc.documentElement.style.backgroundColor).toBe('#1F2328');
+      expect(doc.documentElement.style.colorScheme).toBe('dark');
+      expect(doc.body.style.backgroundColor).toBe('#1F2328');
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: originalOS, configurable: true });
+      (globalThis as Record<string, unknown>).document = originalDocument;
+    }
   });
 
   it('waits for hydration and enabled sound before loading players, then unloads on mute', async () => {
