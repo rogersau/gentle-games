@@ -13,6 +13,11 @@ describe('native app configuration', () => {
   ])('references an existing %s', (_label, assetPath) => {
     expect(fs.existsSync(path.resolve(projectRoot, assetPath))).toBe(true);
   });
+
+  it('installs expo-system-ui whenever userInterfaceStyle is automatic for Android support', () => {
+    expect(appConfig.userInterfaceStyle).toBe('automatic');
+    expect(packageJson.dependencies['expo-system-ui']).toBeTruthy();
+  });
 });
 
 describe('release builds', () => {
