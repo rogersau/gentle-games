@@ -1,10 +1,9 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ViewStyle } from 'react-native';
+import { StyleSheet, View, Text, Pressable, ViewStyle } from 'react-native';
 import { useMemo } from 'react';
 import { useThemeColors } from '../../utils/theme';
-import { Space, Radius, TypeStyle, HitTarget } from '../tokens';
+import { Space, Radius, TypeStyle, HitTarget, tonalLip } from '../tokens';
 import { ThemeColors } from '../../types';
-import { ResolvedThemeMode } from '../../utils/theme';
 import { useTranslation } from 'react-i18next';
 
 interface AppHeaderProps {
@@ -29,17 +28,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   rightAction,
   style,
 }) => {
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors } = useThemeColors();
   const { t } = useTranslation();
-  const styles = useMemo(() => createStyles(colors, resolvedMode), [colors, resolvedMode]);
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const lipColor = colors.lip ?? colors.border;
 
   const displayedBackLabel = backLabel ?? t('common.back');
 
   return (
     <View style={[styles.container, style]}>
       {onBack ? (
-        <TouchableOpacity
-          style={styles.backButton}
+        <Pressable
+          style={({ pressed }) => [styles.backButton, tonalLip(lipColor, pressed)]}
           onPress={onBack}
           accessibilityLabel={t('common.back')}
           accessibilityRole='button'
@@ -47,7 +47,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           pressRetentionOffset={HEADER_PRESS_RETENTION}
         >
           <Text style={styles.backText}>{displayedBackLabel}</Text>
-        </TouchableOpacity>
+        </Pressable>
       ) : (
         <View style={styles.placeholder} />
       )}
@@ -71,25 +71,26 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   );
 };
 
-const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
+// Pebble & Paper header: paper background, hairline divider, Back pill on the top-left.
+const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: {
-      height: 60,
+      minHeight: 72,
       flexShrink: 0,
       paddingHorizontal: Space.base,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       borderBottomWidth: 1,
-      borderBottomColor: colors.borderSubtle,
+      borderBottomColor: colors.line ?? colors.borderSubtle ?? colors.border,
       backgroundColor: colors.background,
     },
     backButton: {
       minWidth: 72,
-      minHeight: HitTarget.min,
+      minHeight: HitTarget.button,
       borderRadius: Radius.full,
-      borderWidth: 2,
-      borderColor: colors.border,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border,
       backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
@@ -97,11 +98,10 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
     },
     backText: {
       ...TypeStyle.buttonSm,
-      color: resolvedMode === 'dark' ? colors.text : colors.text,
+      color: colors.text,
     },
     title: {
-      ...TypeStyle.h3,
-      fontSize: 20,
+      ...TypeStyle.title,
       color: colors.text,
       flex: 1,
       textAlign: 'center',

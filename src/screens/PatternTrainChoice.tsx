@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { GamePicture } from '../ui/components/GamePicture';
 import { useThemeColors } from '../utils/theme';
-import { HitTarget } from '../ui/tokens';
+import { HitTarget, Lip, Radius } from '../ui/tokens';
 import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 
 interface PatternTrainChoiceProps {
@@ -120,10 +120,14 @@ export function PatternTrainChoice({
                 width: size,
                 height: size,
                 backgroundColor: highlighted
-                  ? (colors.sky ?? colors.primary)
-                  : colors.surfaceElevated,
-                borderColor: highlighted ? (colors.skyInk ?? colors.text) : colors.border,
-                borderWidth: highlighted ? 3 : 2,
+                  ? (colors.moss ?? colors.sage ?? colors.success ?? colors.primary)
+                  : (colors.surface ?? colors.surfaceElevated),
+                borderColor: highlighted
+                  ? (colors.mossInk ?? colors.sageInk ?? colors.text)
+                  : (colors.line ?? colors.border),
+                borderBottomColor: highlighted
+                  ? (colors.mossInk ?? colors.sageInk ?? colors.text)
+                  : (colors.lip ?? colors.border),
               },
             ]}
           >
@@ -139,7 +143,15 @@ const webDragStyle = { touchAction: 'none' } as ViewStyle;
 
 const styles = StyleSheet.create({
   button: { minHeight: HitTarget.min, justifyContent: 'center' },
-  picture: { alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2 },
+  // Paper choice card: 2px ring plus a 3px tonal lip, no shadow. Same border space in every
+  // state so a highlight never moves content.
+  picture: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.control,
+    borderWidth: 2,
+    borderBottomWidth: Lip.width,
+  },
   dimmed: { opacity: 0.45 },
   pressed: { opacity: 0.85 },
 });

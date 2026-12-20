@@ -23,7 +23,8 @@ import {
   stepBalloons,
   tapBalloon,
 } from '../utils/keepyUppyLogic';
-import { ResolvedThemeMode, useThemeColors } from '../utils/theme';
+import { useThemeColors } from '../utils/theme';
+import { Radius } from '../ui/tokens';
 import { useTranslation } from 'react-i18next';
 import { ThemeColors } from '../types';
 
@@ -73,9 +74,10 @@ export const KeepyUppyBoard = forwardRef<KeepyUppyBoardRef, KeepyUppyBoardProps>
     },
     ref,
   ) => {
-    const { colors, resolvedMode } = useThemeColors();
+    const { colors, resolvedMode, isDark: themeIsDark } = useThemeColors();
+    const isDark = themeIsDark ?? resolvedMode === 'dark';
     const { t } = useTranslation();
-    const styles = useMemo(() => createStyles(colors, resolvedMode), [colors, resolvedMode]);
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const createBoardBalloon = useCallback(
       () => createBalloon(bounds, { colors, resolvedMode }),
       [bounds, colors, resolvedMode],
@@ -319,12 +321,22 @@ export const KeepyUppyBoard = forwardRef<KeepyUppyBoardRef, KeepyUppyBoardProps>
   },
 );
 
-const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
-  StyleSheet.create({
+// Pebble & Paper sky well: matte sea-glass sky, a pale honey sun, paper clouds and a moss
+// meadow with a tonal lip. Every tone comes from the active palette (with legacy fallbacks
+// so partial test themes still render).
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const paper = colors.surface ?? colors.cardFront ?? '#F8F5EF';
+  const sky = colors.sea ?? colors.sky ?? colors.surfaceGame ?? colors.background;
+  const sun = colors.honey ?? colors.butter ?? paper;
+  const sunRing = colors.honeyInk ?? colors.line ?? colors.textLight;
+  const meadow = colors.moss ?? colors.sage ?? colors.success;
+  const meadowLip = colors.mossInk ?? colors.sageInk ?? colors.cardBack;
+  const line = colors.line ?? colors.border ?? colors.matched;
+  return StyleSheet.create({
     board: {
-      borderRadius: 20,
+      borderRadius: Radius.well,
       overflow: 'hidden',
-      backgroundColor: colors.sky,
+      backgroundColor: sky,
       position: 'relative',
     },
     sun: {
@@ -334,15 +346,16 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
       width: 38,
       height: 38,
       borderRadius: 19,
-      backgroundColor: colors.butter,
-      opacity: 0.9,
-      borderWidth: 3,
-      borderColor: `${colors.success}80`,
+      backgroundColor: sun,
+      opacity: isDark ? 0.7 : 0.9,
+      borderWidth: 2,
+      borderColor: sunRing,
     },
     cloud: {
       position: 'absolute',
-      backgroundColor: `${colors.cardFront}${resolvedMode === 'dark' ? '30' : 'B3'}`,
-      borderRadius: 20,
+      backgroundColor: paper,
+      opacity: isDark ? 0.35 : 0.75,
+      borderRadius: Radius.lg,
     },
     cloud1: {
       width: 70,
@@ -368,9 +381,9 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
       right: 0,
       bottom: 0,
       height: GROUND_HEIGHT,
-      backgroundColor: colors.sage,
+      backgroundColor: meadow,
       borderTopWidth: 3,
-      borderTopColor: colors.cardBack,
+      borderTopColor: meadowLip,
     },
     grassStripe: {
       position: 'absolute',
@@ -378,7 +391,8 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
       right: 0,
       top: 0,
       height: 8,
-      backgroundColor: `${colors.cardFront}40`,
+      backgroundColor: paper,
+      opacity: isDark ? 0.12 : 0.3,
     },
     balloonHitArea: {
       position: 'absolute',
@@ -390,7 +404,7 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1.5,
-      borderColor: `${colors.text}1A`,
+      borderColor: line,
     },
     balloonShine: {
       position: 'absolute',
@@ -398,8 +412,9 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
       left: 10,
       width: 16,
       height: 16,
-      borderRadius: 100,
-      backgroundColor: `${colors.cardFront}73`,
+      borderRadius: Radius.full,
+      backgroundColor: paper,
+      opacity: isDark ? 0.25 : 0.45,
     },
     balloonKnot: {
       width: 0,
@@ -413,6 +428,7 @@ const createStyles = (colors: ThemeColors, resolvedMode: ResolvedThemeMode) =>
     balloonString: {
       width: 1.5,
       height: BALLOON_STRING_HEIGHT,
-      backgroundColor: colors.matched,
+      backgroundColor: colors.outline ?? line,
     },
   });
+};

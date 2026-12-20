@@ -157,11 +157,13 @@ jest.mock('react-i18next', () => ({
         'settings.language.title': 'Language',
         'settings.language.description': 'Choose your preferred language',
         'settings.appearance.title': 'Appearance',
-        'settings.appearance.light': 'Light',
-        'settings.appearance.dark': 'Dark',
-        'settings.appearance.system': 'System',
+        'settings.appearance.light': 'Oat',
+        'settings.appearance.dark': 'Dusk',
+        'settings.appearance.seaglass': 'Sea Glass',
+        'settings.appearance.stone': 'Stone',
+        'settings.appearance.system': 'Match device',
         'settings.appearance.description':
-          'Soft pastel tones are used in both light and dark modes',
+          'Choose the calm paper palette that feels most comfortable.',
         'settings.cardPreview.label': 'Show Card Preview',
         'settings.memorySnap.title': 'Memory Snap',
         'settings.numberPicnic.title': 'Number Picnic',
@@ -476,7 +478,7 @@ jest.mock('expo-audio', () => ({
   })),
 }));
 
-// Mock @expo-google-fonts/nunito
-jest.mock('@expo-google-fonts/nunito', () => ({
+// Mock @expo-google-fonts/lexend
+jest.mock('@expo-google-fonts/lexend', () => ({
   useFonts: jest.fn(() => [true, null]),
 }));

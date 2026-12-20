@@ -1,29 +1,36 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../../context/SettingsContext';
 import { useThemeColors } from '../../utils/theme';
-import { Shadow, Space, TypeStyle } from '../tokens';
+import { HitTarget, Radius, Space, TypeStyle, tonalLip } from '../tokens';
 
-/** The same visible exit and sound control in every activity. */
+/**
+ * The same visible exit and sound control in every activity (Pebble & Paper top bar).
+ * Home always sits top-left and Sound top-right; both are paper sheets with a tonal lip.
+ * When sound is on, the control takes the calm moss tint and its paired ink.
+ */
 export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ title, onBack }) => {
   const { t } = useTranslation();
   const { colors } = useThemeColors();
   const { settings, updateSettings } = useSettings();
   const soundEnabled = settings.soundEnabled === true;
-  const soundInk = soundEnabled ? colors.skyInk : colors.text;
-  const controlStyle = [
-    styles.control,
-    Shadow.sm,
-    { backgroundColor: colors.surface, borderColor: colors.line },
-  ];
+  const line = colors.line ?? colors.border;
+  const lip = colors.lip ?? colors.border;
+  const mossFill = colors.moss ?? colors.sage ?? colors.surface;
+  const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
+  const soundInk = soundEnabled ? mossInk : colors.text;
 
   return (
     <View style={[styles.header, { backgroundColor: colors.background }]}>
-      <TouchableOpacity
+      <Pressable
         onPress={onBack}
-        style={controlStyle}
+        style={({ pressed }) => [
+          styles.control,
+          { backgroundColor: colors.surface, borderColor: line },
+          tonalLip(lip, pressed),
+        ]}
         accessibilityRole='button'
         accessibilityLabel={t('common.home')}
         testID='game-home'
@@ -38,8 +45,10 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
             strokeLinejoin='round'
           />
         </Svg>
-        <Text style={[styles.label, { color: colors.text }]}>{t('common.home')}</Text>
-      </TouchableOpacity>
+        <Text style={[styles.label, { color: colors.text }]} numberOfLines={1}>
+          {t('common.home')}
+        </Text>
+      </Pressable>
       <Text
         style={[styles.title, { color: colors.text }]}
         accessibilityRole='header'
@@ -47,15 +56,14 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
       >
         {title}
       </Text>
-      <TouchableOpacity
+      <Pressable
         onPress={() => void updateSettings({ soundEnabled: !soundEnabled })}
-        style={[
-          controlStyle,
-          soundEnabled && {
-            backgroundColor: colors.sky,
-            borderColor: colors.skyInk,
-            borderWidth: 2,
-          },
+        style={({ pressed }) => [
+          styles.control,
+          soundEnabled
+            ? { backgroundColor: mossFill, borderColor: mossInk }
+            : { backgroundColor: colors.surface, borderColor: line },
+          tonalLip(lip, pressed),
         ]}
         accessibilityRole='switch'
         accessibilityState={{ checked: soundEnabled }}
@@ -80,33 +88,36 @@ export const GameHeader: React.FC<{ title: string; onBack: () => void }> = ({ ti
             strokeLinecap='round'
           />
         </Svg>
-        <Text style={[styles.label, { color: soundInk }]}>{t('settings.sound.label')}</Text>
-      </TouchableOpacity>
+        <Text style={[styles.label, { color: soundInk }]} numberOfLines={1}>
+          {t('settings.sound.label')}
+        </Text>
+      </Pressable>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   header: {
-    minHeight: 64,
+    minHeight: 72,
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: Space.md,
     paddingTop: Space.xs,
     paddingBottom: Space.sm,
-    gap: Space.xs,
+    gap: Space.sm,
   },
   control: {
-    minWidth: 66,
-    minHeight: 52,
+    minWidth: 72,
+    minHeight: HitTarget.comfortable,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 16,
+    gap: Space.xxs,
+    borderRadius: Radius.lg,
     borderWidth: 1.5,
     paddingHorizontal: Space.sm,
     paddingVertical: Space.xs,
   },
-  label: { ...TypeStyle.buttonSm, fontSize: 13, lineHeight: 16, textAlign: 'center' },
-  title: { ...TypeStyle.title, fontSize: 20, lineHeight: 26, flex: 1, textAlign: 'center' },
+  label: { ...TypeStyle.helper, fontFamily: TypeStyle.label.fontFamily, textAlign: 'center' },
+  title: { ...TypeStyle.title, flex: 1, textAlign: 'center' },
 });

@@ -1,5 +1,3 @@
-import { PASTEL_COLORS } from '../types';
-
 export interface Bubble {
   id: string;
   x: number;
@@ -14,12 +12,9 @@ export interface Bubble {
 
 let bubbleCounter = 0;
 
-const BUBBLE_COLORS = [
-  PASTEL_COLORS.primary,
-  PASTEL_COLORS.secondary,
-  PASTEL_COLORS.success,
-  PASTEL_COLORS.cardBack,
-];
+// Soft matte botanical pigments (sea, moss, dusk slate, dusty rose, honey): mid-tones that sit
+// calmly on every Pebble & Paper well without glowing. Never neon, white or black.
+export const BUBBLE_COLORS = ['#A9C7C2', '#B5C4A6', '#B4BAD2', '#D9B4B5', '#E0CB98'] as const;
 const LOWER_SPAWN_PROBABILITY = 0.35;
 const LOWER_SPAWN_MIN_HEIGHT_RATIO = 0.22;
 const LOWER_SPAWN_MAX_HEIGHT_RATIO = 0.62;

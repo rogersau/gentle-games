@@ -35,6 +35,7 @@ export const SegmentedControl = <T extends string | number>({
           <TouchableOpacity
             key={String(option.value)}
             testID={option.testID}
+            activeOpacity={0.85}
             style={[styles.segment, isActive && styles.segmentActive, !wrap && styles.segmentFlex]}
             onPress={() => onValueChange(option.value)}
             accessibilityLabel={option.label}
@@ -57,22 +58,33 @@ export const SegmentedControl = <T extends string | number>({
   );
 };
 
+// Pebble & Paper: a sunken well track; the selected option is a raised paper sheet with a
+// small tonal lip and `text` ink — never a brighter colour. Every option reserves the same
+// border space so selection never moves content.
+const SEGMENT_LIP = 2;
+
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: {
       flexDirection: 'row',
-      gap: Space.sm,
+      gap: Space.xs,
+      padding: Space.xs,
+      borderRadius: Radius.control + Space.xs,
+      borderWidth: 1,
+      borderColor: colors.line ?? colors.border,
+      backgroundColor: colors.sunken ?? colors.surface,
     },
     containerWrap: {
       flexWrap: 'wrap',
     },
     segment: {
-      backgroundColor: colors.surface,
-      borderWidth: 2,
-      borderColor: colors.border,
-      borderRadius: Radius.md,
-      paddingVertical: Space.sm + 2,
-      paddingHorizontal: Space.sm,
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderBottomWidth: SEGMENT_LIP + 1,
+      borderColor: 'transparent',
+      borderRadius: Radius.control,
+      paddingVertical: Space.sm,
+      paddingHorizontal: Space.md,
       minWidth: HitTarget.min,
       alignItems: 'center',
       justifyContent: 'center',
@@ -82,8 +94,9 @@ const createStyles = (colors: ThemeColors) =>
       flex: 1,
     },
     segmentActive: {
-      backgroundColor: colors.sky,
-      borderColor: colors.skyInk,
+      backgroundColor: colors.surface,
+      borderColor: colors.line ?? colors.border,
+      borderBottomColor: colors.lip ?? colors.border,
     },
     optionContent: {
       flexDirection: 'row',
@@ -91,14 +104,15 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    check: { ...TypeStyle.buttonSm, color: colors.skyInk },
+    check: { ...TypeStyle.buttonSm, color: colors.mossInk ?? colors.text },
     label: {
       flexShrink: 1,
       textAlign: 'center',
-      ...TypeStyle.buttonSm,
-      color: colors.text,
+      ...TypeStyle.body,
+      color: colors.textLight,
     },
     labelActive: {
-      color: colors.skyInk,
+      ...TypeStyle.buttonSm,
+      color: colors.text,
     },
   });

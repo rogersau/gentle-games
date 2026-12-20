@@ -28,10 +28,10 @@ const createStyles = (colors: ThemeColors) =>
       marginBottom: Space.md,
       paddingBottom: Space.sm,
       borderBottomWidth: 1,
-      borderBottomColor: colors.borderSubtle,
+      borderBottomColor: colors.line ?? colors.borderSubtle ?? colors.border,
     },
     title: {
-      ...TypeStyle.h4,
+      ...TypeStyle.title,
       color: colors.text,
     },
   });

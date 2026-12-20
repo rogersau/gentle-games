@@ -59,7 +59,9 @@ function getActiveRouteName(state: NavigationState | undefined): string | undefi
 }
 
 const AppNavigator: React.FC = () => {
-  const { colors, resolvedMode } = useThemeColors();
+  const { colors, resolvedMode, isDark } = useThemeColors();
+  // Only Dusk is a dim palette; Oat, Sea Glass and Stone keep dark status-bar icons.
+  const statusBarIsLight = isDark ?? resolvedMode === 'dark';
   const reducedMotion = useReducedMotion();
   const routeNameRef = useRef<AppRouteName | undefined>(undefined);
 
@@ -192,7 +194,7 @@ const AppNavigator: React.FC = () => {
             )}
           </Stack.Screen>
         </Stack.Navigator>
-        <StatusBar style={resolvedMode === 'dark' ? 'light' : 'dark'} />
+        <StatusBar style={statusBarIsLight ? 'light' : 'dark'} />
       </NavigationContainer>
     </>
   );
@@ -225,7 +227,7 @@ export const AppContent: React.FC = () => {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size='large' color={PASTEL_COLORS.primary} />
+        <ActivityIndicator size='large' color={LOADING_SPINNER_COLOR} />
       </View>
     );
   }
@@ -263,7 +265,7 @@ export default function App() {
   if (!fontsLoaded && !fontError) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size='large' color={PASTEL_COLORS.primary} />
+        <ActivityIndicator size='large' color={LOADING_SPINNER_COLOR} />
       </View>
     );
   }
@@ -276,6 +278,11 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+// Before settings load we cannot know the chosen palette, so the loading screen rests on calm
+// Oat paper with a moss-ink spinner (>= 3:1 on Oat paper, never a bright accent).
+const LOADING_SPINNER_COLOR =
+  PASTEL_COLORS.mossInk ?? PASTEL_COLORS.action ?? PASTEL_COLORS.primary;
 
 const styles = StyleSheet.create({
   loadingContainer: {

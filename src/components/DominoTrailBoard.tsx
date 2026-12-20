@@ -116,8 +116,8 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
     },
     ref,
   ) => {
-    const { resolvedMode } = useThemeColors();
-    const isDark = resolvedMode === 'dark';
+    const { colors, resolvedMode, isDark: themeIsDark } = useThemeColors();
+    const isDark = themeIsDark ?? resolvedMode === 'dark';
 
     const viewport = useMemo(() => createBoardViewport(width, height), [width, height]);
     const committedTiles = useMemo(() => flattenStrokes(strokes), [strokes]);
@@ -512,29 +512,22 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
       return projectPoint3D({ x: last.x, y: ERASER_PLANE_Y, z: last.z }, viewport);
     }, [eraserPoints, viewport]);
 
-    const boardTheme = isDark
-      ? {
-          feltTop: '#2E353E',
-          feltBottom: '#252B33',
-          rimOuter: '#454E5A',
-          rimInner: '#363E49',
-          dotColor: '#677385',
-          shadowColor: 'rgba(10, 14, 20, 0.36)',
-          guideStroke: 'rgba(140, 199, 220, 0.55)',
-          eraserFill: 'rgba(242, 187, 156, 0.18)',
-          eraserStroke: '#F2BB9C',
-        }
-      : {
-          feltTop: '#F8F3E8',
-          feltBottom: '#EFE7D7',
-          rimOuter: '#DDD0BC',
-          rimInner: '#E7DCCB',
-          dotColor: '#C4B69F',
-          shadowColor: 'rgba(84, 68, 50, 0.17)',
-          guideStroke: 'rgba(47, 109, 133, 0.35)',
-          eraserFill: 'rgba(142, 82, 48, 0.12)',
-          eraserStroke: '#8E5230',
-        };
+    // Pebble & Paper table: a warm paper sheet fading into its sunken well, a tonal lip rim and a
+    // flat tonal contact patch under each tile (no blurred or black shadows). Every tone follows
+    // the active palette; the literal fallbacks are Oat / Dusk for partial test themes.
+    const boardTheme = {
+      feltTop: colors.surface ?? (isDark ? '#2A2F35' : '#F8F5EF'),
+      feltBottom: colors.sunken ?? colors.surfaceGame ?? (isDark ? '#181B1F' : '#E5DFD3'),
+      rimOuter: colors.lip ?? colors.border ?? (isDark ? '#14171A' : '#D6CDBD'),
+      rimInner: colors.line ?? colors.border ?? (isDark ? '#3A4048' : '#DAD2C4'),
+      dotColor: colors.outline ?? colors.textLight ?? (isDark ? '#8A857D' : '#827A6D'),
+      shadowColor: colors.lip ?? colors.border ?? (isDark ? '#14171A' : '#D6CDBD'),
+      shadowOpacity: isDark ? 0.7 : 0.55,
+      guideStroke: colors.duskInk ?? colors.lavenderInk ?? colors.textLight,
+      guideOpacity: isDark ? 0.6 : 0.45,
+      eraserFill: colors.clay ?? colors.peach ?? (isDark ? '#47362D' : '#EDD9CC'),
+      eraserStroke: colors.clayInk ?? colors.peachInk ?? (isDark ? '#E6C2AD' : '#85513A'),
+    };
 
     return (
       <View
@@ -591,6 +584,7 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
                 points={draftPolyline}
                 fill='none'
                 stroke={boardTheme.guideStroke}
+                strokeOpacity={boardTheme.guideOpacity}
                 strokeWidth='3'
                 strokeDasharray='6 6'
                 strokeLinecap='round'
@@ -598,7 +592,7 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
               />
             )}
 
-            {/* Ground shadows rendered cleanly beneath all tiles */}
+            {/* Flat tonal contact patches beneath all tiles (no blur, never black) */}
             <G testID='domino-shadows-layer'>
               {projected.map((item) => (
                 <Polygon
@@ -606,6 +600,8 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
                   points={item.shadowPoints}
                   fill={boardTheme.shadowColor}
                   stroke={boardTheme.shadowColor}
+                  fillOpacity={boardTheme.shadowOpacity}
+                  strokeOpacity={boardTheme.shadowOpacity}
                   strokeWidth='2.5'
                   strokeLinejoin='round'
                 />
@@ -650,6 +646,7 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
                 cy={eraserCursor.y}
                 r={DEFAULT_ERASER_RADIUS * viewport.scale}
                 fill={boardTheme.eraserFill}
+                fillOpacity={0.45}
                 stroke={boardTheme.eraserStroke}
                 strokeWidth='2'
                 strokeDasharray='5 5'
@@ -671,11 +668,7 @@ export const DominoTrailBoard = forwardRef<DominoTrailBoardRef, DominoTrailBoard
 );
 
 const styles = StyleSheet.create({
-  container: {
-    borderRadius: Radius.lg,
-    borderWidth: 2,
-    overflow: 'hidden',
-  },
+  container: { borderRadius: Radius.well, borderWidth: 2, overflow: 'hidden' },
   touchOverlay: {
     ...StyleSheet.absoluteFillObject,
   },

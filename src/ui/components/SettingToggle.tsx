@@ -1,7 +1,7 @@
 import React, { useId, useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, View, Text } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
-import { HitTarget, Space, TypeStyle, SWITCH_ON_TRACK, SWITCH_ON_THUMB } from '../tokens';
+import { HitTarget, Radius, Space, TypeStyle, SWITCH_ON_TRACK, SWITCH_ON_THUMB } from '../tokens';
 import { ThemeColors } from '../../types';
 
 interface SettingToggleProps {
@@ -70,31 +70,39 @@ export const SettingToggle: React.FC<SettingToggleProps> = ({
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    // Generous 56px tap row; switch: outline track off, moss-ink track + matte oat thumb on.
     row: {
-      minHeight: HitTarget.min,
+      minHeight: HitTarget.comfortable,
       paddingVertical: Space.md,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       gap: Space.base,
     },
-    disabled: { backgroundColor: colors.sunken },
+    disabled: { backgroundColor: colors.sunken ?? colors.surface, opacity: 0.8 },
     track: {
-      width: 50,
-      height: 30,
+      width: 54,
+      height: 32,
       padding: 3,
-      borderRadius: 15,
+      borderRadius: Radius.full,
       borderWidth: 2,
-      borderColor: colors.outline,
-      backgroundColor: colors.surface,
+      borderColor: colors.outline ?? colors.border,
+      backgroundColor: colors.sunken ?? colors.surface,
       justifyContent: 'center',
+      flexShrink: 0,
     },
     trackOn: {
+      // Fixed moss-ink pair (6.05:1 with the thumb) in every palette, including Dusk.
       backgroundColor: SWITCH_ON_TRACK,
-      borderColor: colors.skyInk,
+      borderColor: SWITCH_ON_TRACK,
       alignItems: 'flex-end',
     },
-    thumb: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.outline },
+    thumb: {
+      width: 22,
+      height: 22,
+      borderRadius: Radius.full,
+      backgroundColor: colors.outline ?? colors.textLight,
+    },
     thumbOn: { backgroundColor: SWITCH_ON_THUMB },
     labelContainer: {
       flex: 1,

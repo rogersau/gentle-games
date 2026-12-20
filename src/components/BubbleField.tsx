@@ -23,7 +23,7 @@ import {
 } from '../utils/bubbleLogic';
 import { useThemeColors } from '../utils/theme';
 import { useTranslation } from 'react-i18next';
-import { Radius } from '../ui/tokens';
+import { HitTarget, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
 import { FontFamily } from '../ui/fonts';
 
 interface PopIndicator {
@@ -414,14 +414,14 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
               r={bubble.radius}
               fill={bubble.color}
               fillOpacity={Math.max(0.6, bubble.opacity)}
-              stroke={colors.textLight}
+              stroke={colors.outline ?? colors.textLight}
               strokeWidth={2}
             />
             <Circle
               cx={bubble.x - bubble.radius * 0.25}
               cy={bubble.y - bubble.radius * 0.3}
               r={Math.max(3, bubble.radius * 0.25)}
-              fill={colors.cardFront}
+              fill={colors.surface ?? colors.cardFront}
               opacity={0.35}
             />
           </React.Fragment>
@@ -456,8 +456,7 @@ export const BubbleField: React.FC<BubbleFieldProps> = ({
               y={indicator.y - 2}
               fill={colors.text}
               fontSize={16}
-              fontFamily={FontFamily.bold}
-              fontWeight='700'
+              fontFamily={FontFamily.semiBold}
               textAnchor='middle'
               opacity={indicator.life}
             >
@@ -550,9 +549,9 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     container: {
       position: 'relative',
-      borderRadius: Radius.lg,
+      borderRadius: Radius.well,
       overflow: 'hidden',
-      backgroundColor: colors.surfaceGame,
+      backgroundColor: colors.sunken ?? colors.surfaceGame,
     },
     touchLayer: {
       position: 'absolute',
@@ -582,17 +581,16 @@ const createStyles = (colors: ThemeColors) =>
       position: 'absolute',
       top: 8,
       right: 8,
-      minHeight: 44,
-      minWidth: 44,
-      paddingHorizontal: 12,
+      minHeight: HitTarget.min,
+      minWidth: HitTarget.min,
+      paddingHorizontal: Space.base,
       justifyContent: 'center',
-      borderRadius: Radius.md,
+      borderRadius: Radius.full,
       backgroundColor: colors.surface,
+      borderWidth: 1.5,
+      borderColor: colors.line ?? colors.border,
+      ...tonalLip(colors.lip ?? colors.border),
       zIndex: 2,
     },
-    modeToggleText: {
-      color: colors.text,
-      fontFamily: FontFamily.bold,
-      fontSize: 15,
-    },
+    modeToggleText: { ...TypeStyle.buttonSm, color: colors.text },
   });

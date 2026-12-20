@@ -873,10 +873,17 @@
       "title": "Appearance",
       "colorMode": "Color Mode",
       "colourMode": "Color Mode",
-      "light": "Light",
-      "dark": "Dark",
+      "light": "Oat",
+      "dark": "Dusk",
+      "seaglass": "Sea Glass",
+      "stone": "Stone",
       "system": "Match device",
-      "description": "Soft pastel tones are used in both light and dark modes"
+      "lightDescription": "Warm daylight. The default.",
+      "darkDescription": "Evening light that stays dim.",
+      "seaglassDescription": "Cool, quiet and airy.",
+      "stoneDescription": "Low color, for color-sensitive play.",
+      "systemDescription": "Oat by day and Dusk by night, following this device.",
+      "description": "Choose the calm paper palette that feels most comfortable."
     },
     "cardPreview": {
       "label": "Show Card Preview",

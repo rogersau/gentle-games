@@ -20,17 +20,21 @@ export const Carriage: React.FC<CarriageProps> = ({
   isHighlighted = false,
 }) => {
   const { colors } = useThemeColors();
-  const carriageColor = color || colors.secondary;
+  // Pebble & Paper: a paper carriage with a clay-ink outline (Pattern Train's tint). The missing
+  // slot is a clay well with a dashed ring; a highlighted carriage uses the calm moss pair.
+  const outlineInk = colors.clayInk ?? colors.peachInk ?? colors.secondary;
+  const highlightInk = colors.mossInk ?? colors.sageInk ?? outlineInk;
+  const carriageColor = color || (isHighlighted ? highlightInk : outlineInk);
+  const bodyFill = isHighlighted
+    ? (colors.moss ?? colors.sage ?? colors.surface)
+    : (colors.surface ?? colors.surfaceGame ?? colors.cardFront);
+  const missingFill = colors.clay ?? colors.peach ?? colors.sky ?? colors.surfaceGame;
+  const missingInk = colors.clayInk ?? colors.peachInk ?? colors.skyInk ?? colors.text;
+  const wheel = colors.outline ?? colors.textLight ?? colors.text;
+  const hub = colors.sunken ?? colors.border ?? colors.surfaceGame;
 
   return (
-    <View
-      style={[
-        styles.container,
-        { width: size, height: size * 0.8 },
-
-        isHighlighted && styles.highlightedContainer,
-      ]}
-    >
+    <View style={[styles.container, { width: size, height: size * 0.8 }]}>
       <Svg width={size} height={size * 0.8} viewBox='0 0 70 56'>
         {/* Main carriage body - outline style */}
         <Rect
@@ -39,17 +43,17 @@ export const Carriage: React.FC<CarriageProps> = ({
           width='60'
           height='40'
           rx='6'
-          fill={isMissing ? colors.sky : colors.surfaceGame}
-          stroke={isMissing ? colors.skyInk : carriageColor}
+          fill={isMissing ? missingFill : bodyFill}
+          stroke={isMissing ? missingInk : carriageColor}
           strokeWidth={isMissing ? 3 : 2}
           strokeDasharray={isMissing ? '8,4' : undefined}
         />
 
         {/* Wheels */}
-        <Circle cx='18' cy='48' r='7' fill='#4A4A4A' />
-        <Circle cx='18' cy='48' r='3.5' fill='#666666' />
-        <Circle cx='52' cy='48' r='7' fill='#4A4A4A' />
-        <Circle cx='52' cy='48' r='3.5' fill='#666666' />
+        <Circle cx='18' cy='48' r='7' fill={wheel} />
+        <Circle cx='18' cy='48' r='3.5' fill={hub} />
+        <Circle cx='52' cy='48' r='7' fill={wheel} />
+        <Circle cx='52' cy='48' r='3.5' fill={hub} />
 
         {/* Connector on left */}
         <Rect
@@ -59,7 +63,7 @@ export const Carriage: React.FC<CarriageProps> = ({
           height='12'
           rx='2'
           fill='transparent'
-          stroke={isMissing ? colors.skyInk : carriageColor}
+          stroke={isMissing ? missingInk : carriageColor}
           strokeWidth={isMissing ? 2 : 1}
         />
 
@@ -71,7 +75,7 @@ export const Carriage: React.FC<CarriageProps> = ({
           height='12'
           rx='2'
           fill='transparent'
-          stroke={isMissing ? colors.skyInk : carriageColor}
+          stroke={isMissing ? missingInk : carriageColor}
           strokeWidth={isMissing ? 2 : 1}
         />
       </Svg>
@@ -83,7 +87,7 @@ export const Carriage: React.FC<CarriageProps> = ({
               allowFontScaling={false}
               style={[
                 styles.contentText,
-                { fontSize: Math.max(15, size * 0.41), color: colors.skyInk },
+                { fontSize: Math.max(15, size * 0.41), color: missingInk },
               ]}
             >
               ?
@@ -102,9 +106,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
-  },
-  highlightedContainer: {
-    transform: [{ scale: 1.05 }],
   },
   contentContainer: {
     position: 'absolute',

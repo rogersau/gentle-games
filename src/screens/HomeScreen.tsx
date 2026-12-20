@@ -71,6 +71,7 @@ export const HomeScreen: React.FC = () => {
       >
         <View style={styles.greeting}>
           <View
+            style={styles.mochi}
             accessibilityElementsHidden
             importantForAccessibility='no-hide-descendants'
             aria-hidden
@@ -81,12 +82,15 @@ export const HomeScreen: React.FC = () => {
             <Text style={[TypeStyle.title, { color: colors.text }]} accessibilityRole='header'>
               {t('home.greeting')}
             </Text>
-            <Text style={[TypeStyle.body, { color: colors.textLight }]}>
-              {t('home.invitation')}
+            <Text style={[TypeStyle.helper, { color: colors.textLight }]}>
+              {t('home.subtitle')}
             </Text>
           </View>
           <View style={styles.gateWrap}>{grownUpsPill}</View>
         </View>
+        <Text style={[TypeStyle.display, styles.invitation, { color: colors.text }]}>
+          {t('home.invitation')}
+        </Text>
         {rows.map((row) => (
           <View key={row[0].id} style={styles.row}>
             {row.map((game) => (
@@ -124,18 +128,17 @@ const styles = StyleSheet.create({
     maxWidth: 920,
     alignSelf: 'center',
     paddingHorizontal: Space.base,
-    paddingTop: Space.sm,
-    paddingBottom: Space.lg,
+    paddingTop: Space.md,
+    paddingBottom: Space['2xl'],
     gap: Space.md,
   },
-  greeting: {
-    minHeight: 72,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Space.sm,
-  },
-  copy: { flex: 1 },
-  gateWrap: { alignSelf: 'flex-start', paddingTop: Space.xs },
+  greeting: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: Space.md },
+  mochi: { flexShrink: 0 },
+  copy: { flex: 1, minWidth: 0 },
+  // The hold pill is 48px tall plus a 3px lip; centre it against the greeting block and
+  // leave room for the 2px press sink so neighbours never move.
+  gateWrap: { flexShrink: 0, justifyContent: 'center', paddingBottom: 2 },
+  invitation: { textAlign: 'left', marginTop: Space.xs, marginBottom: Space.xs },
   row: { flexDirection: 'row', gap: Space.md },
   cell: { flex: 1, minWidth: 0 },
 });

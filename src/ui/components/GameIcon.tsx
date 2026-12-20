@@ -9,17 +9,20 @@ export interface GameIconProps {
   testID?: string;
 }
 
-const SOFT_PINK = '#F5D8D7';
-const SOFT_YELLOW = '#F7E7B5';
-const SOFT_GREEN = '#CFE4D4';
-const SOFT_BLUE = '#D8E7F2';
-const INK = '#5C6B7A';
+// Offline fallback pigments: Pebble & Paper botanical tints (Oat rose / honey / moss / sea), a
+// warm sheet highlight instead of white, and a soft slate ink instead of black.
+const SOFT_PINK = '#ECD9D8';
+const SOFT_YELLOW = '#EFE2C3';
+const SOFT_GREEN = '#DCE3D3';
+const SOFT_BLUE = '#D5E2E0';
+const SHEET = '#F8F5EF';
+const INK = '#5C615B';
 
 /** A small, calm, offline-first illustration for the home game cards. */
 export const GameIcon: React.FC<GameIconProps> = ({
   gameId,
   size = 64,
-  color = '#7A9CC6',
+  color = '#9FBDB8',
   testID,
 }) => {
   return (
@@ -164,9 +167,9 @@ function renderGameIcon(gameId: GameId, color: string): React.ReactNode {
           <Circle cx='22' cy='35' r='12' fill={color} opacity={0.82} stroke={INK} strokeWidth='2' />
           <Circle cx='42' cy='28' r='13' fill={SOFT_BLUE} stroke={INK} strokeWidth='2' />
           <Circle cx='40' cy='47' r='7' fill={SOFT_PINK} stroke={INK} strokeWidth='1.5' />
-          <Circle cx='18' cy='30' r='3' fill='#FFFFFF' opacity={0.75} />
-          <Circle cx='38' cy='22' r='3.5' fill='#FFFFFF' opacity={0.8} />
-          <Circle cx='38' cy='45' r='1.8' fill='#FFFFFF' opacity={0.75} />
+          <Circle cx='18' cy='30' r='3' fill={SHEET} opacity={0.75} />
+          <Circle cx='38' cy='22' r='3.5' fill={SHEET} opacity={0.8} />
+          <Circle cx='38' cy='45' r='1.8' fill={SHEET} opacity={0.75} />
           <Path d='M10 53h44' stroke={SOFT_GREEN} strokeWidth='3' strokeLinecap='round' />
         </G>
       );
@@ -250,13 +253,7 @@ function renderGameIcon(gameId: GameId, color: string): React.ReactNode {
             stroke={INK}
             strokeWidth='2'
           />
-          <Path
-            d='M32 11v29M19 24h26'
-            fill='none'
-            stroke='#FFFFFF'
-            strokeWidth='1.5'
-            opacity={0.6}
-          />
+          <Path d='M32 11v29M19 24h26' fill='none' stroke={SHEET} strokeWidth='1.5' opacity={0.6} />
           <Circle cx='51' cy='17' r='3' fill={SOFT_YELLOW} />
           <Circle cx='12' cy='32' r='2.5' fill={SOFT_PINK} />
         </G>

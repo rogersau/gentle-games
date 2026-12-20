@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Modal, ScrollView } from 'react-native';
 import { useThemeColors } from '../../utils/theme';
-import { Space, Radius, TypeStyle, HitTarget, Shadow, ON_ACCENT_TEXT } from '../tokens';
+import { Space, Radius, TypeStyle, HitTarget, Lip } from '../tokens';
 import { ThemeColors } from '../../types';
 import { ResolvedThemeMode } from '../../utils/theme';
 import { useTranslation } from 'react-i18next';
@@ -102,17 +102,20 @@ export const SelectBox = <T extends string | number>({
 
 const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
   StyleSheet.create({
+    // Pebble & Paper: a paper control with an outline (≥ 3:1) and a tonal lip.
     selectBox: {
       backgroundColor: colors.surface,
-      borderWidth: 2,
-      borderColor: colors.border,
-      borderRadius: Radius.md,
+      borderWidth: 1.5,
+      borderColor: colors.outline ?? colors.border,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: colors.outline ?? colors.border,
+      borderRadius: Radius.control,
       paddingVertical: Space.sm + 2,
       paddingHorizontal: Space.md,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      minHeight: HitTarget.min,
+      minHeight: HitTarget.comfortable,
     },
     selectText: {
       ...TypeStyle.buttonSm,
@@ -138,7 +141,10 @@ const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
       maxWidth: 360,
       maxHeight: '70%',
       padding: Space.md,
-      ...Shadow.lg,
+      borderWidth: 1,
+      borderColor: colors.line ?? colors.border,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: colors.lip ?? colors.border,
     },
     optionsList: {
       maxHeight: 300,
@@ -149,12 +155,18 @@ const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
       justifyContent: 'space-between',
       paddingVertical: Space.md,
       paddingHorizontal: Space.base,
-      borderRadius: Radius.md,
+      borderRadius: Radius.control,
       marginBottom: Space.xs,
-      minHeight: HitTarget.min,
+      minHeight: HitTarget.comfortable,
+      borderWidth: 1,
+      borderBottomWidth: Lip.width,
+      borderColor: 'transparent',
     },
+    // Selected = raised paper sheet with lip and text ink, not a brighter colour.
     optionSelected: {
-      backgroundColor: colors.primary,
+      backgroundColor: colors.surface,
+      borderColor: colors.line ?? colors.border,
+      borderBottomColor: colors.lip ?? colors.border,
     },
     optionText: {
       ...TypeStyle.buttonSm,
@@ -162,11 +174,11 @@ const createStyles = (colors: ThemeColors, _resolvedMode: ResolvedThemeMode) =>
       flex: 1,
     },
     optionTextSelected: {
-      color: ON_ACCENT_TEXT,
+      color: colors.text,
     },
     checkmark: {
       ...TypeStyle.buttonSm,
-      color: ON_ACCENT_TEXT,
+      color: colors.mossInk ?? colors.text,
       marginLeft: Space.sm,
     },
   });

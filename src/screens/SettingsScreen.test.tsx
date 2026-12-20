@@ -87,9 +87,31 @@ describe('SettingsScreen', () => {
 
   it('updates color mode from appearance options', () => {
     const screen = renderPage('appearance');
-    fireEvent.press(screen.getByText('Dark'));
+    fireEvent.press(screen.getByText('Dusk'));
 
     expect(mockUpdateSettings).toHaveBeenCalledWith({ colorMode: 'dark' });
+  });
+
+  it('offers all five palette choices as radios and selects Sea Glass and Stone', () => {
+    const screen = renderPage('appearance');
+    for (const name of ['Oat', 'Dusk', 'Sea Glass', 'Stone', 'Match device']) {
+      expect(screen.getByRole('radio', { name })).toBeTruthy();
+    }
+    expect(screen.getByRole('radio', { name: 'Match device' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Oat' })).not.toBeChecked();
+
+    fireEvent.press(screen.getByRole('radio', { name: 'Sea Glass' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ colorMode: 'seaglass' });
+
+    fireEvent.press(screen.getByRole('radio', { name: 'Stone' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ colorMode: 'stone' });
+  });
+
+  it('marks the saved palette as checked', () => {
+    mockSettings.colorMode = 'stone';
+    const screen = renderPage('appearance');
+    expect(screen.getByRole('radio', { name: 'Stone' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Match device' })).not.toBeChecked();
   });
 
   it('updates volume using controls', () => {

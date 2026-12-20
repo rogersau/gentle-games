@@ -3,7 +3,8 @@ import { TouchableOpacity, Text, StyleSheet, Animated, Platform } from 'react-na
 import { GamePicture } from '../ui/components/GamePicture';
 import { ThemeColors, Tile as TileType } from '../types';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
-import { ON_ACCENT_TEXT, Radius } from '../ui/tokens';
+import { Lip, Radius, Space } from '../ui/tokens';
+import { FontFamily } from '../ui/fonts';
 import { useTranslation } from 'react-i18next';
 
 interface TileProps {
@@ -120,46 +121,50 @@ export const Tile = React.memo(TileComponent);
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
-    container: {
-      margin: 4,
-    },
+    container: { margin: Space.xs },
     tile: {
       width: '100%',
       height: '100%',
-      borderRadius: Radius.md,
+      borderRadius: Radius.control,
       justifyContent: 'center',
       alignItems: 'center',
       overflow: 'hidden',
     },
+    // Tactile paper card: 1px hairline with a solid tonal lip underneath (no shadow).
     tileFaceDown: {
       backgroundColor: colors.cardBack,
-      borderWidth: 2,
-      borderColor: colors.border,
+      borderWidth: 1,
+      borderColor: colors.line ?? colors.border,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: colors.lip ?? colors.border,
     },
     tileFaceUp: {
       backgroundColor: colors.cardFront,
-      borderWidth: 2,
-      borderColor: colors.cardBack,
+      borderWidth: 1,
+      borderColor: colors.line ?? colors.border,
+      borderBottomWidth: Lip.width,
+      borderBottomColor: colors.lip ?? colors.border,
     },
+    // Matched: calm moss fill with a 2px moss-ink ring and tick.
     tileMatched: {
-      backgroundColor: colors.matched,
+      backgroundColor: colors.moss ?? colors.sage ?? colors.matched,
       borderWidth: 2,
-      borderColor: colors.cardBack,
+      borderColor: colors.mossInk ?? colors.sageInk ?? colors.text,
     },
+    // Not a pair: a gentle dim with a neutral edge. Never red or peach.
     tileMismatch: {
-      backgroundColor: colors.peach ?? colors.cardFront,
-      borderColor: colors.peachInk ?? colors.danger,
+      opacity: 0.72,
+      borderColor: colors.outline ?? colors.border,
+      borderBottomColor: colors.outline ?? colors.border,
     },
-    questionMark: {
-      color: colors.text,
-      fontWeight: '700',
-    },
+    questionMark: { color: colors.textLight ?? colors.text, fontFamily: FontFamily.semiBold },
     matchMark: {
       position: 'absolute',
-      top: 1,
-      right: 3,
-      color: ON_ACCENT_TEXT,
+      top: Space.xxs,
+      right: Space.xs,
+      color: colors.mossInk ?? colors.sageInk ?? colors.text,
+      fontFamily: FontFamily.semiBold,
       fontSize: 15,
-      fontWeight: '700',
+      lineHeight: 20,
     },
   });

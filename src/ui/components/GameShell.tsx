@@ -16,7 +16,7 @@ import {
   useOfflineSpeechAvailable,
 } from '../../utils/offlineNarration';
 import { useThemeColors } from '../../utils/theme';
-import { Radius, Shadow, Space, TypeStyle } from '../tokens';
+import { HitTarget, Radius, Space, TypeStyle, tonalLip } from '../tokens';
 import { AppButton } from './AppButton';
 import { AppModal } from './AppModal';
 import { AppScreen } from './AppScreen';
@@ -97,8 +97,11 @@ export const GameShell: React.FC<GameShellProps> = ({
       <View
         style={[
           styles.stage,
-          Shadow.sm,
-          { backgroundColor: colors.surface, borderColor: colors.line },
+          // Sunken play well: pressed into the paper, no lip (DESIGN.md → Surfaces).
+          {
+            backgroundColor: colors.sunken ?? colors.surfaceGame ?? colors.surface,
+            borderColor: colors.line ?? colors.border,
+          },
           stageStyle,
         ]}
         testID='game-play-surface'
@@ -141,15 +144,16 @@ export const GamePrompt: React.FC<{ prompt: string }> = ({ prompt }) => {
     <View
       style={[
         styles.prompt,
-        Shadow.sm,
-        { backgroundColor: colors.surface, borderColor: colors.line },
+        { backgroundColor: colors.surface, borderColor: colors.line ?? colors.border },
+        tonalLip(colors.lip ?? colors.border, false, Space.sm),
       ]}
     >
       {speechAvailable && (
         <Pressable
           style={({ pressed }) => [
             styles.hearButton,
-            { backgroundColor: colors.lavender, opacity: pressed ? 0.85 : 1 },
+            { backgroundColor: colors.sea ?? colors.sky ?? colors.surface },
+            tonalLip(colors.lip ?? colors.border, pressed),
           ]}
           hitSlop={4}
           accessibilityRole='button'
@@ -157,7 +161,11 @@ export const GamePrompt: React.FC<{ prompt: string }> = ({ prompt }) => {
           testID='game-hear-prompt'
           onPress={() => speakOffline(prompt, settings.language, settings.soundVolume, owner)}
         >
-          <ControlIcon name='sound' color={colors.lavenderInk} size={20} />
+          <ControlIcon
+            name='sound'
+            color={colors.seaInk ?? colors.skyInk ?? colors.text}
+            size={22}
+          />
         </Pressable>
       )}
       <Text
@@ -178,23 +186,24 @@ export const GameCompletion: React.FC<{
 }> = ({ message, onReplay, onHome, testID }) => {
   const { t } = useTranslation();
   const { colors } = useThemeColors();
-  const sageInk = colors.sageInk ?? colors.text;
-  const sageFill = colors.sage ?? colors.success;
+  // Pebble & Paper success: moss fill with a 2px moss-ink ring and tick.
+  const mossInk = colors.mossInk ?? colors.sageInk ?? colors.text;
+  const mossFill = colors.moss ?? colors.sage ?? colors.success;
   return (
     <View
-      style={[styles.completion, Shadow.sm, { backgroundColor: sageFill, borderColor: sageInk }]}
+      style={[styles.completion, { backgroundColor: mossFill, borderColor: mossInk }]}
       testID={testID}
     >
       <View
-        style={[styles.completionBadge, { backgroundColor: colors.surface, borderColor: sageInk }]}
+        style={[styles.completionBadge, { backgroundColor: colors.surface, borderColor: mossInk }]}
         aria-hidden
         accessibilityElementsHidden
         importantForAccessibility='no-hide-descendants'
       >
-        <ControlIcon name='check' color={sageInk} size={24} strokeWidth={2.5} />
+        <ControlIcon name='check' color={mossInk} size={24} strokeWidth={2.5} />
       </View>
       <Text
-        style={[TypeStyle.prompt, styles.completionText, { color: sageInk }]}
+        style={[TypeStyle.prompt, styles.completionText, { color: mossInk }]}
         accessibilityLiveRegion='polite'
       >
         {message}
@@ -204,6 +213,7 @@ export const GameCompletion: React.FC<{
           label={t('common.playAgain')}
           icon='repeat'
           onPress={onReplay}
+          variant='secondary'
           size='lg'
           fullWidth
           testID='game-play-again'
@@ -231,17 +241,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.md,
-    borderRadius: Radius.xl,
-    borderWidth: 1.5,
+    borderRadius: Radius.card,
+    borderWidth: 1,
     paddingHorizontal: Space.md,
-    minHeight: 54,
+    minHeight: HitTarget.comfortable,
     paddingVertical: Space.sm,
     marginBottom: Space.sm,
   },
   hearButton: {
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
+    width: HitTarget.min,
+    height: HitTarget.min,
+    borderRadius: Radius.full,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -250,8 +260,8 @@ const styles = StyleSheet.create({
   stage: {
     width: '100%',
     maxWidth: 760,
-    borderRadius: Radius.playSurface,
-    borderWidth: 1.5,
+    borderRadius: Radius.well,
+    borderWidth: 1,
     padding: Space.base,
     alignItems: 'center',
     overflow: 'hidden',
@@ -273,17 +283,17 @@ const styles = StyleSheet.create({
   completion: {
     width: '100%',
     maxWidth: 460,
-    borderRadius: Radius.xl,
+    borderRadius: Radius.card,
     borderWidth: 2,
-    padding: Space.base,
-    gap: Space.sm,
+    padding: Space.lg,
+    gap: Space.md,
     alignItems: 'center',
     marginVertical: Space.xs,
   },
   completionBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: HitTarget.min,
+    height: HitTarget.min,
+    borderRadius: Radius.full,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
