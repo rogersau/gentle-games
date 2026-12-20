@@ -18,6 +18,7 @@ const tileColors: Record<GameId, keyof ThemeColors> = {
   'breathing-garden': 'sage',
   'pattern-train': 'sky',
   'number-picnic': 'butter',
+  'domino-trail': 'peach',
 };
 
 interface GameCardProps {

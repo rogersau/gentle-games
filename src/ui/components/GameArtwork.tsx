@@ -10,7 +10,7 @@ interface GameArtworkProps {
   testID?: string;
 }
 
-const GAME_ARTWORK = {
+const GAME_ARTWORK: Partial<Record<GameId, ImageSourcePropType>> = {
   'memory-snap': require('../../assets/game-icons/category-match.png'),
   drawing: require('../../assets/game-icons/drawing.png'),
   'coloring-in': require('../../assets/game-icons/coloring-in.png'),
@@ -21,7 +21,7 @@ const GAME_ARTWORK = {
   'breathing-garden': require('../../assets/game-icons/breathing-garden.png'),
   'pattern-train': require('../../assets/game-icons/pattern-train.png'),
   'number-picnic': require('../../assets/game-icons/number-picnic.png'),
-} satisfies Record<GameId, ImageSourcePropType>;
+};
 
 export const GameArtwork: React.FC<GameArtworkProps> = ({
   gameId,
@@ -30,6 +30,11 @@ export const GameArtwork: React.FC<GameArtworkProps> = ({
   testID = `game-artwork-${gameId}`,
 }) => {
   const [loadFailed, setLoadFailed] = useState(false);
+  const source = GAME_ARTWORK[gameId];
+
+  if (!source) {
+    return <GameIcon gameId={gameId} color={fallbackColor} size={size} testID={testID} />;
+  }
 
   if (loadFailed) {
     return (
@@ -39,7 +44,7 @@ export const GameArtwork: React.FC<GameArtworkProps> = ({
 
   return (
     <Image
-      source={GAME_ARTWORK[gameId]}
+      source={source}
       style={[styles.image, { width: size, height: size }]}
       resizeMode='contain'
       fadeDuration={0}

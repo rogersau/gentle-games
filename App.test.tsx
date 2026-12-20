@@ -178,6 +178,13 @@ jest.mock('./src/screens/NumberPicnicScreen', () => ({
   },
 }));
 
+jest.mock('./src/screens/DominoTrailScreen', () => ({
+  DominoTrailScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>DominoTrail</ReactNative.Text>;
+  },
+}));
+
 const mockedUseSettings = jest.mocked(useSettings);
 const mockedTrackScreenView = jest.mocked(trackScreenView);
 const mockedReconcileObservability = jest.mocked(reconcileObservability);

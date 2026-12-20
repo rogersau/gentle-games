@@ -22,6 +22,7 @@ export type AppStackParamList = {
   BreathingGarden: undefined;
   PatternTrain: undefined;
   NumberPicnic: undefined;
+  DominoTrail: undefined;
 };
 
 export type AppRouteName = keyof AppStackParamList;
@@ -39,6 +40,7 @@ export const APP_ROUTES = {
   BreathingGarden: 'BreathingGarden',
   PatternTrain: 'PatternTrain',
   NumberPicnic: 'NumberPicnic',
+  DominoTrail: 'DominoTrail',
 } as const satisfies Record<AppRouteName, AppRouteName>;
 
 export function isAppRouteName(routeName: string | undefined): routeName is AppRouteName {

@@ -17,6 +17,7 @@ describe('navigation contract', () => {
       BreathingGarden: 'BreathingGarden',
       PatternTrain: 'PatternTrain',
       NumberPicnic: 'NumberPicnic',
+      DominoTrail: 'DominoTrail',
     });
     expect(APP_ROUTES.Home).toBe('Home');
   });

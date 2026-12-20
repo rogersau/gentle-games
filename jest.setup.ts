@@ -139,6 +139,8 @@ jest.mock('react-i18next', () => ({
         'games.numberPicnic.removeItemAccessibilityLabel':
           'Remove {{item}} {{index}} from the basket',
         'games.numberPicnic.removeItemAccessibilityHint': 'Tap to return this item to the blanket',
+        'games.dominoTrail.name': 'Domino Trail',
+        'games.dominoTrail.description': 'Build and topple gentle trails',
         'games.letterLanterns.name': 'Letter Lanterns',
         'games.starPath.name': 'Star Path',
         'difficulty.title': 'Select difficulty',
@@ -344,6 +346,7 @@ jest.mock('react-i18next', () => ({
         (/^settings\.(comfort|play|app|games\.|challenge|help|privacy\.|movement\.|grownUpsHoldGate\.)/.test(
           key,
         ) ||
+          key.startsWith('games.dominoTrail.') ||
           /^common\.(more|playAgain|hearIt|backPlain|pause|resume|done)$/.test(key) ||
           /^home\.(greeting|invitation|gate)/.test(key) ||
           key === 'accessibility.gameCardLabel')

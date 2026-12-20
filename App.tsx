@@ -22,6 +22,7 @@ import { KeepyUppyScreen } from './src/screens/KeepyUppyScreen';
 import { BreathingGardenScreen } from './src/screens/BreathingGardenScreen';
 import { PatternTrainScreen } from './src/screens/PatternTrainScreen';
 import { NumberPicnicScreen } from './src/screens/NumberPicnicScreen';
+import { DominoTrailScreen } from './src/screens/DominoTrailScreen';
 import { initializeSounds, unloadSounds } from './src/utils/sounds';
 import { installPwaBackNavigationGuard } from './src/utils/pwaBackGuard';
 import { trackScreenView } from './src/utils/analytics';
@@ -180,6 +181,13 @@ const AppNavigator: React.FC = () => {
             {() => (
               <GentleErrorBoundary screenName={APP_ROUTES.NumberPicnic}>
                 <NumberPicnicScreen />
+              </GentleErrorBoundary>
+            )}
+          </Stack.Screen>
+          <Stack.Screen name={APP_ROUTES.DominoTrail}>
+            {() => (
+              <GentleErrorBoundary screenName={APP_ROUTES.DominoTrail}>
+                <DominoTrailScreen />
               </GentleErrorBoundary>
             )}
           </Stack.Screen>

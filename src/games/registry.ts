@@ -14,7 +14,8 @@ export type GameId =
   | 'keepy-uppy'
   | 'breathing-garden'
   | 'pattern-train'
-  | 'number-picnic';
+  | 'number-picnic'
+  | 'domino-trail';
 export type GameLaunchMode = 'direct' | 'difficulty-select';
 
 export interface VisibleGamesOptions {
@@ -133,6 +134,16 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     isUnfinished: true,
     launchMode: 'direct',
     outcome: GAME_OUTCOMES['number-picnic'],
+  },
+  {
+    id: 'domino-trail',
+    route: APP_ROUTES.DominoTrail,
+    nameKey: 'games.dominoTrail.name',
+    descriptionKey: 'games.dominoTrail.description',
+    accentColor: PASTEL_COLORS.peach,
+    isUnfinished: false,
+    launchMode: 'direct',
+    outcome: GAME_OUTCOMES['domino-trail'],
   },
 ] as const;
 

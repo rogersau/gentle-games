@@ -55,6 +55,7 @@ export interface GameSettingsMap {
     mode: NumberPicnicMode;
     spokenCounting: boolean;
   };
+  'domino-trail': Record<string, never>;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
@@ -78,6 +79,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
     mode: 'make-amount',
     spokenCounting: false,
   },
+  'domino-trail': {},
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -256,6 +258,7 @@ export function sanitizeGameSettings(
           ? picnic.spokenCounting
           : DEFAULT_GAME_SETTINGS['number-picnic'].spokenCounting,
     },
+    'domino-trail': {},
   };
 }
 

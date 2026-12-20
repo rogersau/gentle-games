@@ -802,6 +802,49 @@
           "instruction": "There are {{count}} {{item}}. Add one more to make {{target}}"
         }
       }
+    },
+    "dominoTrail": {
+      "name": "Domino Trail",
+      "description": "Build and topple gentle trails",
+      "title": "Domino Trail",
+      "boardAccessibility": "Domino trail board",
+      "modes": {
+        "build": "Build",
+        "play": "Play"
+      },
+      "push": "Push",
+      "pushHint": "Nudge a domino to start the trail",
+      "reset": "Reset",
+      "resetHint": "Stand all dominoes back up",
+      "undo": "Undo",
+      "undoHint": "Undo the last change",
+      "slowOn": "Slow: On",
+      "slowOff": "Slow",
+      "slowHint": "Toggle gentle slow motion",
+      "eraser": "Eraser",
+      "eraserHint": "Sweep away dominoes on the board",
+      "stampHint": "Place this domino shape on the board",
+      "starterTrack": "Starter trail",
+      "clear": "Clear board",
+      "clearTitle": "Clear the board?",
+      "clearConfirmMessage": "This will remove all dominoes on the board.",
+      "clearConfirm": "Clear",
+      "colors": {
+        "rainbow": "Rainbow",
+        "coral": "Coral",
+        "apricot": "Apricot",
+        "butter": "Butter",
+        "sage": "Sage",
+        "sky": "Sky blue",
+        "lavender": "Lavender",
+        "blush": "Blush"
+      },
+      "stamps": {
+        "spiral": "Spiral",
+        "heart": "Heart",
+        "star": "Star",
+        "wave": "Wave"
+      }
     }
   },
   "difficulty": {
