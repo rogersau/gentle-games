@@ -491,4 +491,69 @@ describe('DrawingCanvas', () => {
         .filter((circle) => circle.props.fill === `url(#${turquoiseTile.props.id})`),
     ).toHaveLength(2);
   });
+
+  it('draws multi-colour rainbow pen strokes, supports symmetry, and returns to pen on colour pick', () => {
+    const ref = React.createRef<DrawingCanvasRef>();
+    const onInstructionChange = jest.fn();
+    const screen = render(
+      <DrawingCanvas
+        ref={ref}
+        width={320}
+        height={280}
+        initialHistory={[]}
+        onInstructionChange={onInstructionChange}
+      />,
+    );
+
+    const rainbowButton = screen.getByTestId('drawing-tool-rainbow');
+    fireEvent.press(rainbowButton);
+    expect(rainbowButton.props.accessibilityState).toEqual({ selected: true });
+    expect(onInstructionChange).toHaveBeenLastCalledWith('games.drawing.rainbowInstruction');
+    // No single palette swatch looks falsely selected while Rainbow pen is active
+    expect(
+      screen
+        .getAllByTestId('palette-color-button')
+        .every((btn) => btn.props.accessibilityState.selected === false),
+    ).toBe(true);
+
+    // Enable half symmetry and draw a rainbow stroke
+    fireEvent.press(screen.getByLabelText('games.drawing.symmetry'));
+    drawGesture(screen, { x: 20, y: 60 }, [{ x: 180, y: 120 }]);
+
+    const history = ref.current?.getHistory() ?? [];
+    expect(history).toHaveLength(2);
+    expect(history[0]).toMatchObject({
+      kind: 'stroke',
+      rainbow: true,
+      rainbowOffset: 0,
+    });
+    expect(history[1]).toMatchObject({
+      kind: 'stroke',
+      rainbow: true,
+      rainbowOffset: 0,
+    });
+
+    const strokeColors = new Set(
+      screen
+        .UNSAFE_getAllByType(Path)
+        .map((path) => path.props.stroke)
+        .filter((stroke): stroke is string => typeof stroke === 'string' && stroke.startsWith('#')),
+    );
+    expect(strokeColors.size).toBeGreaterThan(5);
+
+    // Consecutive single taps advance to a fresh rainbow colour band
+    drawGesture(screen, { x: 60, y: 180 });
+    drawGesture(screen, { x: 90, y: 180 });
+    const dotColors = screen.UNSAFE_getAllByType(Circle).map((circle) => circle.props.fill);
+    expect(new Set(dotColors).size).toBeGreaterThanOrEqual(2);
+
+    // Selecting a colour swatch switches cleanly back to the Pen tool
+    fireEvent.press(screen.getAllByTestId('palette-color-button')[2]);
+    expect(screen.getByLabelText('games.drawing.penTool').props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(screen.getAllByTestId('palette-color-button')[2].props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
 });

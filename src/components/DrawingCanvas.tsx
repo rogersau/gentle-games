@@ -44,6 +44,13 @@ import {
   DRAWING_GLITTER_TILE_SIZE,
   useGlitterPaint,
 } from './GlitterPaint';
+import {
+  DRAWING_RAINBOW_CYCLE_LENGTH,
+  DRAWING_RAINBOW_STROKE_WIDTH,
+  getRainbowColorAt,
+  nextRainbowOffset,
+  RainbowStrokeSvg,
+} from './RainbowPaint';
 
 export interface Point {
   x: number;
@@ -58,6 +65,8 @@ export interface Stroke {
   color: string;
   width: number;
   sparkle?: boolean;
+  rainbow?: boolean;
+  rainbowOffset?: number;
 }
 
 export interface Shape {
@@ -82,7 +91,7 @@ export interface ErasedRegion {
 // A history entry is a drawable action
 export type HistoryEntry = Stroke | Shape | ErasedRegion;
 
-type Tool = 'pen' | 'sparkle' | 'eraser' | 'shape';
+type Tool = 'pen' | 'rainbow' | 'sparkle' | 'eraser' | 'shape';
 type ShapeType = Shape['type'];
 type SymmetryMode = 'none' | 'half' | 'quarter';
 type ShapeChoice = { type: ShapeType; size: number };
@@ -99,6 +108,7 @@ const EMPTY_HISTORY: HistoryEntry[] = [];
 
 const TOOL_INSTRUCTION_KEYS: Record<Tool, TranslationKey> = {
   pen: 'games.drawing.instruction',
+  rainbow: 'games.drawing.rainbowInstruction',
   sparkle: 'games.drawing.sparkleInstruction',
   eraser: 'games.drawing.eraseInstruction',
   shape: 'games.drawing.shapeInstruction',
@@ -237,6 +247,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
     const drawingRef = useRef(drawing);
     const initialHistoryRef = useRef(initialHistory);
     const nextActionIdRef = useRef(0);
+    const rainbowOffsetRef = useRef(0);
     const [activeGesture, setActiveGesture] = useState<DrawingGesture | null>(null);
     const { defs: glitterDefs, paint } = useGlitterPaint(
       history,
@@ -340,21 +351,38 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           const { width, height, selectedColor, tool, shape, symmetryMode } = settingsRef.current;
           const actionId = `action-${Date.now()}-${nextActionIdRef.current++}`;
           const base = { id: actionId, actionId };
-          const entry: HistoryEntry =
-            tool === 'shape'
-              ? { ...base, kind: 'shape', ...shape, ...point, color: selectedColor }
-              : tool === 'eraser'
-                ? { ...base, kind: 'erase', points: [point], width: 30 }
-                : tool === 'sparkle'
-                  ? {
-                      ...base,
-                      kind: 'stroke',
-                      points: [point],
-                      width: DRAWING_GLITTER_STROKE_WIDTH,
-                      color: selectedColor,
-                      sparkle: true,
-                    }
-                  : { ...base, kind: 'stroke', points: [point], width: 5, color: selectedColor };
+          const entry: HistoryEntry = (() => {
+            if (tool === 'shape') {
+              return { ...base, kind: 'shape', ...shape, ...point, color: selectedColor };
+            }
+            if (tool === 'eraser') {
+              return { ...base, kind: 'erase', points: [point], width: 30 };
+            }
+            if (tool === 'rainbow') {
+              const rainbowOffset = rainbowOffsetRef.current;
+              rainbowOffsetRef.current = nextRainbowOffset(rainbowOffset);
+              return {
+                ...base,
+                kind: 'stroke',
+                points: [point],
+                width: DRAWING_RAINBOW_STROKE_WIDTH,
+                color: getRainbowColorAt(rainbowOffset),
+                rainbow: true,
+                rainbowOffset,
+              };
+            }
+            if (tool === 'sparkle') {
+              return {
+                ...base,
+                kind: 'stroke',
+                points: [point],
+                width: DRAWING_GLITTER_STROKE_WIDTH,
+                color: selectedColor,
+                sparkle: true,
+              };
+            }
+            return { ...base, kind: 'stroke', points: [point], width: 5, color: selectedColor };
+          })();
 
           replaceActiveGesture({ entry, touchId: touch.identifier, width, height, symmetryMode });
         },
@@ -410,6 +438,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
 
     const handleColorSelect = (color: string) => {
       const wasEraserActive = tool === 'eraser';
+      const wasRainbowActive = tool === 'rainbow';
       setSelectedColor(color);
       if (wasEraserActive) {
         setTool(lastDrawTool);
@@ -420,6 +449,10 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               : 'games.drawing.penActivatedAnnouncement',
           ),
         );
+      } else if (wasRainbowActive) {
+        setTool('pen');
+        setLastDrawTool('pen');
+        setAccessibilityAnnouncement(t('games.drawing.penActivatedAnnouncement'));
       }
     };
 
@@ -483,7 +516,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
     };
 
     const colorButtonHint =
-      tool === 'eraser'
+      tool === 'eraser' || tool === 'rainbow'
         ? t('games.drawing.colourButtonEraserHint')
         : t('games.drawing.colourButtonHint');
 
@@ -492,13 +525,24 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
       (entry: HistoryEntry) => {
         if (entry.kind === 'stroke' || entry.kind === 'erase') {
           const { id, points, width } = entry;
+          if (points.length === 0) return null;
+          if (entry.kind === 'stroke' && entry.rainbow) {
+            return (
+              <RainbowStrokeSvg
+                key={id}
+                points={points}
+                width={width}
+                cycleLength={DRAWING_RAINBOW_CYCLE_LENGTH}
+                startOffset={entry.rainbowOffset ?? 0}
+              />
+            );
+          }
           const color =
             entry.kind === 'erase'
               ? canvasBackgroundColor
               : entry.sparkle
                 ? paint(entry.color)
                 : entry.color;
-          if (points.length === 0) return null;
           if (points.length === 1) {
             const [point] = points;
             return <Circle key={id} cx={point.x} cy={point.y} r={width / 2} fill={color} />;
@@ -661,7 +705,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           <View style={[styles.colorPalette, themedStyles.tray]}>
             {allColors.map((color) => {
               const isCustomColor = customColors.includes(color);
-              const isSelected = selectedColor === color && tool !== 'eraser';
+              const isSelected = selectedColor === color && tool !== 'eraser' && tool !== 'rainbow';
               return (
                 <TouchableOpacity
                   key={color}
@@ -711,6 +755,26 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
               <GamePicture name='pencil' size={26} />
               <Text style={[styles.toolLabel, { color: tool === 'pen' ? activeInk : colors.text }]}>
                 {t('games.drawing.tools.pen')}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID='drawing-tool-rainbow'
+              style={[
+                styles.toolButton,
+                themedStyles.toolButton,
+                tool === 'rainbow' ? themedStyles.toolButtonActive : undefined,
+              ]}
+              onPress={() => handleToolSelect('rainbow')}
+              accessibilityRole='button'
+              accessibilityLabel={t('games.drawing.rainbowTool')}
+              accessibilityState={{ selected: tool === 'rainbow' }}
+            >
+              <GamePicture name='rainbow' size={26} />
+              <Text
+                style={[styles.toolLabel, { color: tool === 'rainbow' ? activeInk : colors.text }]}
+              >
+                {t('games.drawing.tools.rainbow')}
               </Text>
             </TouchableOpacity>
 
@@ -906,7 +970,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasRef, DrawingCanvasProps>(
           <View style={styles.colorGrid}>
             {PRESET_COLORS.map((color) => {
               const isSelected =
-                selectedColor.toUpperCase() === color.toUpperCase() && tool !== 'eraser';
+                selectedColor.toUpperCase() === color.toUpperCase() &&
+                tool !== 'eraser' &&
+                tool !== 'rainbow';
               return (
                 <TouchableOpacity
                   key={color}
@@ -1141,7 +1207,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   toolButton: {
-    width: '30%',
+    minWidth: 76,
+    flexBasis: '22%',
+    flexGrow: 1,
     maxWidth: 112,
     minHeight: 60,
     alignItems: 'center',

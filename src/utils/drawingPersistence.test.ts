@@ -105,4 +105,28 @@ describe('drawing persistence budgets', () => {
       sanitizeDrawingHistory([{ ...sparkleStroke, sparkle: 'yes' as unknown as boolean }]),
     ).toBeNull();
   });
+
+  it('preserves valid rainbow flags and offsets while rejecting malformed values', () => {
+    const rainbowStroke: Stroke = {
+      kind: 'stroke',
+      id: 'rainbow-1',
+      points: [
+        { x: 10, y: 10 },
+        { x: 140, y: 80 },
+      ],
+      color: '#F27D72',
+      width: 10,
+      rainbow: true,
+      rainbowOffset: 0.2857,
+    };
+
+    const serialized = serializeDrawingHistory([rainbowStroke]);
+    expect(sanitizeDrawingHistory(JSON.parse(serialized))).toEqual([rainbowStroke]);
+
+    expect(
+      sanitizeDrawingHistory([{ ...rainbowStroke, rainbow: 'yes' as unknown as boolean }]),
+    ).toBeNull();
+    expect(sanitizeDrawingHistory([{ ...rainbowStroke, rainbowOffset: 1.5 }])).toBeNull();
+    expect(sanitizeDrawingHistory([{ ...rainbowStroke, rainbowOffset: -0.1 }])).toBeNull();
+  });
 });

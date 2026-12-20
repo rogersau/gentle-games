@@ -93,7 +93,12 @@ export const DOMINO_PALETTE: readonly DominoColorSwatch[] = [
 ] as const;
 
 export const RAINBOW_COLOR_INDEX = -1;
-export const MAX_DOMINO_COUNT = 220;
+export const MAX_DOMINO_COUNT = 360;
+export const MAX_WORLD_HALF_EXTENT = 18;
+export const MAX_TRACK_BOUNDS: TrackBounds = {
+  halfWidth: MAX_WORLD_HALF_EXTENT,
+  halfHeight: MAX_WORLD_HALF_EXTENT,
+};
 
 export const DOMINO_CLEARANCE = 0.415;
 export const DOMINO_WIDTH = 0.53;
@@ -324,8 +329,8 @@ export function shape(
  * can immediately tap and watch dominoes cascade.
  */
 export function createStarterTrack(portrait: boolean, bounds?: TrackBounds): DominoTile[] {
-  const spanX = bounds ? Math.min(3.8, bounds.halfWidth * 0.85) : 3.6;
-  const spanZ = bounds ? Math.min(1.8, bounds.halfHeight * 0.45) : 1.5;
+  const spanX = bounds ? Math.min(3.1, bounds.halfWidth * 0.72) : 3.2;
+  const spanZ = bounds ? Math.min(1.6, bounds.halfHeight * 0.42) : 1.4;
   const path = Array.from({ length: 141 }, (_, i) => {
     const t = i / 140;
     const x = spanX * 2 * (t - 0.5);

@@ -2,7 +2,7 @@ import React from 'react';
 import { PanResponder } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg from 'react-native-svg';
+import Svg, { Pattern } from 'react-native-svg';
 import { DominoTrailScreen } from './DominoTrailScreen';
 import { DOMINO_HEIGHT } from '../utils/dominoTrail/path';
 import { serializeDominoStrokes } from '../utils/dominoTrail/persistence';
@@ -253,6 +253,67 @@ describe('DominoTrailScreen', () => {
       await waitFor(() => {
         expect(screen.getAllByTestId(/^domino-tile-/)).toHaveLength(7);
       });
+    } finally {
+      panSpy.mockRestore();
+    }
+  });
+
+  it('grows the board space instead of stopping when drawing near and past the edge', async () => {
+    const panSpy = jest
+      .spyOn(PanResponder, 'create')
+      .mockImplementation((handlers: any) => ({ panHandlers: handlers }) as any);
+    mockReducedMotion = true;
+
+    try {
+      jest.mocked(AsyncStorage.getItem).mockResolvedValueOnce(serializeDominoStrokes([]));
+
+      const screen = render(<DominoTrailScreen />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('domino-trail-board')).toBeTruthy();
+      });
+
+      const board = screen.getByTestId('domino-trail-board');
+      const boardStyle = Array.isArray(board.props.style)
+        ? Object.assign({}, ...board.props.style.filter(Boolean))
+        : board.props.style;
+      const touchOverlay = screen.getByTestId('domino-trail-touch-overlay');
+      const initialPatternWidth = Number(screen.UNSAFE_getByType(Pattern).props.width);
+      const midY = boardStyle.height * 0.53;
+
+      // Drag from the centre right up to the right border — the pattern must keep placing
+      // tiles and expand the tabletop space so fresh room opens ahead of the finger.
+      act(() => {
+        touchOverlay.props.onPanResponderGrant({
+          nativeEvent: { identifier: 1, locationX: boardStyle.width * 0.5, locationY: midY },
+        });
+        touchOverlay.props.onPanResponderMove({
+          nativeEvent: { identifier: 1, locationX: boardStyle.width * 0.78, locationY: midY },
+        });
+        touchOverlay.props.onPanResponderMove({
+          nativeEvent: { identifier: 1, locationX: boardStyle.width - 4, locationY: midY },
+        });
+      });
+
+      const countAtFirstEdge = screen.getAllByTestId(/^domino-tile-/).length;
+      const grownPatternWidth = Number(screen.UNSAFE_getByType(Pattern).props.width);
+      expect(countAtFirstEdge).toBeGreaterThan(6);
+      expect(grownPatternWidth).toBeLessThan(initialPatternWidth);
+
+      // Keep dragging near the right edge into the newly grown space — more tiles continue to appear
+      act(() => {
+        touchOverlay.props.onPanResponderMove({
+          nativeEvent: { identifier: 1, locationX: boardStyle.width - 2, locationY: midY },
+        });
+        touchOverlay.props.onPanResponderRelease({
+          nativeEvent: { identifier: 1, locationX: boardStyle.width - 2, locationY: midY },
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId(/^domino-tile-/).length).toBeGreaterThan(countAtFirstEdge);
+      });
+      expect(Number(screen.UNSAFE_getByType(Pattern).props.width)).toBeLessThan(grownPatternWidth);
     } finally {
       panSpy.mockRestore();
     }

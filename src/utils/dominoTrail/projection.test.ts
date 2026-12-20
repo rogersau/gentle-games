@@ -2,6 +2,9 @@ import { DOMINO_HEIGHT } from './path';
 import { DominoBody } from './physics';
 import {
   createBoardViewport,
+  fitBoardViewport,
+  isViewportClose,
+  lerpBoardViewport,
   projectAllDominoes,
   projectDominoBody,
   projectPoint3D,
@@ -48,5 +51,54 @@ describe('dominoTrail 2.5D projection', () => {
 
     const sorted = projectAllDominoes([frontTile, backTile], vp);
     expect(sorted.map((item) => item.id)).toEqual([1, 2]);
+  });
+
+  it('keeps the default viewport unchanged when tiles are comfortably inside the board', () => {
+    const base = createBoardViewport(360, 320);
+    const fitted = fitBoardViewport(360, 320, [
+      { x: -1.8, z: 0 },
+      { x: 1.8, z: 0 },
+    ]);
+    expect(fitted).toEqual(base);
+  });
+
+  it('grows the play space with breathing room when tiles approach any board edge', () => {
+    const base = createBoardViewport(360, 320);
+    const edgePoints = [
+      { x: 5.5, z: 0 },
+      { x: -5.5, z: 0 },
+      { x: 0, z: -5.2 },
+      { x: 0, z: 5.0 },
+    ];
+
+    for (const point of edgePoints) {
+      const grown = fitBoardViewport(360, 320, [{ x: 0, z: 0 }, point]);
+      expect(grown.scale).toBeLessThan(base.scale);
+
+      const baseScreen = projectPoint3D({ x: point.x, y: 0, z: point.z }, grown);
+      const topScreen = projectPoint3D({ x: point.x, y: DOMINO_HEIGHT, z: point.z }, grown);
+      // Every outer domino stays cleanly inside the board with open room ahead of it
+      expect(baseScreen.x).toBeGreaterThan(20);
+      expect(baseScreen.x).toBeLessThan(340);
+      expect(topScreen.y).toBeGreaterThan(10);
+      expect(baseScreen.y).toBeLessThan(300);
+    }
+  });
+
+  it('interpolates smoothly between base and expanded viewports', () => {
+    const base = createBoardViewport(360, 320);
+    const grown = fitBoardViewport(360, 320, [
+      { x: 0, z: 0 },
+      { x: 8, z: 4 },
+    ]);
+
+    expect(lerpBoardViewport(base, grown, 0)).toEqual(base);
+    expect(lerpBoardViewport(base, grown, 1)).toEqual(grown);
+
+    const mid = lerpBoardViewport(base, grown, 0.5);
+    expect(mid.scale).toBeLessThan(base.scale);
+    expect(mid.scale).toBeGreaterThan(grown.scale);
+    expect(isViewportClose(base, grown)).toBe(false);
+    expect(isViewportClose(grown, grown)).toBe(true);
   });
 });
