@@ -106,9 +106,13 @@ jobs:
 
       - name: Install required Android SDK packages
         run: |
-          COMPILE_SDK=$(grep -Eo 'compileSdkVersion\s*=\s*[^,)]+' android/build.gradle | grep -Eo '[0-9]+' | head -n 1 || echo "36")
-          BUILD_TOOLS=$(grep -Eo 'buildToolsVersion\s*=\s*"[^"]+"' android/build.gradle | grep -Eo '[0-9.]+' | head -n 1 || echo "36.0.0")
-          NDK_VERSION=$(grep -Eo 'ndkVersion\s*=\s*"[^"]+"' android/build.gradle | grep -Eo '[0-9.]+' | head -n 1 || echo "27.1.12297006")
+          COMPILE_SDK=$(grep -E 'compileSdkVersion' android/build.gradle | grep -Eo '[0-9]+' | head -n 1 || true)
+          BUILD_TOOLS=$(grep -E 'buildToolsVersion' android/build.gradle | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+          NDK_VERSION=$(grep -E 'ndkVersion' android/build.gradle | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+          COMPILE_SDK="${COMPILE_SDK:-36}"
+          BUILD_TOOLS="${BUILD_TOOLS:-36.0.0}"
+          NDK_VERSION="${NDK_VERSION:-27.1.12297006}"
+          echo "Resolved SDK: compileSdk=${COMPILE_SDK}, buildTools=${BUILD_TOOLS}, ndk=${NDK_VERSION}"
           echo "BUILD_TOOLS=${BUILD_TOOLS}" >> "$GITHUB_ENV"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
@@ -128,6 +132,7 @@ jobs:
       - name: Build release APK
         working-directory: android
         env:
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
           GENTLE_GAMES_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           GENTLE_GAMES_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           GENTLE_GAMES_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -146,6 +151,13 @@ jobs:
           cp "$APK_SRC" "$APK_OUT"
 
           APKSIGNER="$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner"
+          if [[ ! -x "$APKSIGNER" ]]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)
+          fi
+          if [[ -z "$APKSIGNER" || ! -x "$APKSIGNER" ]]; then
+            echo "::error::apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
           CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_OUT")
           echo "$CERT_INFO"
 
