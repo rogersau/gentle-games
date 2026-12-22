@@ -14,7 +14,9 @@ export type GameId =
   | 'breathing-garden'
   | 'pattern-train'
   | 'number-picnic'
-  | 'domino-trail';
+  | 'domino-trail'
+  | 'zen-sand'
+  | 'soft-chimes';
 
 export interface VisibleGamesOptions {
   hiddenGames: readonly GameId[];
@@ -114,7 +116,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.numberPicnic.name',
     descriptionKey: 'games.numberPicnic.description',
     tint: 'honey',
-    isUnfinished: true,
+    isUnfinished: false,
   },
   {
     id: 'domino-trail',
@@ -122,6 +124,22 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.dominoTrail.name',
     descriptionKey: 'games.dominoTrail.description',
     tint: 'dusk',
+    isUnfinished: false,
+  },
+  {
+    id: 'zen-sand',
+    route: APP_ROUTES.ZenSand,
+    nameKey: 'games.zenSand.name',
+    descriptionKey: 'games.zenSand.description',
+    tint: 'moss',
+    isUnfinished: false,
+  },
+  {
+    id: 'soft-chimes',
+    route: APP_ROUTES.SoftChimes,
+    nameKey: 'games.softChimes.name',
+    descriptionKey: 'games.softChimes.description',
+    tint: 'sea',
     isUnfinished: false,
   },
 ] as const;

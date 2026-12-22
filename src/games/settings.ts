@@ -22,6 +22,18 @@ export type MemorySnapMismatchDuration = 1000 | 2000 | 3000;
 export type PatternTrainLevel = 'starter' | 'growing' | 'challenge';
 export type NumberPicnicMaxQuantity = 3 | 5 | 8 | 10;
 export type BreathingSessionLength = 3 | 5 | 10 | 'open-ended';
+export type ZenSandRakeSize = 'single' | 'medium' | 'wide';
+export type SoftChimesVoice = 'bamboo' | 'bell' | 'harp';
+export type SoftChimesScale = 'morning' | 'evening' | 'meadow';
+
+export interface ZenSandSettings {
+  rakeSize: ZenSandRakeSize;
+}
+
+export interface SoftChimesSettings {
+  voice: SoftChimesVoice;
+  scale: SoftChimesScale;
+}
 
 export interface MemorySnapSettings {
   pairCount: MemorySnapPairCount;
@@ -55,6 +67,8 @@ export interface GameSettingsMap {
     spokenCounting: boolean;
   };
   'domino-trail': Record<string, never>;
+  'zen-sand': ZenSandSettings;
+  'soft-chimes': SoftChimesSettings;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
@@ -69,6 +83,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
   'pattern-train': { level: 'starter' },
   'number-picnic': { maxQuantity: 5, stage: '1-5', mode: 'make-amount', spokenCounting: false },
   'domino-trail': {},
+  'zen-sand': { rakeSize: 'medium' },
+  'soft-chimes': { voice: 'bamboo', scale: 'morning' },
 };
 
 const PREVIEW_MODES = ['none', 'until-ready', '4-seconds', '8-seconds'] as const;
@@ -119,6 +135,8 @@ export function sanitizeGameSettings(
   const category = asRecord(c['category-match']);
   const breathing = asRecord(c['breathing-garden']);
   const picnic = asRecord(c['number-picnic']);
+  const zenSand = asRecord(c['zen-sand']);
+  const softChimes = asRecord(c['soft-chimes']);
 
   const previewFlag =
     typeof memory.showPreview === 'boolean'
@@ -205,6 +223,21 @@ export function sanitizeGameSettings(
       spokenCounting: bool(picnic.spokenCounting, d['number-picnic'].spokenCounting),
     },
     'domino-trail': {},
+    'zen-sand': {
+      rakeSize: oneOf(
+        zenSand.rakeSize,
+        ['single', 'medium', 'wide'] as const,
+        d['zen-sand'].rakeSize,
+      ),
+    },
+    'soft-chimes': {
+      voice: oneOf(softChimes.voice, ['bamboo', 'bell', 'harp'] as const, d['soft-chimes'].voice),
+      scale: oneOf(
+        softChimes.scale,
+        ['morning', 'evening', 'meadow'] as const,
+        d['soft-chimes'].scale,
+      ),
+    },
   };
 }
 

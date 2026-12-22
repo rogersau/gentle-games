@@ -28,4 +28,6 @@ These 512×512 PNGs were generated as one cohesive set with Nano Banana in the *
 - `pattern-train.png` (Clay `#E6D9CC`): Chunky rounded terracotta & oat toy train engine with cream steam puff
 - `number-picnic.png` (Honey `#EFE2C3`): Cozy woven honey picnic basket with moss plaid cloth and two apples
 - `domino-trail.png` (Dusk `#DDDFEA`): Two rounded oat wooden domino tiles with soft dusk-slate dots
+- `zen-sand.png` (Moss `#DCE3D3`): Oval wooden sand tray with raked oat waves, three smooth river stones, and a small wooden rake
+- `soft-chimes.png` (Sea `#D5E2E6`): Arched honey-wood hanger with five descending botanical chime tubes and a small pebble striker
 - `mochi.png` (transparent RGBA): Smooth oat-taupe river stone pebble with a sleepy closed-eye smile in soft cocoa

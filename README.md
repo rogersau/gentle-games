@@ -77,6 +77,38 @@ New installs start with sound and decorative animations off. Children and caregi
       Complete cosy repeating patterns without a timer.
     </td>
   </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/coloring-in.png" width="112" alt="Gouache paintbrush and rainbow arch for Colouring In" /><br />
+      <strong>Colouring In</strong><br />
+      Colour gentle storybook pages inside or outside the lines.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/number-picnic.png" width="112" alt="Woven picnic basket for Number Picnic" /><br />
+      <strong>Number Picnic</strong><br />
+      Count, compare, and pack the picnic basket across five modes.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/domino-trail.png" width="112" alt="Two matte wooden dominoes for Domino Trail" /><br />
+      <strong>Domino Trail</strong><br />
+      Build winding domino trails, topple, and reset at your pace.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/zen-sand.png" width="112" alt="Raked sand tray with river stones for Zen Sand and Pebbles" /><br />
+      <strong>Zen Sand &amp; Pebbles</strong><br />
+      Rake soft sand grooves and place smooth river stones.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/soft-chimes.png" width="112" alt="Hanging pentatonic chimes for Soft Chimes" /><br />
+      <strong>Soft Chimes</strong><br />
+      Tap or glide across calm pentatonic chimes (sound off by default).
+    </td>
+    <td colspan="3" align="left">
+      <strong>Pebble &amp; Paper comfort:</strong> four matte paper palettes (Oat, Dusk, Sea Glass, Stone), one-tap <strong>Bedtime Calm</strong> in Grown-ups settings, reduced-motion &amp; Still mode support, and zero ads, accounts, or time pressure.
+    </td>
+  </tr>
 </table>
 
 ## Designed around comfort and choice
@@ -185,9 +217,11 @@ npm run smoke:android:test
 
 </details>
 
-### Production deployment
+### Production deployment & Android releases
 
 Push to `master` to publish the app at [games.gentlegames.org](https://games.gentlegames.org/). GitHub Actions builds the PWA and uploads it to Azure Static Web Apps using the existing production deployment token. Changes under `docs/` also publish the project website at [gentlegames.org](https://gentlegames.org/).
+
+Signed Android release APKs are built automatically on `v*` tags via [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml), with Fastlane / IzzyOnDroid metadata in `fastlane/metadata/android/en-US/`. See [`docs/android-release.md`](docs/android-release.md) for signing secret setup and release instructions.
 
 ### Project structure
 

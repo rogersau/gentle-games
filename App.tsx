@@ -77,6 +77,12 @@ const NumberPicnicScreen = React.lazy(() =>
 const DominoTrailScreen = React.lazy(() =>
   import('./src/screens/DominoTrailScreen').then((m) => ({ default: m.DominoTrailScreen })),
 );
+const ZenSandScreen = React.lazy(() =>
+  import('./src/screens/ZenSandScreen').then((m) => ({ default: m.ZenSandScreen })),
+);
+const SoftChimesScreen = React.lazy(() =>
+  import('./src/screens/SoftChimesScreen').then((m) => ({ default: m.SoftChimesScreen })),
+);
 
 void SplashScreen.preventAutoHideAsync().catch((error) => {
   console.warn('Unable to keep splash screen visible during app startup.', error);
@@ -104,6 +110,8 @@ const STACK_SCREENS: ReadonlyArray<{
   { name: APP_ROUTES.PatternTrain, component: PatternTrainScreen },
   { name: APP_ROUTES.NumberPicnic, component: NumberPicnicScreen },
   { name: APP_ROUTES.DominoTrail, component: DominoTrailScreen },
+  { name: APP_ROUTES.ZenSand, component: ZenSandScreen },
+  { name: APP_ROUTES.SoftChimes, component: SoftChimesScreen },
 ];
 
 const LoadingScreen: React.FC<{ background?: string }> = ({ background }) => {

@@ -24,6 +24,8 @@ const GAME_ARTWORK: Record<GameId, ImageSourcePropType> = {
   'pattern-train': require('../../assets/game-icons/pattern-train.png'),
   'number-picnic': require('../../assets/game-icons/number-picnic.png'),
   'domino-trail': require('../../assets/game-icons/domino-trail.png'),
+  'zen-sand': require('../../assets/game-icons/zen-sand.png'),
+  'soft-chimes': require('../../assets/game-icons/soft-chimes.png'),
 };
 
 /**
@@ -43,6 +45,8 @@ const PEBBLE_CORNERS: Record<GameId, readonly [number, number, number, number]> 
   'pattern-train': [0.38, 0.42, 0.44, 0.48],
   'number-picnic': [0.44, 0.46, 0.4, 0.38],
   'domino-trail': [0.42, 0.38, 0.46, 0.44],
+  'zen-sand': [0.46, 0.38, 0.42, 0.46],
+  'soft-chimes': [0.38, 0.46, 0.44, 0.4],
 };
 
 const DEFAULT_CORNERS = [0.44, 0.42, 0.44, 0.42] as const;

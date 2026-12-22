@@ -22,7 +22,7 @@ module.exports = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.gentlegames.app',
-    buildNumber: '1.0.0',
+    buildNumber: '1.2.0',
   },
   android: {
     adaptiveIcon: {
@@ -32,7 +32,7 @@ module.exports = {
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     package: 'com.gentlegames.app',
-    versionCode: 1,
+    versionCode: 2,
   },
   web: {
     bundler: 'metro',
@@ -74,6 +74,7 @@ module.exports = {
     'expo-asset',
     'expo-audio',
     'expo-font',
+    './plugins/withAndroidReleaseSigning',
     [
       '@sentry/react-native/expo',
       {

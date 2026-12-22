@@ -2,11 +2,21 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import type { ThemeColors } from '../types';
+import type { NumberPicnicMode, NumberPicnicStage, ThemeColors } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { getNumberPicnicPoolSize, useNumberPicnicGame } from '../utils/numberPicnicLogic';
+import { playCompleteSound, playFlipSound, playMatchSound } from '../utils/sounds';
 import { useThemeColors } from '../utils/theme';
-import { AppButton, AppCard, AppScreen, GameHeader, GuidedPracticePrompt } from '../ui/components';
+import {
+  AppButton,
+  AppCard,
+  AppModal,
+  AppScreen,
+  GameHeader,
+  GuidedPracticePrompt,
+  SegmentedControl,
+} from '../ui/components';
+import { Mochi } from '../components/Mochi';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import { GamePrompt } from '../ui/components/GameShell';
 import { Radius, Space, TypeStyle } from '../ui/tokens';
@@ -17,18 +27,19 @@ import {
 import { NumberPicnicRepresentation } from '../components/numberpicnic/NumberPicnicRepresentation';
 import { PicnicBasket } from '../components/numberpicnic/PicnicBasket';
 import { PicnicBlanket } from '../components/numberpicnic/PicnicBlanket';
-import { getGameSettings, maxQuantityToStage } from '../games/settings';
+import { getGameSettings, maxQuantityToStage, stageToMaxQuantity } from '../games/settings';
 import type { TranslationKey } from '../i18n/types';
 
 export const NumberPicnicScreen: React.FC = () => {
   const navigation = useNavigation();
-  const { settings } = useSettings();
+  const { settings, updateGameSettings } = useSettings();
   const { colors } = useThemeColors();
   const { t } = useTranslation();
   const { height: screenHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const basketRef = useRef<View>(null);
   const [showComparisonExample, setShowComparisonExample] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const picnicSettings = getGameSettings(settings, 'number-picnic');
   const autoAdvance = settings.autoAdvance !== false;
   const stage = picnicSettings.stage ?? maxQuantityToStage(picnicSettings.maxQuantity);
@@ -195,6 +206,42 @@ export const NumberPicnicScreen: React.FC = () => {
         itemWord: countWord(targetCount),
       });
 
+  const handleDropWithSound = (itemId: number) => {
+    const nextCount = basketCount + 1;
+    handleItemDrop(itemId);
+    if (nextCount >= targetCount) {
+      void playCompleteSound(settings);
+    } else {
+      void playFlipSound(settings);
+    }
+  };
+
+  const handleChoiceWithSound = (choiceId: string) => {
+    const correct = handleChoice(choiceId);
+    setLastPick({ prompt, id: choiceId, correct });
+    if (correct) {
+      void playMatchSound(settings);
+    }
+  };
+
+  const stageOptions: { value: NumberPicnicStage; label: string }[] = [
+    { value: '1-3', label: t('settings.numberPicnic.stage.oneToThree') },
+    { value: '1-5', label: t('settings.numberPicnic.stage.oneToFive') },
+    { value: '6-10', label: t('settings.numberPicnic.stage.sixToTen') },
+  ];
+
+  const modeOptions: { value: NumberPicnicMode; label: string }[] = (
+    [
+      ['make-amount', 'settings.numberPicnic.modes.makeAmount'],
+      ['find-amount', 'settings.numberPicnic.modes.findAmount'],
+      ['match-numeral', 'settings.numberPicnic.modes.matchNumeral'],
+      ['more-fewer', 'settings.numberPicnic.modes.moreFewer'],
+      ['add-one-more', 'settings.numberPicnic.modes.addOneMore'],
+    ] as const
+  )
+    .filter(([value]) => value !== 'add-one-more' || stage === '6-10')
+    .map(([value, labelKey]) => ({ value, label: t(labelKey) }));
+
   const placementControls = isPlacementMode && (
     <View style={[styles.controls, compactPlacement && styles.fixedControls]}>
       <AppButton
@@ -223,6 +270,15 @@ export const NumberPicnicScreen: React.FC = () => {
         disabled={isDragging}
         accessibilityHint={t('games.numberPicnic.nextPicnicHint')}
         testID='number-picnic-next'
+      />
+      <AppButton
+        label={t('games.numberPicnic.moreOptions')}
+        icon='more'
+        onPress={() => setOptionsOpen(true)}
+        variant='ghost'
+        size={controlSize}
+        disabled={isDragging}
+        testID='number-picnic-options'
       />
     </View>
   );
@@ -328,19 +384,24 @@ export const NumberPicnicScreen: React.FC = () => {
               })}
               testID='picnic-basket'
             />
-            <Text
-              style={styles.feedback}
-              accessibilityLiveRegion={hasCompletionAnnouncement ? 'polite' : 'none'}
-              testID={
-                hasCompletionAnnouncement ? 'number-picnic-completion-announcement' : undefined
-              }
-            >
-              {t(
-                isComplete
-                  ? 'games.numberPicnic.feedback.complete'
-                  : 'games.numberPicnic.instruction',
-              )}
-            </Text>
+            <View style={styles.feedbackRow}>
+              {isComplete && settings.showMochiInGames ? (
+                <Mochi size='sm' animate={false} testID='number-picnic-completion-mochi' />
+              ) : null}
+              <Text
+                style={styles.feedback}
+                accessibilityLiveRegion={hasCompletionAnnouncement ? 'polite' : 'none'}
+                testID={
+                  hasCompletionAnnouncement ? 'number-picnic-completion-announcement' : undefined
+                }
+              >
+                {t(
+                  isComplete
+                    ? 'games.numberPicnic.feedback.complete'
+                    : 'games.numberPicnic.instruction',
+                )}
+              </Text>
+            </View>
             <PicnicBlanket
               key={`${prompt.stage}-${mode}`}
               itemEmoji={prompt.itemEmoji}
@@ -348,7 +409,7 @@ export const NumberPicnicScreen: React.FC = () => {
               itemIds={blanketItemIds}
               firstItemId={initialCount}
               poolSize={getNumberPicnicPoolSize(targetCount)}
-              onItemDrop={handleItemDrop}
+              onItemDrop={handleDropWithSound}
               onDropStart={handleDropStart}
               onDragOverBasket={handleDragOverBasket}
               onDropEnd={handleDropEnd}
@@ -371,9 +432,7 @@ export const NumberPicnicScreen: React.FC = () => {
                   title={mode === 'more-fewer' ? groupTitle(choice.id) : undefined}
                   label={choiceLabel(choice)}
                   accessibilityHint={choiceHint}
-                  onPress={() =>
-                    setLastPick({ prompt, id: choice.id, correct: handleChoice(choice.id) })
-                  }
+                  onPress={() => handleChoiceWithSound(choice.id)}
                   disabled={isComplete}
                   tone={choiceTone(choice.id)}
                   testID={`number-picnic-choice-${choice.id}`}
@@ -412,11 +471,57 @@ export const NumberPicnicScreen: React.FC = () => {
                 accessibilityHint={t('games.numberPicnic.transferHint')}
                 testID='number-picnic-transfer'
               />
+              <AppButton
+                label={t('games.numberPicnic.moreOptions')}
+                icon='more'
+                onPress={() => setOptionsOpen(true)}
+                variant='ghost'
+                testID='number-picnic-options'
+              />
             </View>
           </>
         )}
       </ScrollView>
       {compactPlacement && placementControls}
+      <AppModal
+        visible={optionsOpen}
+        placement='bottom'
+        onClose={() => setOptionsOpen(false)}
+        title={t('games.numberPicnic.optionsTitle')}
+      >
+        <View style={styles.optionsSheet}>
+          <Text style={[TypeStyle.label, { color: colors.text }]}>
+            {t('settings.numberPicnic.stage.title')}
+          </Text>
+          <SegmentedControl<NumberPicnicStage>
+            options={stageOptions}
+            value={stage}
+            wrap
+            onValueChange={(nextStage) => {
+              void updateGameSettings?.('number-picnic', {
+                stage: nextStage,
+                maxQuantity: stageToMaxQuantity(nextStage),
+                mode:
+                  nextStage !== '6-10' && picnicSettings.mode === 'add-one-more'
+                    ? 'make-amount'
+                    : picnicSettings.mode,
+              });
+            }}
+          />
+          <Text style={[TypeStyle.label, { color: colors.text }]}>
+            {t('settings.numberPicnic.mode.title')}
+          </Text>
+          <SegmentedControl<NumberPicnicMode>
+            options={modeOptions}
+            value={picnicSettings.mode}
+            wrap
+            onValueChange={(nextMode) => {
+              void updateGameSettings?.('number-picnic', { mode: nextMode });
+              setOptionsOpen(false);
+            }}
+          />
+        </View>
+      </AppModal>
     </AppScreen>
   );
 };
@@ -437,12 +542,22 @@ const createStyles = (colors: ThemeColors) => {
     basket: { marginBottom: Space.lg, zIndex: 1 },
     compactBasket: { marginBottom: Space.base, zIndex: 1 },
     blanket: { marginBottom: Space.md },
+    feedbackRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Space.sm,
+      marginBottom: Space.sm,
+      maxWidth: 432,
+    },
     feedback: {
       ...TypeStyle.body,
       color: colors.text,
       textAlign: 'center',
-      marginBottom: Space.sm,
-      maxWidth: 432,
+      flexShrink: 1,
+    },
+    optionsSheet: {
+      gap: Space.md,
     },
     controls: {
       ...full,

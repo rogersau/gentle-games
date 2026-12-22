@@ -3,9 +3,11 @@ import { PanResponder, View } from 'react-native';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { NumberPicnicScreen } from './NumberPicnicScreen';
 import type { NumberPicnicMode, NumberPicnicStage } from '../types';
+import { playCompleteSound, playFlipSound, playMatchSound } from '../utils/sounds';
 
 let mockMode: NumberPicnicMode;
 let mockStage: NumberPicnicStage;
+const mockUpdateGameSettings = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: jest.fn() }),
@@ -15,7 +17,9 @@ jest.mock('../context/SettingsContext', () => ({
   useSettings: () => ({
     settings: {
       movement: 'still' as 'lively' | 'gentle' | 'still',
-
+      soundEnabled: false,
+      soundVolume: 0.5,
+      showMochiInGames: true,
       gameSettings: {
         'number-picnic': {
           maxQuantity: 5,
@@ -25,6 +29,8 @@ jest.mock('../context/SettingsContext', () => ({
         },
       },
     },
+    updateSettings: jest.fn(),
+    updateGameSettings: mockUpdateGameSettings,
   }),
 }));
 
@@ -47,6 +53,7 @@ jest.mock('react-i18next', () => ({
 
 describe('NumberPicnicScreen', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     mockMode = 'make-amount';
     mockStage = '1-5';
     jest.spyOn(Math, 'random').mockReturnValue(0);
@@ -186,5 +193,34 @@ describe('NumberPicnicScreen', () => {
 
     expect(scroll.props.scrollEnabled).toBe(true);
     expect(getByText('1/1')).toBeTruthy();
+  });
+
+  it('plays gentle sound feedback hooks and supports switching stage and mode in the Options sheet', () => {
+    jest.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    const { getByTestId, getByRole } = render(<NumberPicnicScreen />);
+
+    fireEvent.press(getByTestId('picnic-item-0'));
+    expect(playFlipSound).toHaveBeenCalledTimes(1);
+    fireEvent.press(getByTestId('picnic-item-1'));
+    expect(playCompleteSound).toHaveBeenCalledTimes(1);
+    expect(getByTestId('number-picnic-completion-mochi')).toBeTruthy();
+
+    fireEvent.press(getByTestId('number-picnic-options'));
+    fireEvent.press(getByRole('radio', { name: '6–10' }));
+    expect(mockUpdateGameSettings).toHaveBeenCalledWith('number-picnic', {
+      stage: '6-10',
+      maxQuantity: 10,
+      mode: 'make-amount',
+    });
+
+    fireEvent.press(getByRole('radio', { name: 'Find the amount' }));
+    expect(mockUpdateGameSettings).toHaveBeenCalledWith('number-picnic', { mode: 'find-amount' });
+  });
+
+  it('plays match sound when a guided choice is answered correctly', () => {
+    mockMode = 'more-fewer';
+    const { getByRole } = render(<NumberPicnicScreen />);
+    fireEvent.press(getByRole('button', { name: 'Right group showing 2 items' }));
+    expect(playMatchSound).toHaveBeenCalledTimes(1);
   });
 });

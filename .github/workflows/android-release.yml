@@ -1,0 +1,208 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Publish a signed GitHub Release (requires Android signing secrets)'
+        type: boolean
+        default: false
+      release_tag:
+        description: 'Release tag when publishing manually (defaults to v<package.json version>)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies and verify checks
+        run: |
+          npm ci
+          npm run typecheck
+          npm run test:i18n
+
+      - name: Resolve release metadata and signing readiness
+        id: meta
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          VERSION_CODE=$(node -p "require('./app.config.js').android.versionCode")
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            SHOULD_RELEASE="true"
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ "${{ inputs.create_release }}" == "true" ]]; then
+            SHOULD_RELEASE="true"
+            TAG="${{ inputs.release_tag }}"
+            if [[ -z "$TAG" ]]; then
+              TAG="v${PKG_VERSION}"
+            fi
+          else
+            SHOULD_RELEASE="false"
+            TAG="v${PKG_VERSION}"
+          fi
+
+          HAS_SIGNING="true"
+          MISSING=()
+          [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && HAS_SIGNING="false" && MISSING+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "$ANDROID_STORE_PASSWORD" ]] && HAS_SIGNING="false" && MISSING+=("ANDROID_STORE_PASSWORD")
+          [[ -z "$ANDROID_KEY_ALIAS" ]] && HAS_SIGNING="false" && MISSING+=("ANDROID_KEY_ALIAS")
+          [[ -z "$ANDROID_KEY_PASSWORD" ]] && HAS_SIGNING="false" && MISSING+=("ANDROID_KEY_PASSWORD")
+
+          if [[ "$SHOULD_RELEASE" == "true" && "$HAS_SIGNING" != "true" ]]; then
+            echo "::error::Cannot publish a signed Android release without all signing secrets. Missing: ${MISSING[*]}"
+            echo "See docs/android-release.md for setup instructions."
+            exit 1
+          fi
+
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "has_signing=${HAS_SIGNING}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Android project with Expo prebuild
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            package-lock.json
+            android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Install required Android SDK packages
+        run: |
+          COMPILE_SDK=$(grep -Eo 'compileSdkVersion\s*=\s*[^,)]+' android/build.gradle | grep -Eo '[0-9]+' | head -n 1 || echo "36")
+          BUILD_TOOLS=$(grep -Eo 'buildToolsVersion\s*=\s*"[^"]+"' android/build.gradle | grep -Eo '[0-9.]+' | head -n 1 || echo "36.0.0")
+          NDK_VERSION=$(grep -Eo 'ndkVersion\s*=\s*"[^"]+"' android/build.gradle | grep -Eo '[0-9.]+' | head -n 1 || echo "27.1.12297006")
+          echo "BUILD_TOOLS=${BUILD_TOOLS}" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-${COMPILE_SDK}" \
+            "build-tools;${BUILD_TOOLS}" \
+            "ndk;${NDK_VERSION}" \
+            "cmake;3.22.1"
+
+      - name: Prepare release signing keystore
+        if: steps.meta.outputs.has_signing == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gentle-games-release.keystore"
+          echo "GENTLE_GAMES_KEYSTORE_PATH=$RUNNER_TEMP/gentle-games-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        working-directory: android
+        env:
+          GENTLE_GAMES_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          GENTLE_GAMES_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GENTLE_GAMES_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+
+      - name: Verify APK signature and package release artifacts
+        id: package
+        run: |
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [[ "${{ steps.meta.outputs.has_signing }}" == "true" ]]; then
+            APK_NAME="gentle-games-${{ steps.meta.outputs.tag }}.apk"
+          else
+            APK_NAME="gentle-games-${{ steps.meta.outputs.tag }}-unsigned-preview.apk"
+          fi
+          APK_OUT="$RUNNER_TEMP/${APK_NAME}"
+          cp "$APK_SRC" "$APK_OUT"
+
+          APKSIGNER="$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner"
+          CERT_INFO=$("$APKSIGNER" verify --print-certs "$APK_OUT")
+          echo "$CERT_INFO"
+
+          if [[ "${{ steps.meta.outputs.has_signing }}" == "true" ]]; then
+            if echo "$CERT_INFO" | grep -qi "Android Debug"; then
+              echo "::error::Release APK was signed with the Android Debug certificate instead of the release keystore."
+              exit 1
+            fi
+          fi
+
+          (cd "$RUNNER_TEMP" && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=${APK_OUT}" >> "$GITHUB_OUTPUT"
+          echo "sha_path=${APK_OUT}.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.apk_name }}
+          path: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish signed APK to GitHub Release
+        if: steps.meta.outputs.should_release == 'true' && steps.meta.outputs.has_signing == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+          CHANGELOG_FILE="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "## Gentle Games ${TAG}"
+            echo ""
+            if [[ -f "$CHANGELOG_FILE" ]]; then
+              cat "$CHANGELOG_FILE"
+              echo ""
+            fi
+            echo "### Android APK verification"
+            echo '```'
+            cat "${{ steps.package.outputs.sha_path }}"
+            echo '```'
+          } > "$NOTES_FILE"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "${{ steps.package.outputs.apk_path }}" \
+              "${{ steps.package.outputs.sha_path }}" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "${{ steps.package.outputs.apk_path }}" \
+              "${{ steps.package.outputs.sha_path }}" \
+              --title "Gentle Games ${TAG}" \
+              --notes-file "$NOTES_FILE"
+          fi

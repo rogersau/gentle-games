@@ -1,0 +1,5 @@
+- Graduated Number Picnic with gentle sound feedback and an in-game stage and mode picker.
+- Added Zen Sand & Pebbles for calm sand raking, preset ripples, and smooth river-stone placement.
+- Added Soft Chimes, a harmonious pentatonic chime rack that respects the sound-off default.
+- Added a one-tap Bedtime Calm preset in Grown-ups settings (Dusk palette, Still motion, sound off, pressure-free play).
+- Added automated signed Android APK releases and IzzyOnDroid metadata.

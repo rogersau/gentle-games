@@ -1,22 +1,26 @@
 import { GAME_REGISTRY, getGameById, getGameRoute, getVisibleGames, isGameId } from './registry';
 
 describe('game registry', () => {
-  it('filters hidden and unfinished games from visible games', () => {
+  it('filters hidden games from visible games', () => {
     const visibleGames = getVisibleGames({
       hiddenGames: ['drawing'],
       enableUnfinishedGames: false,
     });
 
     expect(visibleGames.map((game) => game.id)).not.toContain('drawing');
-    expect(visibleGames.map((game) => game.id)).not.toContain('number-picnic');
+    expect(visibleGames.map((game) => game.id)).toContain('number-picnic');
+    expect(visibleGames.map((game) => game.id)).toContain('zen-sand');
+    expect(visibleGames.map((game) => game.id)).toContain('soft-chimes');
     expect(visibleGames.map((game) => game.id)).toContain('memory-snap');
   });
 
-  it('keeps Number Picnic behind the unfinished gate until child validation', () => {
-    expect(getGameById('number-picnic')?.isUnfinished).toBe(true);
-    expect(
-      getVisibleGames({ hiddenGames: [], enableUnfinishedGames: false }).map((game) => game.id),
-    ).not.toContain('number-picnic');
+  it('includes Number Picnic, Zen Sand & Pebbles, and Soft Chimes as released games', () => {
+    for (const id of ['number-picnic', 'zen-sand', 'soft-chimes'] as const) {
+      expect(getGameById(id)?.isUnfinished).toBe(false);
+      expect(
+        getVisibleGames({ hiddenGames: [], enableUnfinishedGames: false }).map((game) => game.id),
+      ).toContain(id);
+    }
   });
 
   it('throws for invalid route lookups', () => {
@@ -30,6 +34,8 @@ describe('game registry', () => {
   it('recognizes valid and invalid game ids', () => {
     expect(isGameId('memory-snap')).toBe(true);
     expect(isGameId('number-picnic')).toBe(true);
+    expect(isGameId('zen-sand')).toBe(true);
+    expect(isGameId('soft-chimes')).toBe(true);
     expect(isGameId('not-a-game')).toBe(false);
     expect(isGameId('toString')).toBe(false);
     expect(isGameId('constructor')).toBe(false);

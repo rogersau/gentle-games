@@ -236,17 +236,59 @@ describe('SettingsScreen', () => {
     });
   });
 
-  it('only lists Number Picnic after opting in and opens its separate detail', () => {
+  it('lists Number Picnic, Zen Sand & Pebbles, and Soft Chimes without unfinished opt-in', () => {
     mockSettings.enableUnfinishedGames = false;
     const screen = renderPage('games');
-    expect(screen.queryByRole('button', { name: 'Number Picnic' })).toBeNull();
-    mockSettings.enableUnfinishedGames = true;
-    screen.rerender(<SettingsScreen />);
+    expect(screen.getByRole('button', { name: 'Number Picnic' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zen Sand & Pebbles' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Soft Chimes' })).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'Number Picnic' }));
     expect(mockPush).toHaveBeenCalledWith('Settings', { page: 'game', gameId: 'number-picnic' });
     expect(screen.queryByRole('radio', { name: '6–10' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(mockGoBack).toHaveBeenCalled();
+  });
+
+  it('activates Bedtime Calm in one tap and offers Return to daytime when active', () => {
+    const screen = render(<SettingsScreen />);
+    fireEvent.press(screen.getByTestId('settings-bedtime-calm-button'));
+    expect(mockUpdateSettings).toHaveBeenCalledWith({
+      colorMode: 'dark',
+      movement: 'still',
+      soundEnabled: false,
+      pressureFreeMode: true,
+      showMochiInGames: false,
+    });
+
+    mockUpdateSettings.mockClear();
+    mockSettings = {
+      ...mockSettings,
+      colorMode: 'dark',
+      movement: 'still',
+      soundEnabled: false,
+      pressureFreeMode: true,
+      showMochiInGames: false,
+    };
+    screen.rerender(<SettingsScreen />);
+    fireEvent.press(screen.getByTestId('settings-bedtime-calm-daytime'));
+    expect(mockUpdateSettings).toHaveBeenCalledWith({
+      colorMode: 'light',
+      movement: 'gentle',
+    });
+  });
+
+  it('persists Zen Sand and Soft Chimes per-game settings', () => {
+    mockSettings.gameSettings = { ...DEFAULT_GAME_SETTINGS };
+    const zen = renderPage('game', 'zen-sand');
+    fireEvent.press(zen.getByRole('radio', { name: '5 lines' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('zen-sand', { rakeSize: 'wide' });
+
+    mockUpdateSettings.mockClear();
+    const chimes = renderPage('game', 'soft-chimes');
+    fireEvent.press(chimes.getByRole('radio', { name: 'Harp' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('soft-chimes', { voice: 'harp' });
+    fireEvent.press(chimes.getByRole('radio', { name: 'Meadow' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('soft-chimes', { scale: 'meadow' });
   });
 
   it('removes a game from hidden games when re-enabled', () => {

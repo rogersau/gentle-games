@@ -35,6 +35,11 @@ import {
 import { ControlIcon, ControlIconName } from '../ui/components/ControlIcon';
 import { HitTarget, Radius, Space, tonalLip, TypeStyle } from '../ui/tokens';
 import { openExternalUrl } from '../utils/externalLinks';
+import {
+  BEDTIME_CALM_PRESET,
+  DAYTIME_CALM_PRESET,
+  isBedtimeCalmActive,
+} from '../utils/bedtimeCalm';
 import { useNumberPicnicSpeechAvailable } from '../utils/numberPicnicNarration';
 import {
   applyPwaUpdate,
@@ -210,6 +215,11 @@ export const SettingsScreen: React.FC = () => {
       )}
       {page === 'hub' && (
         <>
+          <BedtimeCalmCard
+            active={isBedtimeCalmActive(settings)}
+            onActivate={() => void updateSettings(BEDTIME_CALM_PRESET)}
+            onReturnToDaytime={() => void updateSettings(DAYTIME_CALM_PRESET)}
+          />
           <Group title={t('settings.comfort')}>
             <View style={styles.groupItem}>
               {toggleRow(
@@ -504,6 +514,93 @@ const RowIcon: React.FC<{ icon: ControlIconName; tint: PebbleTint }> = ({ icon, 
 
 const art = (opts?: RowExtras) =>
   opts?.icon && opts.tint ? <RowIcon icon={opts.icon} tint={opts.tint} /> : undefined;
+
+const BedtimeCalmCard: React.FC<{
+  active: boolean;
+  onActivate: () => void;
+  onReturnToDaytime: () => void;
+}> = ({ active, onActivate, onReturnToDaytime }) => {
+  const { colors } = useThemeColors();
+  const { t } = useTranslation();
+  const iconFill = active ? colors.moss : colors.dusk;
+  const iconInk = active ? colors.mossInk : colors.duskInk;
+
+  return (
+    <View
+      testID='settings-bedtime-calm'
+      style={[
+        styles.bedtimeCard,
+        {
+          backgroundColor: colors.surface,
+          borderColor: active ? colors.mossInk : (colors.line ?? colors.border),
+        },
+        tonalLip(colors.lip ?? colors.border),
+      ]}
+    >
+      <View style={styles.bedtimeTop}>
+        <View
+          style={[styles.bedtimeIcon, { backgroundColor: iconFill }]}
+          accessibilityElementsHidden
+          importantForAccessibility='no-hide-descendants'
+          aria-hidden
+        >
+          <ControlIcon name='moon' size={22} color={iconInk} />
+        </View>
+        <View style={styles.rowCopy}>
+          <View style={styles.bedtimeTitleRow}>
+            <Text style={[TypeStyle.label, { color: colors.text }]}>
+              {t('settings.bedtimeCalm.title')}
+            </Text>
+            {active ? (
+              <View
+                style={[
+                  styles.bedtimeBadge,
+                  { backgroundColor: colors.moss, borderColor: colors.mossInk },
+                ]}
+              >
+                <Text
+                  style={[TypeStyle.helper, styles.bedtimeBadgeText, { color: colors.mossInk }]}
+                >
+                  {t('settings.bedtimeCalm.activeBadge')}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={[TypeStyle.helper, { color: colors.textLight }]}>
+            {t(
+              active
+                ? 'settings.bedtimeCalm.activeDescription'
+                : 'settings.bedtimeCalm.description',
+            )}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.bedtimeAction}>
+        {active ? (
+          <AppButton
+            size='sm'
+            variant='secondary'
+            icon='sun'
+            label={t('settings.bedtimeCalm.returnToDaytime')}
+            accessibilityHint={t('settings.bedtimeCalm.returnToDaytimeHint')}
+            onPress={onReturnToDaytime}
+            testID='settings-bedtime-calm-daytime'
+          />
+        ) : (
+          <AppButton
+            size='sm'
+            variant='primary'
+            icon='moon'
+            label={t('settings.bedtimeCalm.activate')}
+            accessibilityHint={t('settings.bedtimeCalm.activateHint')}
+            onPress={onActivate}
+            testID='settings-bedtime-calm-button'
+          />
+        )}
+      </View>
+    </View>
+  );
+};
 
 // Tactile paper card per palette; reserved border width keeps selection from shifting layout.
 const PaletteSwatch: React.FC<{
@@ -922,6 +1019,55 @@ const GameOptions: React.FC<{ gameId: GameId }> = ({ gameId }) => {
         </Group>
       );
     }
+    case 'zen-sand': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.zenSand.rakeSize.title',
+            scoped('games.zenSand.rakeSize', [
+              ['single', 'single'],
+              ['medium', 'medium'],
+              ['wide', 'wide'],
+            ] as const),
+            s.rakeSize,
+            (rakeSize) => set({ rakeSize }),
+            { descKey: 'settings.zenSand.rakeSize.description' },
+          )}
+        </Group>
+      );
+    }
+    case 'soft-chimes': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.softChimes.voice.title',
+            scoped('games.softChimes.voices', [
+              ['bamboo', 'bamboo'],
+              ['bell', 'bell'],
+              ['harp', 'harp'],
+            ] as const),
+            s.voice,
+            (voice) => set({ voice }),
+            { descKey: 'settings.softChimes.voice.description' },
+          )}
+          {seg(
+            'settings.softChimes.scale.title',
+            scoped('games.softChimes.scales', [
+              ['morning', 'morning'],
+              ['evening', 'evening'],
+              ['meadow', 'meadow'],
+            ] as const),
+            s.scale,
+            (scale) => set({ scale }),
+            { descKey: 'settings.softChimes.scale.description', wrap: true },
+          )}
+        </Group>
+      );
+    }
     default:
       return null;
   }
@@ -995,4 +1141,40 @@ const styles = StyleSheet.create({
   paletteCheck: { width: 24, alignItems: 'center', flexShrink: 0 },
   description: { ...TypeStyle.helper, marginBottom: Space.xs },
   error: { borderRadius: Radius.control, padding: Space.md },
+  bedtimeCard: {
+    borderWidth: 1.5,
+    borderRadius: Radius.card,
+    padding: Space.base,
+    gap: Space.md,
+  },
+  bedtimeTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Space.md,
+  },
+  bedtimeIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: Radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  bedtimeTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+  },
+  bedtimeBadge: {
+    borderWidth: 1,
+    borderRadius: Radius.full,
+    paddingHorizontal: Space.sm,
+    paddingVertical: 1,
+  },
+  bedtimeBadgeText: {
+    fontFamily: TypeStyle.label.fontFamily,
+  },
+  bedtimeAction: {
+    alignItems: 'flex-start',
+  },
 });

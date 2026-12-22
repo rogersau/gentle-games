@@ -41,6 +41,16 @@
     },
     "patternTrain": {
       "description": "Complete cozy patterns"
+    },
+    "zenSand": {
+      "stoneColors": {
+        "label": "Stone color"
+      }
+    },
+    "softChimes": {
+      "scales": {
+        "evening": "Cozy evening"
+      }
     }
   },
   "settings": {

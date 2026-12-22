@@ -87,8 +87,8 @@ background of its gouache icon:
 
 | Tint | Games |
 |---|---|
-| Moss | Breathing Garden |
-| Sea | Memory Snap, Bubble Pop |
+| Moss | Breathing Garden, Zen Sand & Pebbles |
+| Sea | Memory Snap, Bubble Pop, Soft Chimes |
 | Dusk | Glitter Fall, Domino Trail |
 | Clay | Drawing Pad, Pattern Train |
 | Honey | Category Match, Number Picnic |

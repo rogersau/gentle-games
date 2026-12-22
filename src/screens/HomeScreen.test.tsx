@@ -90,7 +90,7 @@ describe('HomeScreen', () => {
     const screen = render(<HomeScreen />);
     expect(screen.getByRole('header', { name: 'Hello!' })).toBeTruthy();
     expect(screen.getByText('What shall we play?')).toBeTruthy();
-    expect(screen.getAllByTestId(/^home-game-/)).toHaveLength(10);
+    expect(screen.getAllByTestId(/^home-game-/)).toHaveLength(13);
     expect(screen.getByRole('button', { name: 'Memory Snap. Find matching pairs' })).toBeTruthy();
     expect(screen.queryByText('Find matching pairs')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
@@ -102,6 +102,9 @@ describe('HomeScreen', () => {
     ['Bubble Pop', APP_ROUTES.Bubble],
     ['Category Match', APP_ROUTES.CategoryMatch],
     ['Keepy Uppy', APP_ROUTES.KeepyUppy],
+    ['Number Picnic', APP_ROUTES.NumberPicnic],
+    ['Zen Sand & Pebbles', APP_ROUTES.ZenSand],
+    ['Soft Chimes', APP_ROUTES.SoftChimes],
   ])('navigates directly to %s when selected', (title, route) => {
     jest.useFakeTimers();
     const screen = render(<HomeScreen />);
@@ -137,13 +140,15 @@ describe('HomeScreen', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.Bubble);
   });
 
-  it('shows finished direct-launch games while keeping unfinished games hidden', () => {
+  it('shows all graduated games including Number Picnic, Zen Sand, and Soft Chimes by default', () => {
     mockSettings = { ...mockSettings, enableUnfinishedGames: false };
     const screen = render(<HomeScreen />);
 
     expect(screen.getByText('Drawing Pad')).toBeTruthy();
     expect(screen.getByText('Keepy Uppy')).toBeTruthy();
-    expect(screen.queryByText('Number Picnic')).toBeNull();
+    expect(screen.getByText('Number Picnic')).toBeTruthy();
+    expect(screen.getByText('Zen Sand & Pebbles')).toBeTruthy();
+    expect(screen.getByText('Soft Chimes')).toBeTruthy();
   });
 
   it('opens Memory immediately without replacing the saved board size', () => {

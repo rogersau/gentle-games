@@ -199,6 +199,20 @@ jest.mock('./src/screens/DominoTrailScreen', () => ({
   },
 }));
 
+jest.mock('./src/screens/ZenSandScreen', () => ({
+  ZenSandScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>ZenSand</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/SoftChimesScreen', () => ({
+  SoftChimesScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>SoftChimes</ReactNative.Text>;
+  },
+}));
+
 const mockedUseSettings = jest.mocked(useSettings);
 const mockedTrackScreenView = jest.mocked(trackScreenView);
 const mockedReconcileObservability = jest.mocked(reconcileObservability);
@@ -335,6 +349,8 @@ describe('AppContent observability bootstrap', () => {
     expect(renderedScreenNames).toEqual(Object.values(APP_ROUTES));
     expect(await findByText('Settings')).toBeTruthy();
     expect(await findByText('DominoTrail')).toBeTruthy();
+    expect(await findByText('ZenSand')).toBeTruthy();
+    expect(await findByText('SoftChimes')).toBeTruthy();
 
     const navigationContainerProps = mockNavigationContainer.mock.calls.at(-1)?.[0];
     expect(navigationContainerProps).toBeTruthy();

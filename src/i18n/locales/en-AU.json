@@ -672,7 +672,9 @@
         "addOneMore": {
           "instruction": "There are {{count}} {{item}}. Add one more to make {{target}}"
         }
-      }
+      },
+      "optionsTitle": "Picnic options",
+      "moreOptions": "Options"
     },
     "dominoTrail": {
       "name": "Domino Trail",
@@ -716,6 +718,77 @@
         "star": "Star",
         "wave": "Wave"
       }
+    },
+    "zenSand": {
+      "name": "Zen Sand & Pebbles",
+      "description": "Rake calm sand and place smooth stones",
+      "title": "Zen Sand & Pebbles",
+      "boardAccessibility": "Zen sand tray. Drag to rake calm lines or tap to place smooth river stones.",
+      "rakeInstruction": "Drag to rake soft lines, or tap for a calm ripple.",
+      "pebbleInstruction": "Tap the sand to place a river stone, or drag a stone to move it.",
+      "modes": {
+        "rake": "Rake",
+        "pebble": "Pebbles"
+      },
+      "rakeSize": {
+        "single": "1 line",
+        "medium": "3 lines",
+        "wide": "5 lines"
+      },
+      "stoneColors": {
+        "label": "Stone colour",
+        "oat": "Oat stone",
+        "moss": "Moss stone",
+        "sea": "Sea stone",
+        "clay": "Clay stone"
+      },
+      "smooth": "Smooth sand",
+      "smoothHint": "Flatten the raked sand lines while keeping your stones",
+      "undo": "Undo",
+      "undoHint": "Undo the last rake stroke or stone change",
+      "addStone": "Add stone",
+      "addStoneHint": "Place a smooth river stone in the tray",
+      "removeMode": "Pick up",
+      "removeModeHint": "Tap any stone to lift it off the sand",
+      "patternsTitle": "Calm patterns",
+      "patterns": {
+        "waves": "Waves",
+        "ripples": "Ripples",
+        "spiral": "Spiral"
+      },
+      "patternHint": "Rake this calm pattern into the sand",
+      "clear": "Clear tray",
+      "clearTitle": "Clear the sand tray?",
+      "clearConfirmMessage": "This will smooth the sand and lift away all stones.",
+      "clearConfirm": "Clear",
+      "trayFull": "The sand tray is nicely full of stones."
+    },
+    "softChimes": {
+      "name": "Soft Chimes",
+      "description": "Tap or glide across calm pentatonic chimes",
+      "title": "Soft Chimes",
+      "boardAccessibility": "Soft pentatonic chimes. Tap or glide across the bars to ring gentle notes.",
+      "instruction": "Tap or glide softly across the chimes.",
+      "mutedBanner": "Sound is off. You can watch the chimes ripple, or turn sound on to hear them.",
+      "turnSoundOn": "Turn sound on",
+      "turnSoundOnHint": "Enable gentle sound for Soft Chimes",
+      "breeze": "Gentle breeze",
+      "breezeStop": "Stop breeze",
+      "breezeHint": "Let a slow breeze softly ring the chimes",
+      "voices": {
+        "bamboo": "Bamboo",
+        "bell": "Bell",
+        "harp": "Harp"
+      },
+      "scalesTitle": "Choose a mood",
+      "scales": {
+        "morning": "Morning",
+        "evening": "Cosy evening",
+        "meadow": "Meadow"
+      },
+      "chimeAccessibilityLabel": "{{note}} chime, bar {{number}} of {{total}}",
+      "chimeAccessibilityHint": "Tap to ring this gentle note",
+      "lastNote": "Note {{note}}"
     }
   },
   "settings": {
@@ -847,9 +920,35 @@
         "unavailable": "An offline voice is unavailable in this browser. You can still see the count in the basket."
       }
     },
+    "zenSand": {
+      "rakeSize": {
+        "title": "Default rake width",
+        "description": "Choose how many sand lines the rake draws at once."
+      }
+    },
+    "softChimes": {
+      "voice": {
+        "title": "Chime tone",
+        "description": "Choose the calm instrument sound when audio is turned on."
+      },
+      "scale": {
+        "title": "Scale mood",
+        "description": "Every scale is pentatonic, so all notes sound gentle together."
+      }
+    },
+    "bedtimeCalm": {
+      "title": "Bedtime Calm",
+      "description": "Dusk palette, still motion, sound off and pressure-free play in one tap.",
+      "activeDescription": "Bedtime Calm is on: Dusk palette, still motion, sound off and pressure-free play.",
+      "activate": "Turn on Bedtime Calm",
+      "activateHint": "Switch to the Dusk palette, still motion, silent audio and pressure-free play",
+      "activeBadge": "On",
+      "returnToDaytime": "Return to daytime",
+      "returnToDaytimeHint": "Switch back to the Oat daylight palette and gentle movement"
+    },
     "unfinishedGames": {
       "label": "Enable Unfinished Games",
-      "description": "Show games that are still in development (Number Picnic)"
+      "description": "Show games that are still in development"
     },
     "sound": {
       "label": "Sound"

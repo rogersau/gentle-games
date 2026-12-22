@@ -1,0 +1,25 @@
+Gentle Games is a free, open-source collection of thirteen calm, predictable games designed especially for children with sensory sensitivities, including autistic children.
+
+Every screen follows the Pebble & Paper design system: soft matte paper palettes with no pure white or pure black, no harsh flashes or drop shadows, generous touch targets, optional sound (muted by default), and no timers, scores, streaks, accounts, or ads.
+
+Included games:
+- Memory Snap: Match familiar gouache pictures at your own pace with optional card previews and hints.
+- Drawing Pad: Free drawing, rainbow pen, sparkle marker, shapes, symmetry mirrors, and auto-save.
+- Colouring In: Calm storybook illustrations with optional stay-in-the-lines help and tap-to-fill.
+- Glitter Fall: Swirl, place, or gently settle drifting sparkles with child-controlled motion.
+- Bubble Pop: Pop slow drifting bubbles or switch to stationary button mode.
+- Category Match: Sort everyday things, town items, and nature pictures by tapping or dragging.
+- Keepy Uppy: Tap floating matte balloons with gentle physics and no required score.
+- Breathing Garden: Follow a quiet visual breathing rhythm with pause, resume, and Still mode support.
+- Pattern Train: Complete cosy repeating train patterns with guided hints and zero time pressure.
+- Number Picnic: Count, compare, and fill the picnic basket across five gentle learning modes.
+- Domino Trail: Draw winding tracks or place preset shapes, then topple and reset at your own pace.
+- Zen Sand & Pebbles: Rake smooth parallel grooves into calm sand and arrange matte river stones.
+- Soft Chimes: Tap or glide across a harmonious pentatonic chime rack with visual ripples and optional gentle audio.
+
+Built for comfort and grown-up peace of mind:
+- Four sensory palettes: Oat (warm daylight), Dusk (dim evening), Sea Glass (cool and airy), and Stone (low colour).
+- One-tap Bedtime Calm preset: switches instantly to Dusk palette, Still motion, silent audio, and pressure-free play.
+- Reduced-motion and Still mode support throughout.
+- Works completely offline; personal drawings and settings stay on your device.
+- Free software released under GPLv3 with zero ads, zero tracking by default, and zero in-app purchases.
