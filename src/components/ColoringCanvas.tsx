@@ -10,6 +10,8 @@ import {
   canvasPointToPagePoint,
   COLORING_BRUSH_WIDTH,
   COLORING_ERASER_WIDTH,
+  COLORING_PAPER_DARK,
+  COLORING_PAPER_LIGHT,
   ColoringHistoryEntry,
   compactColoringHistory,
   computePageRect,
@@ -183,8 +185,9 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
       },
     });
 
-    // Keep the page itself plain drawing paper so every crayon reads true; only chrome adapts.
-    const paperColor = (isDark ?? resolvedMode === 'dark') ? '#D8D3C8' : '#FFFFFF';
+    // Keep the page warm matte drawing paper (never pure white) so every crayon reads true.
+    const paperColor =
+      (isDark ?? resolvedMode === 'dark') ? COLORING_PAPER_DARK : COLORING_PAPER_LIGHT;
     const pageRect = useMemo(() => computePageRect(width, height), [width, height]);
     const regionMap = useMemo(
       () => new Map(page.regions.map((region) => [region.id, region])),
@@ -370,6 +373,7 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
                 width: pageRect.size,
                 height: pageRect.size,
                 backgroundColor: paperColor,
+                borderColor: colors.line ?? colors.border,
               },
             ]}
           >
@@ -429,7 +433,12 @@ export const ColoringCanvas = forwardRef<ColoringCanvasRef, ColoringCanvasProps>
 
 const styles = StyleSheet.create({
   canvasContainer: { position: 'relative', borderRadius: Radius.well, overflow: 'hidden' },
-  pageFrame: { position: 'absolute', overflow: 'hidden', borderRadius: Radius.md },
+  pageFrame: {
+    position: 'absolute',
+    overflow: 'hidden',
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+  },
   inkOverlay: {
     position: 'absolute',
     top: 0,

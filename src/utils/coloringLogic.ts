@@ -62,6 +62,10 @@ export interface PageRect {
 export const COLORING_BRUSH_WIDTH = 28;
 export const COLORING_ERASER_WIDTH = 34;
 
+/** Warm matte sketchbook paper (never pure #FFFFFF) so crayons read true while staying calm. */
+export const COLORING_PAPER_LIGHT = '#FCFBF8';
+export const COLORING_PAPER_DARK = '#D8D3C8';
+
 export const coloringPageStorageKey = (pageId: ColoringPageId): string =>
   `@gentle_games_coloring_page_${pageId}`;
 

@@ -13,6 +13,8 @@ import { ControlIcon } from '../ui/components/ControlIcon';
 import { GameShell } from '../ui/components/GameShell';
 import { Lip, Radius, Space, TypeStyle } from '../ui/tokens';
 import {
+  COLORING_PAPER_DARK,
+  COLORING_PAPER_LIGHT,
   ColoringHistoryEntry,
   coloringPageStorageKey,
   sanitizeColoringHistory,
@@ -358,7 +360,7 @@ const createStyles = (colors: ThemeColors, isDark: boolean) =>
       borderRadius: Radius.control,
       borderWidth: 1.5,
       borderColor: colors.line ?? colors.border,
-      backgroundColor: isDark ? '#D8D3C8' : '#FCFBF8',
+      backgroundColor: isDark ? COLORING_PAPER_DARK : COLORING_PAPER_LIGHT,
       padding: Space.sm,
       alignItems: 'center',
       justifyContent: 'center',

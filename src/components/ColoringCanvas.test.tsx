@@ -190,7 +190,7 @@ describe('ColoringCanvas', () => {
       top: 0,
       width: 300,
       height: 300,
-      backgroundColor: '#FFFFFF',
+      backgroundColor: '#FCFBF8',
     });
   });
 

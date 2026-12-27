@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Process raw black-and-white colouring book illustrations into Gentle Games assets:
-  1. Soft charcoal transparent ink overlay PNGs (768x768) in src/assets/coloring-pages/
+  1. Warm soft cocoa transparent ink overlay PNGs (768x768) in src/assets/coloring-pages/
   2. TypeScript region definitions (SVG clip/fill paths + 128x128 RLE hit-test grids)
   3. Optional coloured QA preview sheets to verify zero leaks and crisp region boundaries.
 
@@ -36,25 +36,29 @@ PAGES = [
     ("garden-snail", "Garden Snail"),
 ]
 
-# Soft pastel QA preview palette (just for visual inspection sheets)
+# Warm soft cocoa ink (#4F453D) aligned with Pebble & Paper warm matte ink & artwork
+INK_COLOR_RGB = (79, 69, 61)
+PAPER_QA_RGB = (252, 251, 248)  # Warm cotton paper (#FCFBF8)
+
+# Soft Pebble & Paper botanical QA preview palette (just for visual inspection sheets)
 QA_COLORS = [
-    (255, 182, 193),
-    (168, 216, 234),
-    (184, 230, 184),
-    (255, 234, 167),
-    (221, 160, 221),
-    (255, 204, 153),
-    (152, 216, 200),
-    (255, 160, 140),
-    (180, 199, 231),
-    (247, 214, 224),
-    (210, 235, 180),
-    (230, 210, 245),
+    (185, 199, 172),  # Moss
+    (168, 201, 198),  # Sea
+    (182, 188, 216),  # Dusk
+    (216, 174, 150),  # Clay
+    (226, 202, 142),  # Honey
+    (215, 174, 175),  # Rose
+    (239, 230, 213),  # Oat
+    (198, 213, 184),  # Sage
+    (191, 212, 210),  # Mist
+    (207, 160, 139),  # Terracotta
+    (236, 216, 168),  # Butter
+    (199, 196, 220),  # Soft slate
 ]
 
 
 def make_ink_overlay(img: Image.Image, out_path: Path) -> None:
-    """Create a 768x768 transparent RGBA PNG with soft charcoal ink (#3D444D)."""
+    """Create a 768x768 lossless indexed PNG with warm soft cocoa ink (#4F453D) and 256-level alpha."""
     gray = img.convert("L").resize((OVERLAY_SIZE, OVERLAY_SIZE), Image.Resampling.LANCZOS)
     lum = np.asarray(gray, dtype=np.float32)
 
@@ -64,14 +68,16 @@ def make_ink_overlay(img: Image.Image, out_path: Path) -> None:
     alpha = np.power(alpha, 0.85)
     alpha_u8 = np.round(alpha * 255.0).astype(np.uint8)
 
-    rgba = np.zeros((OVERLAY_SIZE, OVERLAY_SIZE, 4), dtype=np.uint8)
-    rgba[..., 0] = 61   # #3D
-    rgba[..., 1] = 68   # #44
-    rgba[..., 2] = 77   # #4D
-    rgba[..., 3] = alpha_u8
+    # Every pixel shares INK_COLOR_RGB and differs only in alpha (0..255), so a 256-entry
+    # indexed palette + tRNS chunk is 100% lossless RGBA at ~1/3 the PNG byte size.
+    indexed = Image.fromarray(alpha_u8, mode="P")
+    palette: List[int] = []
+    for _ in range(256):
+        palette.extend(INK_COLOR_RGB)
+    indexed.putpalette(palette)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(rgba, mode="RGBA").save(out_path, optimize=True)
+    indexed.save(out_path, optimize=True, transparency=bytes(range(256)))
 
 
 def connected_components(white_mask: np.ndarray) -> Tuple[np.ndarray, List[int]]:
@@ -420,13 +426,13 @@ def process_page(page_id: str, raw_path: Path, out_assets_dir: Path, qa_dir: Pat
             }
         )
 
-    # Optional QA preview PNG showing coloured regions + charcoal ink overlay
+    # Optional QA preview PNG showing coloured regions + warm cocoa ink overlay
     if qa_dir is not None:
         qa_dir.mkdir(parents=True, exist_ok=True)
-        vis = np.full((TRACE_SIZE, TRACE_SIZE, 3), 255, dtype=np.uint8)
+        vis = np.full((TRACE_SIZE, TRACE_SIZE, 3), PAPER_QA_RGB, dtype=np.uint8)
         for reg in regions:
             idx = reg["index"]
-            color = (245, 248, 252) if reg["isBackground"] else QA_COLORS[(idx - 1) % len(QA_COLORS)]
+            color = (244, 240, 232) if reg["isBackground"] else QA_COLORS[(idx - 1) % len(QA_COLORS)]
             vis[expanded_labels == idx] = color
         vis_img = Image.fromarray(vis, mode="RGB").resize(
             (OVERLAY_SIZE, OVERLAY_SIZE), Image.Resampling.NEAREST
@@ -507,8 +513,18 @@ def write_ts_module(pages_data: List[dict], out_ts_path: Path) -> None:
         lines.append(f"    overlay: require('./{p['id']}.png'),")
         lines.append("    regions: regions([")
         for r in p["regions"]:
+            quoted = ts_single_quote(r["path"])
             bg_flag = ", 1" if r["isBackground"] else ""
-            lines.append(f"      [{r['index']}, {ts_single_quote(r['path'])}{bg_flag}],")
+            single_line = f"      [{r['index']}, {quoted}{bg_flag}],"
+            if len(single_line) <= 100:
+                lines.append(single_line)
+            else:
+                lines.append("      [")
+                lines.append(f"        {r['index']},")
+                lines.append(f"        {quoted},")
+                if r["isBackground"]:
+                    lines.append("        1,")
+                lines.append("      ],")
         lines.append("    ]),")
         lines.append("  },")
     lines.append("] as const;")
