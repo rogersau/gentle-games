@@ -25,6 +25,12 @@ export type BreathingSessionLength = 3 | 5 | 10 | 'open-ended';
 export type ZenSandRakeSize = 'single' | 'medium' | 'wide';
 export type SoftChimesVoice = 'bamboo' | 'bell' | 'harp';
 export type SoftChimesScale = 'morning' | 'evening' | 'meadow';
+export type ShapeTrayLevel = 'simple' | 'storybook';
+export type GardenStreamGridSize = 'small' | 'medium';
+export type QuietShadowsShelfSize = 3 | 4;
+export type StarDotsLabelMode = 'numbers' | 'dots';
+export type LittleToBigCount = 3 | 4 | 5;
+export type LittleToBigOrder = 'smallest-first' | 'biggest-first';
 
 export interface ZenSandSettings {
   rakeSize: ZenSandRakeSize;
@@ -33,6 +39,27 @@ export interface ZenSandSettings {
 export interface SoftChimesSettings {
   voice: SoftChimesVoice;
   scale: SoftChimesScale;
+}
+
+export interface ShapeTraySettings {
+  level: ShapeTrayLevel;
+}
+
+export interface GardenStreamSettings {
+  gridSize: GardenStreamGridSize;
+}
+
+export interface QuietShadowsSettings {
+  shelfSize: QuietShadowsShelfSize;
+}
+
+export interface StarDotsSettings {
+  labelMode: StarDotsLabelMode;
+}
+
+export interface LittleToBigSettings {
+  itemCount: LittleToBigCount;
+  order: LittleToBigOrder;
 }
 
 export interface MemorySnapSettings {
@@ -69,6 +96,13 @@ export interface GameSettingsMap {
   'domino-trail': Record<string, never>;
   'zen-sand': ZenSandSettings;
   'soft-chimes': SoftChimesSettings;
+  'shape-tray': ShapeTraySettings;
+  'paper-world': Record<string, never>;
+  'garden-stream': GardenStreamSettings;
+  'quiet-shadows': QuietShadowsSettings;
+  'star-dots': StarDotsSettings;
+  'little-garden': Record<string, never>;
+  'little-to-big': LittleToBigSettings;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
@@ -85,6 +119,13 @@ export const DEFAULT_GAME_SETTINGS: GameSettingsMap = {
   'domino-trail': {},
   'zen-sand': { rakeSize: 'medium' },
   'soft-chimes': { voice: 'bamboo', scale: 'morning' },
+  'shape-tray': { level: 'simple' },
+  'paper-world': {},
+  'garden-stream': { gridSize: 'small' },
+  'quiet-shadows': { shelfSize: 3 },
+  'star-dots': { labelMode: 'numbers' },
+  'little-garden': {},
+  'little-to-big': { itemCount: 3, order: 'smallest-first' },
 };
 
 const PREVIEW_MODES = ['none', 'until-ready', '4-seconds', '8-seconds'] as const;
@@ -137,6 +178,11 @@ export function sanitizeGameSettings(
   const picnic = asRecord(c['number-picnic']);
   const zenSand = asRecord(c['zen-sand']);
   const softChimes = asRecord(c['soft-chimes']);
+  const shapeTray = asRecord(c['shape-tray']);
+  const gardenStream = asRecord(c['garden-stream']);
+  const quietShadows = asRecord(c['quiet-shadows']);
+  const starDots = asRecord(c['star-dots']);
+  const littleToBig = asRecord(c['little-to-big']);
 
   const previewFlag =
     typeof memory.showPreview === 'boolean'
@@ -236,6 +282,32 @@ export function sanitizeGameSettings(
         softChimes.scale,
         ['morning', 'evening', 'meadow'] as const,
         d['soft-chimes'].scale,
+      ),
+    },
+    'shape-tray': {
+      level: oneOf(shapeTray.level, ['simple', 'storybook'] as const, d['shape-tray'].level),
+    },
+    'paper-world': {},
+    'garden-stream': {
+      gridSize: oneOf(
+        gardenStream.gridSize,
+        ['small', 'medium'] as const,
+        d['garden-stream'].gridSize,
+      ),
+    },
+    'quiet-shadows': {
+      shelfSize: oneOf(quietShadows.shelfSize, [3, 4] as const, d['quiet-shadows'].shelfSize),
+    },
+    'star-dots': {
+      labelMode: oneOf(starDots.labelMode, ['numbers', 'dots'] as const, d['star-dots'].labelMode),
+    },
+    'little-garden': {},
+    'little-to-big': {
+      itemCount: oneOf(littleToBig.itemCount, [3, 4, 5] as const, d['little-to-big'].itemCount),
+      order: oneOf(
+        littleToBig.order,
+        ['smallest-first', 'biggest-first'] as const,
+        d['little-to-big'].order,
       ),
     },
   };

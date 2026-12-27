@@ -16,7 +16,14 @@ export type GameId =
   | 'number-picnic'
   | 'domino-trail'
   | 'zen-sand'
-  | 'soft-chimes';
+  | 'soft-chimes'
+  | 'shape-tray'
+  | 'paper-world'
+  | 'garden-stream'
+  | 'quiet-shadows'
+  | 'star-dots'
+  | 'little-garden'
+  | 'little-to-big';
 
 export interface VisibleGamesOptions {
   hiddenGames: readonly GameId[];
@@ -140,6 +147,62 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
     nameKey: 'games.softChimes.name',
     descriptionKey: 'games.softChimes.description',
     tint: 'sea',
+    isUnfinished: false,
+  },
+  {
+    id: 'shape-tray',
+    route: APP_ROUTES.ShapeTray,
+    nameKey: 'games.shapeTray.name',
+    descriptionKey: 'games.shapeTray.description',
+    tint: 'clay',
+    isUnfinished: false,
+  },
+  {
+    id: 'paper-world',
+    route: APP_ROUTES.PaperWorld,
+    nameKey: 'games.paperWorld.name',
+    descriptionKey: 'games.paperWorld.description',
+    tint: 'rose',
+    isUnfinished: false,
+  },
+  {
+    id: 'garden-stream',
+    route: APP_ROUTES.GardenStream,
+    nameKey: 'games.gardenStream.name',
+    descriptionKey: 'games.gardenStream.description',
+    tint: 'sea',
+    isUnfinished: false,
+  },
+  {
+    id: 'quiet-shadows',
+    route: APP_ROUTES.QuietShadows,
+    nameKey: 'games.quietShadows.name',
+    descriptionKey: 'games.quietShadows.description',
+    tint: 'honey',
+    isUnfinished: false,
+  },
+  {
+    id: 'star-dots',
+    route: APP_ROUTES.StarDots,
+    nameKey: 'games.starDots.name',
+    descriptionKey: 'games.starDots.description',
+    tint: 'dusk',
+    isUnfinished: false,
+  },
+  {
+    id: 'little-garden',
+    route: APP_ROUTES.LittleGarden,
+    nameKey: 'games.littleGarden.name',
+    descriptionKey: 'games.littleGarden.description',
+    tint: 'moss',
+    isUnfinished: false,
+  },
+  {
+    id: 'little-to-big',
+    route: APP_ROUTES.LittleToBig,
+    nameKey: 'games.littleToBig.name',
+    descriptionKey: 'games.littleToBig.description',
+    tint: 'clay',
     isUnfinished: false,
   },
 ] as const;

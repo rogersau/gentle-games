@@ -51,6 +51,32 @@
       "scales": {
         "evening": "Cozy evening"
       }
+    },
+    "shapeTray": {
+      "puzzles": {
+        "cottage": "Cozy cottage",
+        "lighthouse": "Harbor lighthouse"
+      },
+      "pieceColors": {
+        "label": "Block color"
+      }
+    },
+    "paperWorld": {
+      "backdrops": {
+        "room": "Cozy room"
+      },
+      "categories": {
+        "cosy": "Cozy things"
+      },
+      "resetStarter": "Cozy meadow starter"
+    },
+    "littleGarden": {
+      "potColors": {
+        "label": "Pot color"
+      }
+    },
+    "littleToBig": {
+      "description": "Line up cozy things by size"
     }
   },
   "settings": {

@@ -1068,6 +1068,107 @@ const GameOptions: React.FC<{ gameId: GameId }> = ({ gameId }) => {
         </Group>
       );
     }
+    case 'shape-tray': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.shapeTray.level.title',
+            scoped('games.shapeTray.levels', [
+              ['simple', 'simple'],
+              ['storybook', 'storybook'],
+            ] as const),
+            s.level,
+            (level) => set({ level }),
+            { descKey: 'settings.shapeTray.level.description' },
+          )}
+        </Group>
+      );
+    }
+    case 'garden-stream': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.gardenStream.gridSize.title',
+            scoped('games.gardenStream.gridSizes', [
+              ['small', 'small'],
+              ['medium', 'medium'],
+            ] as const),
+            s.gridSize,
+            (gridSize) => set({ gridSize }),
+            { descKey: 'settings.gardenStream.gridSize.description' },
+          )}
+        </Group>
+      );
+    }
+    case 'quiet-shadows': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.quietShadows.shelfSize.title',
+            scoped('settings.quietShadows.shelfSize', [
+              [3, 'three'],
+              [4, 'four'],
+            ] as const),
+            s.shelfSize,
+            (shelfSize) => set({ shelfSize }),
+            { descKey: 'settings.quietShadows.shelfSize.description' },
+          )}
+        </Group>
+      );
+    }
+    case 'star-dots': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.starDots.labelMode.title',
+            scoped('games.starDots.modes', [
+              ['numbers', 'numbers'],
+              ['dots', 'dots'],
+            ] as const),
+            s.labelMode,
+            (labelMode) => set({ labelMode }),
+            { descKey: 'settings.starDots.labelMode.description' },
+          )}
+        </Group>
+      );
+    }
+    case 'little-to-big': {
+      const s = getGameSettings(settings, gameId);
+      const set = (patch: Partial<typeof s>) => updateGameSettings(gameId, patch);
+      return (
+        <Group title={t('settings.challenge')}>
+          {seg(
+            'settings.littleToBig.itemCount.title',
+            scoped('games.littleToBig.counts', [
+              [3, '3'],
+              [4, '4'],
+              [5, '5'],
+            ] as const),
+            s.itemCount,
+            (itemCount) => set({ itemCount }),
+            { descKey: 'settings.littleToBig.itemCount.description' },
+          )}
+          {seg(
+            'settings.littleToBig.order.title',
+            scoped('games.littleToBig.orders', [
+              ['smallest-first', 'smallest-first'],
+              ['biggest-first', 'biggest-first'],
+            ] as const),
+            s.order,
+            (order) => set({ order }),
+            { descKey: 'settings.littleToBig.order.description', wrap: true },
+          )}
+        </Group>
+      );
+    }
     default:
       return null;
   }

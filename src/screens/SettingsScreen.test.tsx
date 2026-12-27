@@ -291,6 +291,36 @@ describe('SettingsScreen', () => {
     expect(mockUpdateSettings).toHaveBeenCalledWith('soft-chimes', { scale: 'meadow' });
   });
 
+  it('persists per-game settings for the newly added games', () => {
+    mockSettings.gameSettings = { ...DEFAULT_GAME_SETTINGS };
+
+    const shapeTray = renderPage('game', 'shape-tray');
+    fireEvent.press(shapeTray.getByRole('radio', { name: 'Storybook' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('shape-tray', { level: 'storybook' });
+
+    mockUpdateSettings.mockClear();
+    const gardenStream = renderPage('game', 'garden-stream');
+    fireEvent.press(gardenStream.getByRole('radio', { name: 'Medium · 4×4' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('garden-stream', { gridSize: 'medium' });
+
+    mockUpdateSettings.mockClear();
+    const quietShadows = renderPage('game', 'quiet-shadows');
+    fireEvent.press(quietShadows.getByRole('radio', { name: '4 shadows' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('quiet-shadows', { shelfSize: 4 });
+
+    mockUpdateSettings.mockClear();
+    const starDots = renderPage('game', 'star-dots');
+    fireEvent.press(starDots.getByRole('radio', { name: 'Dots' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('star-dots', { labelMode: 'dots' });
+
+    mockUpdateSettings.mockClear();
+    const littleToBig = renderPage('game', 'little-to-big');
+    fireEvent.press(littleToBig.getByRole('radio', { name: '5 pieces' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('little-to-big', { itemCount: 5 });
+    fireEvent.press(littleToBig.getByRole('radio', { name: 'Big to little' }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith('little-to-big', { order: 'biggest-first' });
+  });
+
   it('removes a game from hidden games when re-enabled', () => {
     mockSettings.hiddenGames = ['memory-snap'];
 

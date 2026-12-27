@@ -90,7 +90,7 @@ describe('HomeScreen', () => {
     const screen = render(<HomeScreen />);
     expect(screen.getByRole('header', { name: 'Hello!' })).toBeTruthy();
     expect(screen.getByText('What shall we play?')).toBeTruthy();
-    expect(screen.getAllByTestId(/^home-game-/)).toHaveLength(13);
+    expect(screen.getAllByTestId(/^home-game-/)).toHaveLength(20);
     expect(screen.getByRole('button', { name: 'Memory Snap. Find matching pairs' })).toBeTruthy();
     expect(screen.queryByText('Find matching pairs')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
@@ -105,6 +105,13 @@ describe('HomeScreen', () => {
     ['Number Picnic', APP_ROUTES.NumberPicnic],
     ['Zen Sand & Pebbles', APP_ROUTES.ZenSand],
     ['Soft Chimes', APP_ROUTES.SoftChimes],
+    ['Wooden Shape Tray', APP_ROUTES.ShapeTray],
+    ['Paper World', APP_ROUTES.PaperWorld],
+    ['Garden Stream', APP_ROUTES.GardenStream],
+    ['Quiet Shadows', APP_ROUTES.QuietShadows],
+    ['Star Dots', APP_ROUTES.StarDots],
+    ['Little Garden', APP_ROUTES.LittleGarden],
+    ['Little to Big', APP_ROUTES.LittleToBig],
   ])('navigates directly to %s when selected', (title, route) => {
     jest.useFakeTimers();
     const screen = render(<HomeScreen />);

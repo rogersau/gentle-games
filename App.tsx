@@ -83,6 +83,27 @@ const ZenSandScreen = React.lazy(() =>
 const SoftChimesScreen = React.lazy(() =>
   import('./src/screens/SoftChimesScreen').then((m) => ({ default: m.SoftChimesScreen })),
 );
+const ShapeTrayScreen = React.lazy(() =>
+  import('./src/screens/ShapeTrayScreen').then((m) => ({ default: m.ShapeTrayScreen })),
+);
+const PaperWorldScreen = React.lazy(() =>
+  import('./src/screens/PaperWorldScreen').then((m) => ({ default: m.PaperWorldScreen })),
+);
+const GardenStreamScreen = React.lazy(() =>
+  import('./src/screens/GardenStreamScreen').then((m) => ({ default: m.GardenStreamScreen })),
+);
+const QuietShadowsScreen = React.lazy(() =>
+  import('./src/screens/QuietShadowsScreen').then((m) => ({ default: m.QuietShadowsScreen })),
+);
+const StarDotsScreen = React.lazy(() =>
+  import('./src/screens/StarDotsScreen').then((m) => ({ default: m.StarDotsScreen })),
+);
+const LittleGardenScreen = React.lazy(() =>
+  import('./src/screens/LittleGardenScreen').then((m) => ({ default: m.LittleGardenScreen })),
+);
+const LittleToBigScreen = React.lazy(() =>
+  import('./src/screens/LittleToBigScreen').then((m) => ({ default: m.LittleToBigScreen })),
+);
 
 void SplashScreen.preventAutoHideAsync().catch((error) => {
   console.warn('Unable to keep splash screen visible during app startup.', error);
@@ -112,6 +133,13 @@ const STACK_SCREENS: ReadonlyArray<{
   { name: APP_ROUTES.DominoTrail, component: DominoTrailScreen },
   { name: APP_ROUTES.ZenSand, component: ZenSandScreen },
   { name: APP_ROUTES.SoftChimes, component: SoftChimesScreen },
+  { name: APP_ROUTES.ShapeTray, component: ShapeTrayScreen },
+  { name: APP_ROUTES.PaperWorld, component: PaperWorldScreen },
+  { name: APP_ROUTES.GardenStream, component: GardenStreamScreen },
+  { name: APP_ROUTES.QuietShadows, component: QuietShadowsScreen },
+  { name: APP_ROUTES.StarDots, component: StarDotsScreen },
+  { name: APP_ROUTES.LittleGarden, component: LittleGardenScreen },
+  { name: APP_ROUTES.LittleToBig, component: LittleToBigScreen },
 ];
 
 const LoadingScreen: React.FC<{ background?: string }> = ({ background }) => {

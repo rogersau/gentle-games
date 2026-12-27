@@ -26,6 +26,13 @@ const GAME_ARTWORK: Record<GameId, ImageSourcePropType> = {
   'domino-trail': require('../../assets/game-icons/domino-trail.png'),
   'zen-sand': require('../../assets/game-icons/zen-sand.png'),
   'soft-chimes': require('../../assets/game-icons/soft-chimes.png'),
+  'shape-tray': require('../../assets/game-icons/shape-tray.png'),
+  'paper-world': require('../../assets/game-icons/paper-world.png'),
+  'garden-stream': require('../../assets/game-icons/garden-stream.png'),
+  'quiet-shadows': require('../../assets/game-icons/quiet-shadows.png'),
+  'star-dots': require('../../assets/game-icons/star-dots.png'),
+  'little-garden': require('../../assets/game-icons/little-garden.png'),
+  'little-to-big': require('../../assets/game-icons/little-to-big.png'),
 };
 
 /**
@@ -47,6 +54,13 @@ const PEBBLE_CORNERS: Record<GameId, readonly [number, number, number, number]> 
   'domino-trail': [0.42, 0.38, 0.46, 0.44],
   'zen-sand': [0.46, 0.38, 0.42, 0.46],
   'soft-chimes': [0.38, 0.46, 0.44, 0.4],
+  'shape-tray': [0.44, 0.42, 0.38, 0.46],
+  'paper-world': [0.42, 0.46, 0.44, 0.38],
+  'garden-stream': [0.4, 0.44, 0.46, 0.38],
+  'quiet-shadows': [0.44, 0.4, 0.46, 0.38],
+  'star-dots': [0.46, 0.42, 0.38, 0.44],
+  'little-garden': [0.44, 0.38, 0.42, 0.48],
+  'little-to-big': [0.38, 0.44, 0.48, 0.42],
 };
 
 const DEFAULT_CORNERS = [0.44, 0.42, 0.44, 0.42] as const;

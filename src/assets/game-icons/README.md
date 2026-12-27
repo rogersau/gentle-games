@@ -30,4 +30,11 @@ These 512×512 PNGs were generated as one cohesive set with Nano Banana in the *
 - `domino-trail.png` (Dusk `#DDDFEA`): Two rounded oat wooden domino tiles with soft dusk-slate dots
 - `zen-sand.png` (Moss `#DCE3D3`): Oval wooden sand tray with raked oat waves, three smooth river stones, and a small wooden rake
 - `soft-chimes.png` (Sea `#D5E2E6`): Arched honey-wood hanger with five descending botanical chime tubes and a small pebble striker
+- `shape-tray.png` (Clay `#E6D9CC`): Rounded oat-wood sailboat puzzle tray with a honey sun, terracotta hull, and sea-glass sail piece lifted above its cutout
+- `paper-world.png` (Rose `#ECD9D9`): Layered cut-paper meadow hills in sage moss and sea mist with a rounded oat cottage, honey sun, and soft cream cloud
+- `garden-stream.png` (Sea `#D5E2E6`): Two rounded oat-wood tiles carrying a curving sea-glass water channel from a pebble spring to a honey-and-moss flower
+- `quiet-shadows.png` (Honey `#EFE2C3`): Faceless sage-moss toy turtle beside an overlapping oat card showing its matching warm-taupe silhouette
+- `star-dots.png` (Dusk `#DDDFEA`): Smooth deep-slate pebble medallion with five honey-cream stars linked into a curved whale constellation arc
+- `little-garden.png` (Moss `#DCE3D3`): Terracotta clay pot holding a sage seedling and cream daisy beside a rounded sea-green watering can
+- `little-to-big.png` (Clay `#E6D9CC`): Four ascending rounded Montessori wooden cylinders (oat, honey, moss, sea) resting on a low oat-wood tray
 - `mochi.png` (transparent RGBA): Smooth oat-taupe river stone pebble with a sleepy closed-eye smile in soft cocoa

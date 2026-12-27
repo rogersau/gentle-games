@@ -25,6 +25,13 @@ export type AppStackParamList = {
   DominoTrail: undefined;
   ZenSand: undefined;
   SoftChimes: undefined;
+  ShapeTray: undefined;
+  PaperWorld: undefined;
+  GardenStream: undefined;
+  QuietShadows: undefined;
+  StarDots: undefined;
+  LittleGarden: undefined;
+  LittleToBig: undefined;
 };
 
 export type AppRouteName = keyof AppStackParamList;
@@ -45,6 +52,13 @@ export const APP_ROUTES = {
   DominoTrail: 'DominoTrail',
   ZenSand: 'ZenSand',
   SoftChimes: 'SoftChimes',
+  ShapeTray: 'ShapeTray',
+  PaperWorld: 'PaperWorld',
+  GardenStream: 'GardenStream',
+  QuietShadows: 'QuietShadows',
+  StarDots: 'StarDots',
+  LittleGarden: 'LittleGarden',
+  LittleToBig: 'LittleToBig',
 } as const satisfies Record<AppRouteName, AppRouteName>;
 
 export function isAppRouteName(routeName: string | undefined): routeName is AppRouteName {

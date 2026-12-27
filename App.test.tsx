@@ -213,6 +213,55 @@ jest.mock('./src/screens/SoftChimesScreen', () => ({
   },
 }));
 
+jest.mock('./src/screens/ShapeTrayScreen', () => ({
+  ShapeTrayScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>ShapeTray</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/PaperWorldScreen', () => ({
+  PaperWorldScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>PaperWorld</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/GardenStreamScreen', () => ({
+  GardenStreamScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>GardenStream</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/QuietShadowsScreen', () => ({
+  QuietShadowsScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>QuietShadows</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/StarDotsScreen', () => ({
+  StarDotsScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>StarDots</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/LittleGardenScreen', () => ({
+  LittleGardenScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>LittleGarden</ReactNative.Text>;
+  },
+}));
+
+jest.mock('./src/screens/LittleToBigScreen', () => ({
+  LittleToBigScreen: () => {
+    const ReactNative = require('react-native');
+    return <ReactNative.Text>LittleToBig</ReactNative.Text>;
+  },
+}));
+
 const mockedUseSettings = jest.mocked(useSettings);
 const mockedTrackScreenView = jest.mocked(trackScreenView);
 const mockedReconcileObservability = jest.mocked(reconcileObservability);
@@ -351,6 +400,13 @@ describe('AppContent observability bootstrap', () => {
     expect(await findByText('DominoTrail')).toBeTruthy();
     expect(await findByText('ZenSand')).toBeTruthy();
     expect(await findByText('SoftChimes')).toBeTruthy();
+    expect(await findByText('ShapeTray')).toBeTruthy();
+    expect(await findByText('PaperWorld')).toBeTruthy();
+    expect(await findByText('GardenStream')).toBeTruthy();
+    expect(await findByText('QuietShadows')).toBeTruthy();
+    expect(await findByText('StarDots')).toBeTruthy();
+    expect(await findByText('LittleGarden')).toBeTruthy();
+    expect(await findByText('LittleToBig')).toBeTruthy();
 
     const navigationContainerProps = mockNavigationContainer.mock.calls.at(-1)?.[0];
     expect(navigationContainerProps).toBeTruthy();

@@ -789,6 +789,504 @@
       "chimeAccessibilityLabel": "{{note}} chime, bar {{number}} of {{total}}",
       "chimeAccessibilityHint": "Tap to ring this gentle note",
       "lastNote": "Note {{note}}"
+    },
+    "shapeTray": {
+      "name": "Wooden Shape Tray",
+      "description": "Fit calm wooden shapes or build freely",
+      "title": "Wooden Shape Tray",
+      "boardAccessibility": "Wooden shape tray. Tap a shape below, then tap its matching space, or drag it into place.",
+      "freeBuildBoardAccessibility": "Wooden free-build tray. Tap or drag wooden blocks to move them around.",
+      "modes": {
+        "puzzles": "Puzzles",
+        "freebuild": "Free build"
+      },
+      "levels": {
+        "title": "Puzzle style",
+        "simple": "Simple",
+        "storybook": "Storybook"
+      },
+      "puzzles": {
+        "sailboat": "Sailboat",
+        "cottage": "Cosy cottage",
+        "rocket": "Little rocket",
+        "snail": "Garden snail",
+        "fox": "Woodland fox",
+        "whale": "Gentle whale",
+        "train": "Little train",
+        "lighthouse": "Harbour lighthouse"
+      },
+      "shapes": {
+        "circle": "Circle",
+        "square": "Square",
+        "bar": "Wooden bar",
+        "triangle": "Triangle",
+        "rightTriangle": "Corner triangle",
+        "trapezoid": "Trapezoid",
+        "semicircle": "Half circle"
+      },
+      "pieceColors": {
+        "label": "Block colour",
+        "clay": "Clay",
+        "sea": "Sea",
+        "honey": "Honey",
+        "moss": "Moss",
+        "dusk": "Dusk",
+        "rose": "Rose"
+      },
+      "prompts": {
+        "choosePiece": "Tap a wooden shape below, then tap its space, or drag it in.",
+        "placeSelected": "Tap the matching space for your {{shape}}.",
+        "choosePieceForSlot": "Tap the wooden shape that fits this space.",
+        "freeBuild": "Pick wooden shapes to place, turn, and arrange at your own pace."
+      },
+      "feedback": {
+        "tryAnotherSpace": "Try another space.",
+        "hintCue": "Look at the outlined space for the {{shape}}.",
+        "modelCue": "This dashed space matches the {{shape}}. Tap it to fit the piece.",
+        "piecePlaced": "{{shape}} fits right in.",
+        "puzzleComplete": "{{puzzle}} is complete."
+      },
+      "actions": {
+        "hint": "Hint",
+        "hintHint": "Show a gentle dashed outline for one wooden piece",
+        "nextPuzzle": "Next puzzle",
+        "nextPuzzleHint": "Move to the next wooden puzzle",
+        "replayPuzzle": "Start again",
+        "replayPuzzleHint": "Lift all pieces out of this puzzle",
+        "choosePuzzle": "Choose a puzzle",
+        "undo": "Undo",
+        "undoHint": "Undo your last block change",
+        "rotate": "Turn",
+        "rotateHint": "Turn the selected wooden block",
+        "remove": "Lift off",
+        "removeHint": "Remove the selected wooden block from the tray",
+        "nudgeLeft": "Move left",
+        "nudgeRight": "Move right",
+        "nudgeUp": "Move up",
+        "nudgeDown": "Move down",
+        "clear": "Clear tray",
+        "clearTitle": "Clear the wooden tray?",
+        "clearConfirmMessage": "This will lift away all blocks from your free-build tray.",
+        "clearConfirm": "Clear"
+      },
+      "shelfTitle": "Wooden pieces",
+      "addShapeTitle": "Add a wooden shape",
+      "pieceAccessibilityLabel": "{{shape}} wooden piece",
+      "pieceAccessibilityHint": "Tap to select this piece, or drag it onto the tray",
+      "addShapeAccessibilityLabel": "Add {{shape}} block",
+      "addShapeAccessibilityHint": "Place this wooden block on the tray",
+      "slotAccessibilityLabel": "Empty space for {{shape}}",
+      "slotFilledAccessibilityLabel": "{{shape}}, placed",
+      "slotAccessibilityHint": "Tap to try fitting your wooden piece here",
+      "freePieceAccessibilityLabel": "{{shape}} wooden block",
+      "freePieceAccessibilityHint": "Tap to select this block, or drag to move it",
+      "trayFull": "The wooden tray is nicely full of blocks.",
+      "selectBlockHelper": "Tap any block on the tray to move, turn, or lift it off.",
+      "puzzleProgress": "{{puzzle}} · {{current}} of {{total}}"
+    },
+    "paperWorld": {
+      "name": "Paper World",
+      "description": "Make calm cut-paper scenes",
+      "title": "Paper World",
+      "boardAccessibility_one": "Paper World scene with {{backdrop}} backdrop and {{count}} sticker.",
+      "boardAccessibility_other": "Paper World scene with {{backdrop}} backdrop and {{count}} stickers.",
+      "boardAccessibilityEmpty": "Paper World scene with {{backdrop}} backdrop and no stickers yet.",
+      "instruction": "Tap a picture to add it, or drag stickers to move them.",
+      "selectedInstruction": "Drag or tap the scene to move the {{item}}.",
+      "sceneFull": "Your scene is nicely full. Tap a sticker to move or remove it.",
+      "tapStickerHint": "Tap any sticker on the scene to change its size, flip it, or remove it.",
+      "moveHereAccessibility": "Move {{item}} to this spot",
+      "moveHereHint": "Tap anywhere on the scene to place the selected sticker there",
+      "stickerAccessibility": "{{item}}, {{size}}",
+      "stickerAccessibilityFlipped": "{{item}}, {{size}}, flipped",
+      "stickerHint": "Tap to select, or drag to move",
+      "addStickerLabel": "Add {{item}}",
+      "addStickerHint": "Place this sticker on your scene",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "saveError": "Your scene is still here, but could not be saved.",
+      "backdropButton": "Backdrop: {{backdrop}}",
+      "backdropHint": "Switch to the next calm paper backdrop",
+      "chooseBackdrop": "Choose a backdrop",
+      "backdrops": {
+        "meadow": "Meadow",
+        "pond": "Pond",
+        "town": "Town",
+        "night": "Night",
+        "room": "Cosy room"
+      },
+      "categories": {
+        "animals": "Animals",
+        "nature": "Nature & sky",
+        "places": "Places & rides",
+        "cosy": "Cosy things"
+      },
+      "sizes": {
+        "label": "Sticker size",
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "flip": "Flip",
+      "flipHint": "Turn this sticker to face the other way",
+      "remove": "Remove",
+      "removeHint": "Lift this sticker off the scene",
+      "done": "Done",
+      "doneHint": "Finish changing this sticker",
+      "undo": "Undo",
+      "undoHint": "Undo the last change to your scene",
+      "resetStarter": "Cosy meadow starter",
+      "resetStarterHint": "Restore the starter meadow scene",
+      "clear": "Clear scene",
+      "clearTitle": "Clear the scene?",
+      "clearConfirmMessage": "This will lift away all stickers from your scene.",
+      "clearConfirm": "Clear"
+    },
+    "gardenStream": {
+      "name": "Garden Stream",
+      "description": "Turn calm tiles to guide water to flowers",
+      "title": "Garden Stream",
+      "boardAccessibility": "Garden stream tile grid. Tap tiles to connect water from the spring to the flowers.",
+      "puzzleInstruction": "Tap tiles to guide the water to the flower.",
+      "puzzleInstructionPlural": "Tap tiles to guide the water to the flowers.",
+      "completed": "The garden is in bloom.",
+      "completedCount": "Streams bloomed: {{count}}",
+      "streamProgress": "Stream {{current}} of {{total}}",
+      "freeBuildChangeInstruction": "Tap any garden tile to add or change a stream piece.",
+      "freeBuildRotateInstruction": "Tap any stream piece to turn it.",
+      "modes": {
+        "puzzles": "Puzzles",
+        "freeBuild": "Free build"
+      },
+      "freeBuildTools": {
+        "change": "Change piece",
+        "rotate": "Turn piece"
+      },
+      "gridSizeTitle": "Garden size",
+      "gridSizes": {
+        "small": "Small · 4×3",
+        "medium": "Medium · 4×4"
+      },
+      "hint": "Hint",
+      "hintHint": "Highlight one tile that needs a turn",
+      "hintAnnouncement": "Row {{row}}, column {{column}} is highlighted for a turn.",
+      "reset": "Reset",
+      "resetHint": "Start this stream puzzle again",
+      "nextStream": "Next stream",
+      "nextStreamHint": "Move to the next garden stream puzzle",
+      "clearFreeBuild": "Clear",
+      "clearFreeBuildHint": "Clear your stream pieces and keep the spring",
+      "starterStream": "Starter stream",
+      "starterStreamHint": "Place a gentle starter stream",
+      "tileAccessibilityLabel": "Row {{row}}, column {{column}}, {{kind}}, {{state}}",
+      "tileRotateHint": "Tap to turn clockwise",
+      "tileCycleHint": "Tap to change stream piece",
+      "tileFixedHint": "This garden tile stays in place",
+      "tileKinds": {
+        "spring": "water spring",
+        "bloom": "flower",
+        "straight": "straight channel",
+        "elbow": "curved channel",
+        "tee": "branching channel",
+        "decor-stone": "garden stone",
+        "decor-leaf": "garden leaf",
+        "empty": "open garden space"
+      },
+      "tileStates": {
+        "watered": "filled with water",
+        "dry": "dry",
+        "bloomed": "in bloom",
+        "bud": "waiting for water",
+        "hinted": "highlighted hint",
+        "still": "quiet garden tile"
+      }
+    },
+    "quietShadows": {
+      "name": "Quiet Shadows",
+      "description": "Match each picture to its shadow",
+      "title": "Quiet Shadows",
+      "instruction": "Tap a picture, then tap its matching shadow.",
+      "selectShadowInstruction": "Now tap the shadow for {{item}}.",
+      "selectCardInstruction": "Now tap the picture that matches this shadow.",
+      "completed": "Every shadow found its picture.",
+      "matchedFeedback": "Found the {{item}} shadow.",
+      "tryAgainFeedback": "Not quite that one. Try another.",
+      "hintButton": "Show a hint",
+      "hintShadow": "Look at the highlighted shadow.",
+      "hintCard": "Look at the highlighted picture.",
+      "hintPair": "Try the highlighted picture and shadow together.",
+      "modelCue": "Match {{item}} with shadow {{position}}.",
+      "nextShelf": "Next shelf",
+      "nextShelfHint": "Show a new shelf of shadows",
+      "newShelf": "New shelf",
+      "chooseShelfSize": "Shadows per shelf",
+      "completedShelves": "Completed shelves",
+      "shelvesAccessibilityLabel": "Completed shelves: {{count}}",
+      "shadowSlotLabel": "Shadow {{position}}",
+      "shadowMatchedLabel": "Shadow {{position}}, {{item}}, matched",
+      "shadowSelectHint": "Tap to choose this shadow",
+      "shadowMatchHint": "Tap to check if your picture matches this shadow",
+      "cardLabel": "{{item}} picture",
+      "cardMatchedLabel": "{{item}}, matched",
+      "cardSelectHint": "Tap to choose this picture",
+      "cardMatchHint": "Tap to try this picture in the chosen shadow",
+      "items": {
+        "turtle": "turtle",
+        "hedgehog": "hedgehog",
+        "snail": "snail",
+        "owl": "owl",
+        "duck": "duck",
+        "swan": "swan",
+        "flamingo": "flamingo",
+        "giraffe": "giraffe",
+        "dino": "dinosaur",
+        "butterfly": "butterfly",
+        "airplane": "airplane",
+        "helicopter": "helicopter",
+        "whale": "whale",
+        "dolphin": "dolphin",
+        "octopus": "octopus",
+        "crab": "crab",
+        "lobster": "lobster",
+        "bunny": "bunny",
+        "fox": "fox",
+        "cat": "cat",
+        "koala": "koala",
+        "teddy": "teddy bear",
+        "frog": "frog",
+        "unicorn": "unicorn",
+        "car": "car",
+        "bus": "bus",
+        "train": "toy train",
+        "tractor": "tractor",
+        "bike": "bike",
+        "boat": "boat",
+        "house": "house",
+        "castle": "castle",
+        "watering-can": "watering can",
+        "trowel": "trowel",
+        "carrot": "carrot",
+        "guitar": "guitar",
+        "trumpet": "trumpet",
+        "drum": "drum",
+        "gift": "gift",
+        "apple": "apple",
+        "pear": "pear",
+        "strawberry": "strawberry",
+        "acorn": "acorn",
+        "pine-cone": "pine cone",
+        "banana": "banana",
+        "moon": "moon",
+        "sun": "sun",
+        "flower": "flower",
+        "star": "star",
+        "snowflake": "snowflake",
+        "cloud": "cloud",
+        "rainbow": "rainbow",
+        "leaf": "leaf",
+        "balloon": "balloon",
+        "kite": "kite",
+        "hat": "hat",
+        "bell": "bell",
+        "beehive": "beehive",
+        "sock": "sock",
+        "shoe": "shoe",
+        "mitten": "mitten",
+        "dress": "dress",
+        "coat": "coat",
+        "hourglass": "hourglass",
+        "alarm-clock": "alarm clock"
+      }
+    },
+    "starDots": {
+      "name": "Star Dots",
+      "description": "Connect quiet constellations in the night sky",
+      "title": "Star Dots",
+      "boardAccessibility": "Night sky constellation board. Tap stars in order to reveal a quiet shape, or tap freely in Free sky.",
+      "freeBoardAccessibility": "Quiet night sky. Tap anywhere to place a star and connect your own constellation.",
+      "numbersInstruction": "Follow the numbers to connect the stars.",
+      "dotsInstruction": "Tap the ringed star to light up the sky.",
+      "freeInstruction": "Tap the quiet sky to place and connect your own stars.",
+      "nudgeNumbers": "Look for star {{number}} inside the ring.",
+      "nudgeDots": "Look for the star inside the ring next.",
+      "completed": "You lit up the {{name}}.",
+      "progress": "{{count}} of {{total}} stars",
+      "modes": {
+        "numbers": "1-2-3",
+        "dots": "Dots",
+        "free": "Free sky"
+      },
+      "connectNext": "Connect next star",
+      "connectNextHint": "Connect the next star in this constellation",
+      "undo": "Undo",
+      "undoHint": "Step back one star",
+      "newSky": "New sky",
+      "newSkyHint": "Switch to a different night sky constellation",
+      "nextSky": "Next sky",
+      "nextSkyHint": "Move to the next night sky constellation",
+      "addStar": "Add star",
+      "addStarHint": "Place a soft star in an open spot in the sky",
+      "clear": "Clear sky",
+      "clearHint": "Clear your stars from the free sky",
+      "restartSky": "Start sky again",
+      "restartSkyHint": "Reset this constellation to the first star",
+      "chooseSky": "Choose a night sky",
+      "chooseSkyHint": "Open this constellation in the sky",
+      "emptyFreeSky": "Tap anywhere to place a star.",
+      "freeSkyHint": "Tap anywhere in the sky to place and connect a star",
+      "skyFull": "The night sky is nicely full of stars.",
+      "starConnectedLabel": "Star {{number}}, connected",
+      "starNextLabel": "Star {{number}}, next star",
+      "starWaitingLabel": "Star {{number}}",
+      "starNextHint": "Tap to connect this star",
+      "constellations": {
+        "moon": "Crescent moon",
+        "sailboat": "Sailboat",
+        "house": "Little house",
+        "whale": "Gentle whale",
+        "butterfly": "Butterfly",
+        "snail": "Garden snail",
+        "turtle": "Friendly turtle",
+        "star": "Evening star"
+      }
+    },
+    "littleGarden": {
+      "name": "Little Garden",
+      "description": "Plant seeds, water pots, and watch them bloom",
+      "title": "Little Garden",
+      "boardAccessibility": "Windowsill garden with three flower pots. Tap a pot, then choose Plant, Water, or Sun.",
+      "toolsLabel": "Potting tools",
+      "tools": {
+        "plant": "Plant",
+        "water": "Water",
+        "sun": "Sun"
+      },
+      "toolHints": {
+        "plant": "Tuck a fresh seed into the chosen pot",
+        "water": "Give the chosen pot a gentle drink of water",
+        "sun": "Warm the chosen pot with gentle sunshine"
+      },
+      "potColors": {
+        "label": "Pot colour",
+        "clay": "Clay pot",
+        "honey": "Honey pot",
+        "sea": "Sea glass pot",
+        "moss": "Moss pot",
+        "rose": "Rose pot",
+        "dusk": "Dusk pot"
+      },
+      "stages": {
+        "empty": "empty",
+        "seeded": "with tucked-in seeds",
+        "sprout": "growing a little sprout",
+        "budding": "growing tall buds",
+        "bloomed": "in full bloom"
+      },
+      "varieties": {
+        "daisy": "daisy",
+        "wildflower": "wildflower",
+        "berry": "strawberry",
+        "clover": "clover"
+      },
+      "visitors": {
+        "bee": "bee",
+        "butterfly": "butterfly",
+        "snail": "snail"
+      },
+      "potLabel": "Pot {{number}}, {{color}}, {{stage}}",
+      "potPlantedLabel": "Pot {{number}}, {{color}}, {{variety}} {{stage}}",
+      "potSelectedHint": "Selected pot. Use Plant, Water, or Sun below.",
+      "potSelectHint": "Tap to choose this pot",
+      "visitorLabel": "Friendly {{visitor}} resting near pot {{number}}",
+      "visitorHint": "Tap to invite a different garden visitor",
+      "prompts": {
+        "empty": "Tap Plant to tuck a seed into pot {{number}}.",
+        "seeded": "Give pot {{number}} a gentle drink of water.",
+        "sprout": "Water or warm pot {{number}} to help it grow.",
+        "budding": "Give pot {{number}} warm sunshine to bloom.",
+        "bloomed": "Your {{variety}} in pot {{number}} is in bloom.",
+        "needsSeed": "Tap Plant first to put a seed in pot {{number}}.",
+        "planted": "You tucked a {{variety}} seed into pot {{number}}.",
+        "watered": "Gentle water helped pot {{number}} grow.",
+        "warmed": "Warm sunshine helped pot {{number}} grow.",
+        "justBloomed": "Your {{variety}} bloomed in pot {{number}}.",
+        "refreshed": "Your {{variety}} enjoys the gentle care.",
+        "visitorChanged": "A quiet {{visitor}} came to visit pot {{number}}."
+      },
+      "undo": "Undo",
+      "undoHint": "Undo the last garden change",
+      "newWindowsill": "New windowsill",
+      "newWindowsillHint": "Start with three fresh empty pots",
+      "starterWindowsill": "Starter windowsill",
+      "starterWindowsillHint": "Bring back three pots at different stages",
+      "visitorToggleShow": "Show garden visitor",
+      "visitorToggleHide": "Hide garden visitor",
+      "visitorToggleHint": "Show or hide the quiet visitor near bloomed pots",
+      "windowsillOptions": "Windowsill choices"
+    },
+    "littleToBig": {
+      "name": "Little to Big",
+      "description": "Line up cosy things by size",
+      "title": "Little to Big",
+      "instructionSmallestFirst": "Line them up from little to big.",
+      "instructionBiggestFirst": "Line them up from big to little.",
+      "boardAccessibility": "Little to Big lineup tray. Pick a piece and tap the spot where its size fits.",
+      "undo": "Undo",
+      "undoHint": "Return the last placed piece to the tray",
+      "hint": "Hint",
+      "hintHint": "Gently highlight a matching spot",
+      "nextLineup": "Next lineup",
+      "nextLineupHint": "Start a new size lineup",
+      "completed": "Every piece is in its spot.",
+      "completedCount": "Lineups completed: {{count}}",
+      "completedCountAccessibility": "Lineups completed: {{count}}",
+      "tryAnotherSpot": "Try another spot.",
+      "hintPrompt": "Look at the highlighted spot.",
+      "modelPrompt": "Tap the highlighted {{size}} {{item}} and put it in spot {{spot}}.",
+      "orders": {
+        "smallest-first": "Little to big",
+        "biggest-first": "Big to little"
+      },
+      "counts": {
+        "3": "3 pieces",
+        "4": "4 pieces",
+        "5": "5 pieces"
+      },
+      "themes": {
+        "pebbles": "Pebbles",
+        "blocks": "Blocks",
+        "trees": "Trees",
+        "cups": "Teacups",
+        "bears": "Bears",
+        "turtles": "Turtles"
+      },
+      "themeItems": {
+        "pebbles": "pebble",
+        "blocks": "block",
+        "trees": "tree",
+        "cups": "teacup",
+        "bears": "bear",
+        "turtles": "turtle"
+      },
+      "sizes": {
+        "tiny": "tiny",
+        "little": "little",
+        "medium": "medium",
+        "big": "big",
+        "biggest": "biggest"
+      },
+      "more": {
+        "countTitle": "How many pieces",
+        "orderTitle": "Lineup order",
+        "themeTitle": "Choose a set"
+      },
+      "itemAccessibilityLabel": "{{size}} {{item}}",
+      "itemSelectHint": "Tap to pick this piece",
+      "itemPlaceInSelectedSlotHint": "Tap to put this piece in spot {{spot}}",
+      "slotOpenAccessibilityLabel": "Spot {{spot}} of {{total}}, {{size}} size, empty",
+      "slotFilledAccessibilityLabel": "Spot {{spot}} of {{total}}, {{size}} {{item}}, placed",
+      "slotPlaceSelectedHint": "Tap to place the chosen piece here",
+      "slotSelectHint": "Tap to choose this spot"
     }
   },
   "settings": {
@@ -1035,6 +1533,42 @@
         "message": "We couldn't open the Gentle Games website right now. Please try again later."
       },
       "version": "Version {{version}}"
+    },
+    "shapeTray": {
+      "level": {
+        "title": "Puzzle style",
+        "description": "Simple uses 4 clear wooden shapes. Storybook builds richer 6-piece pictures."
+      }
+    },
+    "gardenStream": {
+      "gridSize": {
+        "title": "Garden size",
+        "description": "Choose a smaller or larger stream grid."
+      }
+    },
+    "quietShadows": {
+      "shelfSize": {
+        "title": "Shadows per shelf",
+        "three": "3 shadows",
+        "four": "4 shadows",
+        "description": "Choose how many shadows to match on each shelf."
+      }
+    },
+    "starDots": {
+      "labelMode": {
+        "title": "Star labels",
+        "description": "Show numbers on each star, or use plain ringed dots for pre-readers."
+      }
+    },
+    "littleToBig": {
+      "itemCount": {
+        "title": "Number of pieces",
+        "description": "Choose how many pieces to line up in each round."
+      },
+      "order": {
+        "title": "Lineup order",
+        "description": "Start with the smallest piece or the biggest piece."
+      }
     }
   },
   "parentTimer": {

@@ -105,7 +105,46 @@ New installs start with sound and decorative animations off. Children and caregi
       <strong>Soft Chimes</strong><br />
       Tap or glide across calm pentatonic chimes (sound off by default).
     </td>
-    <td colspan="3" align="left">
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/shape-tray.png" width="112" alt="Wooden sailboat puzzle tray for Wooden Shape Tray" /><br />
+      <strong>Wooden Shape Tray</strong><br />
+      Fit wooden shapes into storybook outlines or build freely.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/paper-world.png" width="112" alt="Cut-paper meadow hill and cottage for Paper World" /><br />
+      <strong>Paper World</strong><br />
+      Arrange gouache stickers across five calm backdrops and save scenes.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/garden-stream.png" width="112" alt="Wooden water stream tiles for Garden Stream" /><br />
+      <strong>Garden Stream</strong><br />
+      Tap wooden tiles to guide calm water to bloom a flower, or build freely.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/quiet-shadows.png" width="112" alt="Turtle and silhouette card for Quiet Shadows" /><br />
+      <strong>Quiet Shadows</strong><br />
+      Match familiar gouache pictures to their soft matte silhouettes.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/star-dots.png" width="112" alt="Slate pebble with whale star constellation for Star Dots" /><br />
+      <strong>Star Dots</strong><br />
+      Connect ringed stars by number or sight, or tap a calm free night sky.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/little-garden.png" width="112" alt="Clay pot with sprouting daisy and watering can for Little Garden" /><br />
+      <strong>Little Garden</strong><br />
+      Plant, water, and add sunshine at your own pace—no timers, no wilting.
+    </td>
+    <td align="center" width="25%">
+      <img src="src/assets/game-icons/little-to-big.png" width="112" alt="Four ascending Montessori wooden cylinders for Little to Big" /><br />
+      <strong>Little to Big</strong><br />
+      Line up smooth pebbles, blocks, trees, and animals by size.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="4" align="left">
       <strong>Pebble &amp; Paper comfort:</strong> four matte paper palettes (Oat, Dusk, Sea Glass, Stone), one-tap <strong>Bedtime Calm</strong> in Grown-ups settings, reduced-motion &amp; Still mode support, and zero ads, accounts, or time pressure.
     </td>
   </tr>

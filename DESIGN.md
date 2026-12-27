@@ -87,12 +87,12 @@ background of its gouache icon:
 
 | Tint | Games |
 |---|---|
-| Moss | Breathing Garden, Zen Sand & Pebbles |
-| Sea | Memory Snap, Bubble Pop, Soft Chimes |
-| Dusk | Glitter Fall, Domino Trail |
-| Clay | Drawing Pad, Pattern Train |
-| Honey | Category Match, Number Picnic |
-| Rose | Colouring In, Keepy Uppy |
+| Moss | Breathing Garden, Zen Sand & Pebbles, Little Garden |
+| Sea | Memory Snap, Bubble Pop, Soft Chimes, Garden Stream |
+| Dusk | Glitter Fall, Domino Trail, Star Dots |
+| Clay | Drawing Pad, Pattern Train, Wooden Shape Tray, Little to Big |
+| Honey | Category Match, Number Picnic, Quiet Shadows |
+| Rose | Colouring In, Keepy Uppy, Paper World |
 
 ### Legacy token mapping
 
@@ -289,6 +289,14 @@ paper background.
 
 For Mochi or other cut-outs, replace the last sentence with "…on a fully transparent
 background" and allow Mochi's sleepy closed-eye smile.
+
+### Colouring pages
+
+Colouring pages in [`src/assets/coloring-pages/`](src/assets/coloring-pages/) translate the same
+Scandinavian picture-book language into calm ink line art: organic chunky wooden-toy and botanical
+silhouettes, warm soft cocoa ink (`#4F453D`) over warm matte paper (`#FCFBF8` in light palettes,
+`#D8D3C8` in Dusk — never pure white or black), zero faces on inanimate objects or the butterfly,
+and tiny calm dot eyes on living animals.
 
 ### Acceptance checklist (every new illustration)
 

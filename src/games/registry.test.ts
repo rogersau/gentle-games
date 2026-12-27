@@ -14,8 +14,19 @@ describe('game registry', () => {
     expect(visibleGames.map((game) => game.id)).toContain('memory-snap');
   });
 
-  it('includes Number Picnic, Zen Sand & Pebbles, and Soft Chimes as released games', () => {
-    for (const id of ['number-picnic', 'zen-sand', 'soft-chimes'] as const) {
+  it('includes all released new games on the home shelf', () => {
+    for (const id of [
+      'number-picnic',
+      'zen-sand',
+      'soft-chimes',
+      'shape-tray',
+      'paper-world',
+      'garden-stream',
+      'quiet-shadows',
+      'star-dots',
+      'little-garden',
+      'little-to-big',
+    ] as const) {
       expect(getGameById(id)?.isUnfinished).toBe(false);
       expect(
         getVisibleGames({ hiddenGames: [], enableUnfinishedGames: false }).map((game) => game.id),
