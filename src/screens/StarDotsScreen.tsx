@@ -57,16 +57,15 @@ export const StarDotsScreen: React.FC = () => {
   const lastLabelModeRef = useRef<StarDotsLabelMode>(starDotsSettings.labelMode);
   const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const boardSize = useMemo(
-    () =>
-      calculateGameBoardSize(viewport, {
-        horizontalPadding: Space.md * 2 + Space.base * 2 + 6,
-        verticalReserve: 244,
-        compactMinHeight: 230,
-        maxHeightRatio: 0.56,
-      }),
-    [viewport],
-  );
+  const boardSize = useMemo(() => {
+    const isPortrait = viewport.height > viewport.width;
+    return calculateGameBoardSize(viewport, {
+      horizontalPadding: Space.md * 2 + Space.sm * 2 + 6,
+      verticalReserve: isPortrait ? 200 : 244,
+      compactMinHeight: isPortrait ? 310 : 230,
+      maxHeightRatio: isPortrait ? 0.6 : 0.56,
+    });
+  }, [viewport]);
 
   const constellation = CONSTELLATIONS[constellationIndex] ?? CONSTELLATIONS[0];
   const totalStars = constellation.stars.length;
@@ -248,7 +247,7 @@ export const StarDotsScreen: React.FC = () => {
       stageStyle={styles.stage}
       actions={
         mode === 'free' ? (
-          <View style={styles.actionRow} testID='star-dots-free-actions'>
+          <>
             <AppButton
               size='sm'
               variant='primary'
@@ -279,9 +278,9 @@ export const StarDotsScreen: React.FC = () => {
               onPress={handleClearFreeSky}
               testID='star-dots-free-clear'
             />
-          </View>
+          </>
         ) : (
-          <View style={styles.actionRow} testID='star-dots-actions'>
+          <>
             {isComplete ? (
               <AppButton
                 size='sm'
@@ -313,22 +312,24 @@ export const StarDotsScreen: React.FC = () => {
               onPress={handleUndo}
               testID='star-dots-undo'
             />
-            {!isComplete ? (
-              <AppButton
-                size='sm'
-                variant='secondary'
-                icon='moon'
-                label={t('games.starDots.newSky')}
-                accessibilityHint={t('games.starDots.newSkyHint')}
-                onPress={handleNextConstellation}
-                testID='star-dots-new-sky'
-              />
-            ) : null}
-          </View>
+          </>
         )
       }
       more={(close) => (
         <>
+          {mode !== 'free' && !isComplete ? (
+            <AppButton
+              icon='moon'
+              variant='secondary'
+              label={t('games.starDots.newSky')}
+              accessibilityHint={t('games.starDots.newSkyHint')}
+              onPress={() => {
+                handleNextConstellation();
+                close();
+              }}
+              testID='star-dots-new-sky'
+            />
+          ) : null}
           <Text accessibilityRole='header' style={[TypeStyle.label, { color: colors.textLight }]}>
             {t('games.starDots.chooseSky')}
           </Text>
@@ -442,13 +443,6 @@ const styles = StyleSheet.create({
   modeRow: {
     width: '100%',
     maxWidth: 380,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Space.sm,
   },
   captionRow: {
     width: '100%',

@@ -167,4 +167,16 @@ describe('paperWorldLogic', () => {
     expect(hit?.id).toBe('top');
     expect(findStickerAtPoint([bottom, top], 10, 10, 360, 260)).toBeUndefined();
   });
+
+  it('places a dragged sticker at the clamped custom drop position', () => {
+    const empty = clearSceneStickers(createStarterPaperWorldScene());
+    const dropped = addStickerToScene(empty, 'owl', {
+      x: 0.35,
+      y: 0.42,
+      boardWidth: 340,
+      boardHeight: 340,
+    });
+    expect(dropped.added?.x).toBe(0.35);
+    expect(dropped.added?.y).toBe(0.42);
+  });
 });

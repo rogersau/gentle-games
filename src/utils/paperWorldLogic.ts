@@ -290,11 +290,21 @@ export const createPaperSticker = (
 export const addStickerToScene = (
   scene: PaperWorldScene,
   picture: string,
+  position?: { x: number; y: number; boardWidth?: number; boardHeight?: number },
 ): { scene: PaperWorldScene; added: PaperSticker | null } => {
   if (scene.stickers.length >= MAX_PAPER_STICKERS || !isValidPaperPicture(picture)) {
     return { scene, added: null };
   }
-  const added = createPaperSticker(picture, scene.stickers);
+  const overrides = position
+    ? clampNormalizedPosition(
+        position.x,
+        position.y,
+        'medium',
+        position.boardWidth,
+        position.boardHeight,
+      )
+    : undefined;
+  const added = createPaperSticker(picture, scene.stickers, overrides);
   return {
     scene: {
       ...scene,

@@ -15,6 +15,7 @@ import { HitTarget, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import {
   computeWaterFlow,
+  connectAdjacentFreeBuildTiles,
   createEmptyFreeBuildBoard,
   createPuzzleBoard,
   createStarterFreeBuildBoard,
@@ -22,17 +23,20 @@ import {
   findHintTileIndex,
   getPuzzlesForGridSize,
   rotateBoardTile,
+  rotateBoardTileCounterClockwise,
   rotateFreeBuildTile,
+  rotateFreeBuildTileCounterClockwise,
   type FreeBuildTool,
   type GardenStreamBoardState,
   type GardenStreamMode,
+  type StreamDirection,
 } from '../utils/gardenStreamLogic';
 import { playCompleteSound, playFlipSound, playMatchSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 
 const AUTO_ADVANCE_DELAY_MS = 1800;
 const TILE_GAP = 4;
-const MAX_TILE_SIZE = 84;
+const MAX_TILE_SIZE = 104;
 const GRID_SIZES: readonly GardenStreamGridSize[] = ['small', 'medium'];
 
 export const GardenStreamScreen: React.FC = () => {
@@ -64,6 +68,8 @@ export const GardenStreamScreen: React.FC = () => {
   const [freeBuildBoard, setFreeBuildBoard] = useState<GardenStreamBoardState>(() =>
     createStarterFreeBuildBoard(gridSize),
   );
+  const freeBuildBoardRef = useRef(freeBuildBoard);
+  freeBuildBoardRef.current = freeBuildBoard;
 
   // Sync grid size when updated from Settings screen.
   const prevSettingsGridSizeRef = useRef(streamSettings.gridSize);
@@ -115,11 +121,14 @@ export const GardenStreamScreen: React.FC = () => {
     [gridSize, updateGameSettings],
   );
 
-  const handleTilePress = useCallback(
-    (index: number) => {
+  const handleTileRotate = useCallback(
+    (index: number, direction: 'cw' | 'ccw' = 'cw') => {
       if (mode === 'puzzles') {
         if (flow.isComplete) return;
-        const nextBoard = rotateBoardTile(puzzleBoard, index);
+        const nextBoard =
+          direction === 'ccw'
+            ? rotateBoardTileCounterClockwise(puzzleBoard, index)
+            : rotateBoardTile(puzzleBoard, index);
         if (nextBoard === puzzleBoard) return;
 
         const nextFlow = computeWaterFlow(nextBoard);
@@ -144,21 +153,81 @@ export const GardenStreamScreen: React.FC = () => {
       }
 
       const nextBoard =
-        freeBuildTool === 'change'
-          ? cycleFreeBuildTile(freeBuildBoard, index)
-          : rotateFreeBuildTile(freeBuildBoard, index);
-      if (nextBoard === freeBuildBoard) return;
+        direction === 'ccw'
+          ? rotateFreeBuildTileCounterClockwise(freeBuildBoardRef.current, index)
+          : rotateFreeBuildTile(freeBuildBoardRef.current, index);
+      if (nextBoard === freeBuildBoardRef.current) return;
 
+      const prevFlow = computeWaterFlow(freeBuildBoardRef.current);
       const nextFlow = computeWaterFlow(nextBoard);
+      freeBuildBoardRef.current = nextBoard;
       setFreeBuildBoard(nextBoard);
 
-      if (nextFlow.bloomedIndices.length > flow.bloomedIndices.length) {
+      if (nextFlow.bloomedIndices.length > prevFlow.bloomedIndices.length) {
         if (audioEnabled) void playMatchSound(settings);
       } else if (audioEnabled) {
         void playFlipSound(settings);
       }
     },
-    [audioEnabled, flow, freeBuildBoard, freeBuildTool, hintedIndex, mode, puzzleBoard, settings],
+    [audioEnabled, flow, hintedIndex, mode, puzzleBoard, settings],
+  );
+
+  const handleTilePress = useCallback(
+    (index: number) => {
+      if (mode === 'puzzles' || freeBuildTool === 'rotate') {
+        handleTileRotate(index, 'cw');
+        return;
+      }
+
+      const currentBoard = freeBuildBoardRef.current;
+      const nextBoard = cycleFreeBuildTile(currentBoard, index);
+      if (nextBoard === currentBoard) return;
+
+      const prevFlow = computeWaterFlow(currentBoard);
+      const nextFlow = computeWaterFlow(nextBoard);
+      freeBuildBoardRef.current = nextBoard;
+      setFreeBuildBoard(nextBoard);
+
+      if (nextFlow.bloomedIndices.length > prevFlow.bloomedIndices.length) {
+        if (audioEnabled) void playMatchSound(settings);
+      } else if (audioEnabled) {
+        void playFlipSound(settings);
+      }
+    },
+    [audioEnabled, freeBuildTool, handleTileRotate, mode, settings],
+  );
+
+  const handlePaintStreamStep = useCallback(
+    (
+      fromIndex: number,
+      toIndex: number,
+      fromFreshEntry: StreamDirection | null,
+    ): StreamDirection | null => {
+      const currentBoard = freeBuildBoardRef.current;
+      const { board: nextBoard, toEntryDirection } = connectAdjacentFreeBuildTiles(
+        currentBoard,
+        fromIndex,
+        toIndex,
+        fromFreshEntry,
+      );
+      if (nextBoard === currentBoard) return toEntryDirection;
+
+      const prevFlow = computeWaterFlow(currentBoard);
+      const nextFlow = computeWaterFlow(nextBoard);
+      freeBuildBoardRef.current = nextBoard;
+      setFreeBuildBoard(nextBoard);
+
+      if (
+        nextFlow.bloomedIndices.length > prevFlow.bloomedIndices.length ||
+        nextFlow.wateredIndices.size > prevFlow.wateredIndices.size
+      ) {
+        if (audioEnabled) void playMatchSound(settings);
+      } else if (audioEnabled) {
+        void playFlipSound(settings);
+      }
+      return toEntryDirection;
+    },
+    [audioEnabled, settings],
   );
 
   const handleHint = useCallback(() => {
@@ -192,18 +261,23 @@ export const GardenStreamScreen: React.FC = () => {
     [freeBuildBoard.tiles],
   );
 
+  const isPortrait = viewport.height > viewport.width;
+  const transposed = isPortrait && activeBoard.cols > activeBoard.rows;
+  const displayCols = transposed ? activeBoard.rows : activeBoard.cols;
+  const displayRows = transposed ? activeBoard.cols : activeBoard.rows;
+
   const tileSize = useMemo(() => {
     const boardSpace = calculateGameBoardSize(viewport, {
       horizontalPadding: Space.md * 2 + Space.base * 2 + Space.sm * 2 + 8,
-      verticalReserve: 290,
-      compactMinHeight: 200,
-      maxHeightRatio: 0.54,
+      verticalReserve: 230,
+      compactMinHeight: 240,
+      maxHeightRatio: 0.6,
     });
-    const maxByWidth = (boardSpace.width - TILE_GAP * (activeBoard.cols - 1)) / activeBoard.cols;
-    const maxByHeight = (boardSpace.height - TILE_GAP * (activeBoard.rows - 1)) / activeBoard.rows;
+    const maxByWidth = (boardSpace.width - TILE_GAP * (displayCols - 1)) / displayCols;
+    const maxByHeight = (boardSpace.height - TILE_GAP * (displayRows - 1)) / displayRows;
     const rawSize = Math.floor(Math.min(maxByWidth, maxByHeight));
     return Math.max(HitTarget.min, Math.min(MAX_TILE_SIZE, rawSize));
-  }, [activeBoard.cols, activeBoard.rows, viewport]);
+  }, [displayCols, displayRows, viewport]);
 
   const prompt = useMemo(() => {
     if (mode === 'puzzles') {
@@ -231,7 +305,7 @@ export const GardenStreamScreen: React.FC = () => {
       stageStyle={styles.stage}
       actions={
         mode === 'puzzles' ? (
-          <View style={styles.actionRow} testID='garden-stream-puzzle-actions'>
+          <>
             <AppButton
               size='sm'
               variant='secondary'
@@ -252,9 +326,9 @@ export const GardenStreamScreen: React.FC = () => {
               onPress={handleResetPuzzle}
               testID='garden-stream-reset'
             />
-          </View>
+          </>
         ) : (
-          <View style={styles.actionRow} testID='garden-stream-freebuild-actions'>
+          <>
             <AppButton
               size='sm'
               variant='secondary'
@@ -274,7 +348,7 @@ export const GardenStreamScreen: React.FC = () => {
               onPress={handleStarterFreeBuild}
               testID='garden-stream-starter'
             />
-          </View>
+          </>
         )
       }
       more={(close) => (
@@ -338,9 +412,12 @@ export const GardenStreamScreen: React.FC = () => {
         mode={mode}
         freeBuildTool={freeBuildTool}
         tileSize={tileSize}
+        transposed={transposed}
         hintedIndex={mode === 'puzzles' ? hintedIndex : null}
         reducedMotion={reducedMotion}
         onTilePress={handleTilePress}
+        onTileSwipe={handleTileRotate}
+        onPaintStreamStep={handlePaintStreamStep}
         accessibilityLabel={t('games.gardenStream.boardAccessibility')}
       />
 
@@ -437,13 +514,6 @@ const styles = StyleSheet.create({
   toolRow: {
     width: '100%',
     maxWidth: 340,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Space.sm,
   },
   completionCard: {
     width: '100%',

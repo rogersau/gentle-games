@@ -1,18 +1,36 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 import type { TranslationKey } from '../i18n/types';
 import type { ThemeColors } from '../types';
 import { HitTarget, Lip, Motion, Radius, Space } from '../ui/tokens';
 import {
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  WEB_DRAG_STYLE,
+  type ViewportPoint,
+  type ViewportRect,
+} from '../utils/dragGeometry';
+import {
   isRotatableInPuzzle,
   type FreeBuildTool,
   type GardenStreamBoardState,
   type GardenStreamMode,
+  type StreamDirection,
   type StreamTile,
   type WaterFlowResult,
 } from '../utils/gardenStreamLogic';
+import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import { useThemeColors } from '../utils/theme';
 
 interface GardenStreamBoardProps {
@@ -21,14 +39,25 @@ interface GardenStreamBoardProps {
   mode: GardenStreamMode;
   freeBuildTool: FreeBuildTool;
   tileSize: number;
+  transposed?: boolean;
   hintedIndex: number | null;
   reducedMotion: boolean;
   onTilePress: (index: number) => void;
+  onTileSwipe?: (index: number, direction: 'cw' | 'ccw') => void;
+  onPaintStreamStep?: (
+    fromIndex: number,
+    toIndex: number,
+    fromFreshEntry: StreamDirection | null,
+  ) => StreamDirection | null;
   accessibilityLabel: string;
 }
 
 const CALM_CURVE = Easing.bezier(...Motion.bezier);
 const TILE_GAP = 4;
+const BOARD_PADDING = Space.sm;
+const BOARD_BORDER = 1.5;
+const PAINT_DRAG_THRESHOLD = 10;
+const SWIPE_ROTATE_THRESHOLD = 16;
 
 const BLOSSOM_PETAL_CENTERS: readonly (readonly [number, number])[] = [
   [30, 21.8],
@@ -79,15 +108,26 @@ interface TileArtworkProps {
   tile: StreamTile;
   index: number;
   isWatered: boolean;
+  transposed: boolean;
   colors: ThemeColors;
   size: number;
 }
 
-const TileArtwork: React.FC<TileArtworkProps> = ({ tile, index, isWatered, colors, size }) => {
+const TRANSPOSE_MATRIX = 'matrix(0 1 1 0 0 0)';
+
+const TileArtwork: React.FC<TileArtworkProps> = ({
+  tile,
+  index,
+  isWatered,
+  transposed,
+  colors,
+  size,
+}) => {
   const bankColor = isWatered ? colors.seaInk : colors.outline;
   const bankOpacity = isWatered ? 0.9 : 0.45;
   const channelFill = isWatered ? colors.sea : colors.sunken;
   const rotateTransform = `rotate(${tile.rotation} 30 30)`;
+  const channelTransform = transposed ? `${TRANSPOSE_MATRIX} ${rotateTransform}` : rotateTransform;
 
   return (
     <Svg width={size} height={size} viewBox='0 0 60 60' pointerEvents='none' accessible={false}>
@@ -158,7 +198,7 @@ const TileArtwork: React.FC<TileArtworkProps> = ({ tile, index, isWatered, color
       ) : null}
 
       {tile.kind === 'straight' ? (
-        <G transform={rotateTransform}>
+        <G transform={channelTransform}>
           <Path
             d='M 0 30 L 60 30'
             fill='none'
@@ -189,7 +229,7 @@ const TileArtwork: React.FC<TileArtworkProps> = ({ tile, index, isWatered, color
       ) : null}
 
       {tile.kind === 'elbow' ? (
-        <G transform={rotateTransform}>
+        <G transform={channelTransform}>
           <Path
             d='M 30 0 A 30 30 0 0 0 60 30'
             fill='none'
@@ -221,7 +261,7 @@ const TileArtwork: React.FC<TileArtworkProps> = ({ tile, index, isWatered, color
       ) : null}
 
       {tile.kind === 'tee' ? (
-        <G transform={rotateTransform}>
+        <G transform={channelTransform}>
           <Path
             d='M 0 30 L 60 30'
             fill='none'
@@ -278,7 +318,7 @@ const TileArtwork: React.FC<TileArtworkProps> = ({ tile, index, isWatered, color
       ) : null}
 
       {tile.kind === 'spring' ? (
-        <G transform={rotateTransform}>
+        <G transform={channelTransform}>
           <Path
             d='M 30 30 L 60 30'
             fill='none'
@@ -319,7 +359,7 @@ const TileArtwork: React.FC<TileArtworkProps> = ({ tile, index, isWatered, color
 
       {tile.kind === 'bloom' ? (
         <G>
-          <G transform={rotateTransform}>
+          <G transform={channelTransform}>
             <Path
               d='M 0 30 L 30 30'
               fill='none'
@@ -435,14 +475,205 @@ export const GardenStreamBoard: React.FC<GardenStreamBoardProps> = ({
   mode,
   freeBuildTool,
   tileSize,
+  transposed = false,
   hintedIndex,
   reducedMotion,
   onTilePress,
+  onTileSwipe,
+  onPaintStreamStep,
   accessibilityLabel,
 }) => {
   const { colors } = useThemeColors();
   const { t } = useTranslation();
   const [waterShimmer] = useState(() => new Animated.Value(0));
+  const boardViewRef = useRef<View | null>(null);
+  const boardRectRef = useRef<ViewportRect | null>(null);
+  const lastPaintIndexRef = useRef<number | null>(null);
+  const freshEntryRef = useRef<StreamDirection | null>(null);
+  const swipeStartIndexRef = useRef<number | null>(null);
+  const swipeHandledRef = useRef(false);
+
+  const resolvedTileSize = Math.max(HitTarget.min, Math.floor(tileSize));
+  const innerSvgSize = Math.max(40, resolvedTileSize - 4);
+  const displayCols = transposed ? board.rows : board.cols;
+  const displayRows = transposed ? board.cols : board.rows;
+
+  const latestRef = useRef({
+    board,
+    mode,
+    freeBuildTool,
+    transposed,
+    resolvedTileSize,
+    displayCols,
+    displayRows,
+    onTilePress,
+    onTileSwipe,
+    onPaintStreamStep,
+  });
+  latestRef.current = {
+    board,
+    mode,
+    freeBuildTool,
+    transposed,
+    resolvedTileSize,
+    displayCols,
+    displayRows,
+    onTilePress,
+    onTileSwipe,
+    onPaintStreamStep,
+  };
+
+  const refreshBoardRect = () => {
+    const webRect = readWebViewportRect(boardViewRef.current);
+    if (webRect) {
+      boardRectRef.current = webRect;
+      return webRect;
+    }
+    measureViewportRect(boardViewRef.current, (rect) => {
+      if (rect) boardRectRef.current = rect;
+    });
+    return boardRectRef.current;
+  };
+
+  const findTileIndexAtPoint = (point: ViewportPoint | null): number | null => {
+    if (!point) return null;
+    const rect = readWebViewportRect(boardViewRef.current) ?? boardRectRef.current;
+    if (!rect) return null;
+    const cur = latestRef.current;
+    const localX = point.x - rect.x - BOARD_PADDING - BOARD_BORDER;
+    const localY = point.y - rect.y - BOARD_PADDING - BOARD_BORDER;
+    const stride = cur.resolvedTileSize + TILE_GAP;
+    const displayCol = Math.floor(localX / stride);
+    const displayRow = Math.floor(localY / stride);
+    if (
+      displayCol < 0 ||
+      displayCol >= cur.displayCols ||
+      displayRow < 0 ||
+      displayRow >= cur.displayRows
+    ) {
+      return null;
+    }
+    const logicalRow = cur.transposed ? displayCol : displayRow;
+    const logicalCol = cur.transposed ? displayRow : displayCol;
+    const index = logicalRow * cur.board.cols + logicalCol;
+    return index >= 0 && index < cur.board.tiles.length ? index : null;
+  };
+
+  const [panResponder] = useState(() => {
+    const resetGesture = () => {
+      lastPaintIndexRef.current = null;
+      freshEntryRef.current = null;
+      swipeStartIndexRef.current = null;
+      swipeHandledRef.current = false;
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (event, gesture) => {
+        if (gesture.numberActiveTouches > 1) return false;
+        const cur = latestRef.current;
+        const dist = Math.hypot(gesture.dx, gesture.dy);
+        if (cur.mode === 'free-build' && cur.freeBuildTool === 'change' && cur.onPaintStreamStep) {
+          return dist >= PAINT_DRAG_THRESHOLD;
+        }
+        if (dist < SWIPE_ROTATE_THRESHOLD) return false;
+        refreshBoardRect();
+        const startPoint: ViewportPoint = { x: gesture.x0, y: gesture.y0 };
+        const hitIndex =
+          findTileIndexAtPoint(startPoint) ??
+          findTileIndexAtPoint(resolveViewportPoint(event, gesture));
+        if (hitIndex === null) return false;
+        const tile = cur.board.tiles[hitIndex];
+        return Boolean(tile && isTileInteractive(tile, cur.mode, cur.freeBuildTool));
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (event, gesture) => {
+        resetGesture();
+        refreshBoardRect();
+        const startPoint: ViewportPoint = { x: gesture.x0, y: gesture.y0 };
+        const hitIndex =
+          findTileIndexAtPoint(startPoint) ??
+          findTileIndexAtPoint(resolveViewportPoint(event, gesture));
+        lastPaintIndexRef.current = hitIndex;
+        swipeStartIndexRef.current = hitIndex;
+      },
+      onPanResponderMove: (event, gesture) => {
+        const cur = latestRef.current;
+        if (cur.mode === 'free-build' && cur.freeBuildTool === 'change' && cur.onPaintStreamStep) {
+          const point = resolveViewportPoint(event, gesture);
+          const nextIndex = findTileIndexAtPoint(point);
+          if (nextIndex === null) return;
+          if (lastPaintIndexRef.current === null) {
+            lastPaintIndexRef.current = nextIndex;
+            freshEntryRef.current = null;
+            return;
+          }
+          if (nextIndex === lastPaintIndexRef.current) return;
+          const prevTile = cur.board.tiles[lastPaintIndexRef.current];
+          const nextTile = cur.board.tiles[nextIndex];
+          if (
+            prevTile &&
+            nextTile &&
+            Math.abs(prevTile.row - nextTile.row) + Math.abs(prevTile.col - nextTile.col) === 1
+          ) {
+            const nextFresh = cur.onPaintStreamStep(
+              lastPaintIndexRef.current,
+              nextIndex,
+              freshEntryRef.current,
+            );
+            lastPaintIndexRef.current = nextIndex;
+            freshEntryRef.current = nextFresh;
+          } else {
+            lastPaintIndexRef.current = nextIndex;
+            freshEntryRef.current = null;
+          }
+          return;
+        }
+
+        if (swipeHandledRef.current || swipeStartIndexRef.current === null) return;
+        const dist = Math.hypot(gesture.dx, gesture.dy);
+        if (dist < SWIPE_ROTATE_THRESHOLD) return;
+        swipeHandledRef.current = true;
+        const direction: 'cw' | 'ccw' =
+          Math.abs(gesture.dx) >= Math.abs(gesture.dy)
+            ? gesture.dx >= 0
+              ? 'cw'
+              : 'ccw'
+            : gesture.dy >= 0
+              ? 'cw'
+              : 'ccw';
+        if (cur.onTileSwipe) {
+          cur.onTileSwipe(swipeStartIndexRef.current, direction);
+        } else {
+          cur.onTilePress(swipeStartIndexRef.current);
+        }
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        const cur = latestRef.current;
+        if (
+          !(cur.mode === 'free-build' && cur.freeBuildTool === 'change') &&
+          !swipeHandledRef.current &&
+          swipeStartIndexRef.current !== null
+        ) {
+          const direction: 'cw' | 'ccw' =
+            Math.abs(gesture.dx) >= Math.abs(gesture.dy)
+              ? gesture.dx >= 0
+                ? 'cw'
+                : 'ccw'
+              : gesture.dy >= 0
+                ? 'cw'
+                : 'ccw';
+          if (cur.onTileSwipe) {
+            cur.onTileSwipe(swipeStartIndexRef.current, direction);
+          } else {
+            cur.onTilePress(swipeStartIndexRef.current);
+          }
+        }
+        resetGesture();
+      },
+      onPanResponderTerminate: resetGesture,
+    });
+  });
 
   useEffect(() => {
     if (reducedMotion || flow.wateredIndices.size === 0) {
@@ -480,32 +711,38 @@ export const GardenStreamBoard: React.FC<GardenStreamBoardProps> = ({
     [waterShimmer],
   );
 
-  const resolvedTileSize = Math.max(HitTarget.min, Math.floor(tileSize));
-  const innerSvgSize = Math.max(40, resolvedTileSize - 4);
   const gridRows = useMemo(() => {
     const rows: { row: number; items: { tile: StreamTile; index: number }[] }[] = [];
-    for (let r = 0; r < board.rows; r += 1) {
+    for (let displayRow = 0; displayRow < displayRows; displayRow += 1) {
       const items: { tile: StreamTile; index: number }[] = [];
-      for (let c = 0; c < board.cols; c += 1) {
-        const index = r * board.cols + c;
+      for (let displayCol = 0; displayCol < displayCols; displayCol += 1) {
+        const logicalRow = transposed ? displayCol : displayRow;
+        const logicalCol = transposed ? displayRow : displayCol;
+        const index = logicalRow * board.cols + logicalCol;
         items.push({ tile: board.tiles[index], index });
       }
-      rows.push({ row: r, items });
+      rows.push({ row: displayRow, items });
     }
     return rows;
-  }, [board]);
+  }, [board, displayCols, displayRows, transposed]);
 
   return (
     <View
+      ref={boardViewRef}
+      collapsable={false}
+      onLayout={refreshBoardRect}
+      {...webGameDragSurface}
       style={[
         styles.tray,
         {
           backgroundColor: colors.background,
           borderColor: colors.line,
         },
+        WEB_DRAG_STYLE,
       ]}
       accessibilityLabel={accessibilityLabel}
       testID='garden-stream-board'
+      {...panResponder.panHandlers}
     >
       {gridRows.map(({ row, items }) => (
         <View key={row} style={styles.gridRow}>
@@ -599,6 +836,7 @@ export const GardenStreamBoard: React.FC<GardenStreamBoardProps> = ({
                   tile={tile}
                   index={index}
                   isWatered={isWatered}
+                  transposed={transposed}
                   colors={colors}
                   size={innerSvgSize}
                 />

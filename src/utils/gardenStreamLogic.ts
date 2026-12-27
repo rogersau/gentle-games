@@ -93,6 +93,9 @@ const BASE_OPENINGS: Record<StreamTileKind, readonly StreamDirection[]> = {
 export const rotateTileClockwise = (rotation: TileRotation): TileRotation =>
   ((rotation + 90) % 360) as TileRotation;
 
+export const rotateTileCounterClockwise = (rotation: TileRotation): TileRotation =>
+  ((((rotation - 90) % 360) + 360) % 360) as TileRotation;
+
 export const rotateDirectionClockwise = (
   direction: StreamDirection,
   rotation: TileRotation,
@@ -209,6 +212,18 @@ export const rotateBoardTile = (
   return { ...board, tiles: nextTiles };
 };
 
+export const rotateBoardTileCounterClockwise = (
+  board: GardenStreamBoardState,
+  index: number,
+): GardenStreamBoardState => {
+  const target = board.tiles[index];
+  if (!target || !isRotatableInPuzzle(target)) return board;
+  const nextTiles = board.tiles.map((tile, idx) =>
+    idx === index ? { ...tile, rotation: rotateTileCounterClockwise(tile.rotation) } : tile,
+  );
+  return { ...board, tiles: nextTiles };
+};
+
 const pickFriendlyBloomRotation = (
   board: GardenStreamBoardState,
   row: number,
@@ -281,6 +296,147 @@ export const rotateFreeBuildTile = (
     idx === index ? { ...tile, rotation: rotateTileClockwise(tile.rotation) } : tile,
   );
   return { ...board, tiles: nextTiles };
+};
+
+export const rotateFreeBuildTileCounterClockwise = (
+  board: GardenStreamBoardState,
+  index: number,
+): GardenStreamBoardState => {
+  const target = board.tiles[index];
+  if (
+    !target ||
+    target.kind === 'spring' ||
+    target.kind === 'empty' ||
+    target.kind === 'decor-stone' ||
+    target.kind === 'decor-leaf'
+  ) {
+    return board;
+  }
+  const nextTiles = board.tiles.map((tile, idx) =>
+    idx === index ? { ...tile, rotation: rotateTileCounterClockwise(tile.rotation) } : tile,
+  );
+  return { ...board, tiles: nextTiles };
+};
+
+const ALL_ROTATIONS: readonly TileRotation[] = [0, 90, 180, 270];
+
+const resolveChannelForOpenings = (
+  directions: readonly StreamDirection[],
+): { kind: 'straight' | 'elbow' | 'tee'; rotation: TileRotation } => {
+  const unique: StreamDirection[] = [];
+  for (const dir of directions) {
+    if (!unique.includes(dir)) unique.push(dir);
+  }
+  const trimmed = unique.length > 3 ? unique.slice(-3) : unique;
+
+  if (trimmed.length <= 1) {
+    const dir = trimmed[0] ?? 'E';
+    return { kind: 'straight', rotation: dir === 'N' || dir === 'S' ? 90 : 0 };
+  }
+
+  if (trimmed.length === 2) {
+    const [a, b] = trimmed;
+    if (OPPOSITE_DIRECTION[a] === b) {
+      return { kind: 'straight', rotation: a === 'N' || a === 'S' ? 90 : 0 };
+    }
+    for (const rot of ALL_ROTATIONS) {
+      const openings = getTileOpenings('elbow', rot);
+      if (openings.includes(a) && openings.includes(b)) {
+        return { kind: 'elbow', rotation: rot };
+      }
+    }
+  }
+
+  for (const rot of ALL_ROTATIONS) {
+    const openings = getTileOpenings('tee', rot);
+    if (trimmed.every((dir) => openings.includes(dir))) {
+      return { kind: 'tee', rotation: rot };
+    }
+  }
+
+  return { kind: 'tee', rotation: 0 };
+};
+
+const applyDirectionToFreeBuildTile = (
+  tile: StreamTile,
+  neededDir: StreamDirection,
+  freshEntryDir: StreamDirection | null,
+): StreamTile => {
+  if (tile.kind === 'spring') return tile;
+
+  if (tile.kind === 'bloom') {
+    const rotation = (['W', 'N', 'E', 'S'].indexOf(neededDir) * 90) as TileRotation;
+    if (tile.rotation === rotation) return tile;
+    return { ...tile, rotation };
+  }
+
+  const desired: StreamDirection[] =
+    freshEntryDir !== null
+      ? freshEntryDir === neededDir
+        ? [neededDir]
+        : [freshEntryDir, neededDir]
+      : isChannelTile(tile.kind)
+        ? [...getTileOpenings(tile.kind, tile.rotation), neededDir]
+        : [neededDir];
+
+  const resolved = resolveChannelForOpenings(desired);
+  if (tile.kind === resolved.kind && tile.rotation === resolved.rotation) {
+    return tile;
+  }
+  return {
+    ...tile,
+    kind: resolved.kind,
+    rotation: resolved.rotation,
+    fixed: false,
+  };
+};
+
+/**
+ * Connects two orthogonally adjacent tiles while dragging a continuous stream in Free Build.
+ * Newly painted tiles automatically bend into straight or elbow channels, while existing
+ * channels naturally upgrade into branching tees.
+ */
+export const connectAdjacentFreeBuildTiles = (
+  board: GardenStreamBoardState,
+  fromIndex: number,
+  toIndex: number,
+  fromFreshEntry: StreamDirection | null = null,
+): { board: GardenStreamBoardState; toEntryDirection: StreamDirection | null } => {
+  const fromTile = board.tiles[fromIndex];
+  const toTile = board.tiles[toIndex];
+  if (!fromTile || !toTile || fromIndex === toIndex) {
+    return { board, toEntryDirection: null };
+  }
+
+  const dRow = toTile.row - fromTile.row;
+  const dCol = toTile.col - fromTile.col;
+  if (Math.abs(dRow) + Math.abs(dCol) !== 1) {
+    return { board, toEntryDirection: null };
+  }
+
+  const dirFromTo: StreamDirection = dRow === -1 ? 'N' : dRow === 1 ? 'S' : dCol === 1 ? 'E' : 'W';
+  const dirToFrom = OPPOSITE_DIRECTION[dirFromTo];
+
+  const toWasFreshlyEmpty =
+    toTile.kind === 'empty' || toTile.kind === 'decor-stone' || toTile.kind === 'decor-leaf';
+
+  const updatedFrom = applyDirectionToFreeBuildTile(fromTile, dirFromTo, fromFreshEntry);
+  const updatedTo = applyDirectionToFreeBuildTile(toTile, dirToFrom, null);
+
+  if (updatedFrom === fromTile && updatedTo === toTile) {
+    return { board, toEntryDirection: toWasFreshlyEmpty ? dirToFrom : null };
+  }
+
+  const nextTiles = board.tiles.map((tile, idx) => {
+    if (idx === fromIndex) return updatedFrom;
+    if (idx === toIndex) return updatedTo;
+    return tile;
+  });
+
+  return {
+    board: { ...board, tiles: nextTiles },
+    toEntryDirection: toWasFreshlyEmpty ? dirToFrom : null,
+  };
 };
 
 export const getSolvedPuzzleBoard = (puzzle: GardenStreamPuzzle): GardenStreamBoardState => ({

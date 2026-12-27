@@ -1,5 +1,6 @@
 import {
   computeWaterFlow,
+  connectAdjacentFreeBuildTiles,
   countMinimumPuzzleTaps,
   createEmptyFreeBuildBoard,
   createPuzzleBoard,
@@ -13,9 +14,12 @@ import {
   GRID_DIMENSIONS,
   MEDIUM_PUZZLES,
   rotateBoardTile,
+  rotateBoardTileCounterClockwise,
   rotateDirectionClockwise,
   rotateFreeBuildTile,
+  rotateFreeBuildTileCounterClockwise,
   rotateTileClockwise,
+  rotateTileCounterClockwise,
   SMALL_PUZZLES,
   tapsBetweenRotations,
   tileOpeningsMatch,
@@ -174,5 +178,42 @@ describe('gardenStreamLogic', () => {
 
     // Rotating an empty tile in Free Build is a calm no-op
     expect(rotateFreeBuildTile(empty, targetIdx)).toBe(empty);
+  });
+
+  it('supports counter-clockwise rotation and drag-to-paint connected streams in Free Build', () => {
+    expect(rotateTileCounterClockwise(0)).toBe(270);
+    expect(rotateTileCounterClockwise(90)).toBe(0);
+
+    const puzzleBoard = createPuzzleBoard(SMALL_PUZZLES[0]);
+    const ccwBoard = rotateBoardTileCounterClockwise(puzzleBoard, 5);
+    expect(ccwBoard.tiles[5].rotation).toBe(0);
+
+    // Drag from spring (row 1, col 0 -> idx 4) -> (1, 1 -> idx 5) -> (2, 1 -> idx 9) -> (2, 2 -> idx 10)
+    const empty = createEmptyFreeBuildBoard('small');
+    const step1 = connectAdjacentFreeBuildTiles(empty, 4, 5, null);
+    expect(step1.board.tiles[4].kind).toBe('spring');
+    expect(step1.board.tiles[5].kind).toBe('straight');
+    expect(step1.toEntryDirection).toBe('W');
+
+    const step2 = connectAdjacentFreeBuildTiles(step1.board, 5, 9, step1.toEntryDirection);
+    expect(step2.board.tiles[5].kind).toBe('elbow');
+    expect(
+      [...getTileOpenings(step2.board.tiles[5].kind, step2.board.tiles[5].rotation)].sort(),
+    ).toEqual(['S', 'W']);
+    expect(step2.board.tiles[9].kind).toBe('straight');
+    expect(step2.toEntryDirection).toBe('N');
+
+    const step3 = connectAdjacentFreeBuildTiles(step2.board, 9, 10, step2.toEntryDirection);
+    expect(step3.board.tiles[9].kind).toBe('elbow');
+    expect(computeWaterFlow(step3.board).wateredIndices.has(10)).toBe(true);
+
+    // Branching off an already-painted elbow upgrades it cleanly to a tee
+    const branch = connectAdjacentFreeBuildTiles(step3.board, 5, 1, null);
+    expect(branch.board.tiles[5].kind).toBe('tee');
+    expect(computeWaterFlow(branch.board).wateredIndices.has(1)).toBe(true);
+
+    // Counter-clockwise free-build rotation works on non-empty user pieces
+    const turnedBack = rotateFreeBuildTileCounterClockwise(branch.board, 10);
+    expect(turnedBack.tiles[10].rotation).toBe(270);
   });
 });

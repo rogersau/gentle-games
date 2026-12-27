@@ -22,7 +22,7 @@ module.exports = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.gentlegames.app',
-    buildNumber: '1.3.0',
+    buildNumber: '1.3.1',
   },
   android: {
     adaptiveIcon: {
@@ -32,7 +32,7 @@ module.exports = {
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     package: 'com.gentlegames.app',
-    versionCode: 3,
+    versionCode: 4,
   },
   web: {
     bundler: 'metro',

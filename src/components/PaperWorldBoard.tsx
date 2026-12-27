@@ -1,17 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
   View,
   type GestureResponderEvent,
-  type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, Path, Pattern, Rect } from 'react-native-svg';
 import type { ThemeColors } from '../types';
 import { GamePicture } from '../ui/components/GamePicture';
 import { Radius } from '../ui/tokens';
+import { WEB_DRAG_STYLE } from '../utils/dragGeometry';
 import {
   clampNormalizedPosition,
   STICKER_PIXEL_SIZES,
@@ -28,9 +27,11 @@ interface PaperWorldBoardProps {
   backdrop: PaperBackdropId;
   stickers: readonly PaperSticker[];
   selectedStickerId: string | null;
+  isDropHovered?: boolean;
   reducedMotion: boolean;
   onSelectSticker: (stickerId: string) => void;
   onMoveSticker: (stickerId: string, x: number, y: number) => void;
+  onRegisterBoardView?: (view: View | null) => void;
   getStickerAccessibilityLabel: (sticker: PaperSticker) => string;
   stickerHint: string;
   boardAccessibilityLabel: string;
@@ -56,9 +57,6 @@ const RING_BORDER_WIDTH = 2.5;
 const RING_PADDING = 4;
 const RING_TOTAL_INSET = (RING_BORDER_WIDTH + RING_PADDING) * 2;
 const DUSK_STICKER_OPACITY = 0.92;
-
-const webNoTouchAction: ViewStyle | undefined =
-  Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as ViewStyle) : undefined;
 
 const fmt = (value: number): string => value.toFixed(1);
 
@@ -438,9 +436,11 @@ export const PaperWorldBoard: React.FC<PaperWorldBoardProps> = ({
   backdrop,
   stickers,
   selectedStickerId,
+  isDropHovered = false,
   reducedMotion,
   onSelectSticker,
   onMoveSticker,
+  onRegisterBoardView,
   getStickerAccessibilityLabel,
   stickerHint,
   boardAccessibilityLabel,
@@ -493,6 +493,7 @@ export const PaperWorldBoard: React.FC<PaperWorldBoardProps> = ({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
         dragCandidateRef.current !== null &&
+        gestureState.numberActiveTouches <= 1 &&
         Math.hypot(gestureState.dx, gestureState.dy) >= DRAG_THRESHOLD,
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
@@ -551,6 +552,7 @@ export const PaperWorldBoard: React.FC<PaperWorldBoardProps> = ({
 
   return (
     <View
+      ref={onRegisterBoardView}
       {...webGameDragSurface}
       collapsable={false}
       style={[
@@ -558,10 +560,10 @@ export const PaperWorldBoard: React.FC<PaperWorldBoardProps> = ({
         {
           width,
           height,
-          borderColor: colors.lip,
+          borderColor: isDropHovered ? colors.mossInk : colors.lip,
           backgroundColor: colors.surface,
         },
-        webNoTouchAction,
+        WEB_DRAG_STYLE,
       ]}
       testID='paper-world-board'
       {...panResponder.panHandlers}

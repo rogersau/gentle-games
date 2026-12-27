@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,6 +15,15 @@ import { useTranslation } from 'react-i18next';
 import { CALM_EASING } from '../ui/animations';
 import { FontFamily } from '../ui/fonts';
 import { HitTarget, Motion, Radius, Space, TypeStyle } from '../ui/tokens';
+import {
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  WEB_DRAG_STYLE,
+  type ViewportPoint,
+  type ViewportRect,
+} from '../utils/dragGeometry';
+import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import {
   BACKGROUND_SPECKS,
   computeConstellationFrame,
@@ -44,10 +54,12 @@ export interface StarDotsBoardProps {
   accessibilityLabel: string;
 }
 
-const webNoSelect: ViewStyle | undefined =
-  Platform.OS === 'web' ? ({ userSelect: 'none' } as ViewStyle) : undefined;
+const webNoSelect: ViewStyle | undefined = WEB_DRAG_STYLE;
 const supportsNativeDriver = Platform.OS !== 'web';
 const STAR_HIT_SIZE = HitTarget.min;
+const DRAG_TRACE_THRESHOLD = 6;
+const STAR_SNAP_RADIUS = 34;
+const FREE_STAR_DRAG_SPACING = 44;
 
 const clampHitOrigin = (center: number, maxExtent: number): number =>
   Math.max(0, Math.min(Math.max(0, maxExtent - STAR_HIT_SIZE), center - STAR_HIT_SIZE / 2));
@@ -70,6 +82,13 @@ export const StarDotsBoard: React.FC<StarDotsBoardProps> = ({
 }) => {
   const { colors, isDark } = useThemeColors();
   const { t } = useTranslation();
+
+  const boardRef = useRef<View | null>(null);
+  const boardRectRef = useRef<ViewportRect | null>(null);
+  const [tracePoint, setTracePoint] = useState<ViewportPoint | null>(null);
+  const lastFreeDragPointRef = useRef<ViewportPoint | null>(null);
+  const traceConnectedRef = useRef(connectedCount);
+  traceConnectedRef.current = connectedCount;
 
   // Gentle one-shot opacity transition when guiding back to the next star (0ms in Still mode).
   const nudgeOpacity = useRef(new Animated.Value(0)).current;
@@ -109,6 +128,97 @@ export const StarDotsBoard: React.FC<StarDotsBoardProps> = ({
     [freeStars],
   );
   const progress = getConstellationProgress(connectedCount, constellation.stars.length);
+
+  const traceStateRef = useRef({
+    mode,
+    isComplete,
+    projectedStars,
+    width,
+    height,
+    onTapStar,
+    onAddFreeStar,
+  });
+  traceStateRef.current = {
+    mode,
+    isComplete,
+    projectedStars,
+    width,
+    height,
+    onTapStar,
+    onAddFreeStar,
+  };
+
+  const tracePanResponder = useMemo(() => {
+    const toLocalPoint = (
+      event: GestureResponderEvent,
+      gesture?: { moveX: number; moveY: number; x0: number; y0: number; dx: number; dy: number },
+    ): ViewportPoint | null => {
+      const vp = resolveViewportPoint(event, gesture as never);
+      const rect = readWebViewportRect(boardRef.current) ?? boardRectRef.current;
+      if (!vp || !rect) return null;
+      return {
+        x: Math.max(0, Math.min(rect.width, vp.x - rect.x)),
+        y: Math.max(0, Math.min(rect.height, vp.y - rect.y)),
+      };
+    };
+
+    const handleTraceAt = (local: ViewportPoint) => {
+      const cur = traceStateRef.current;
+      if (cur.mode === 'free') {
+        const last = lastFreeDragPointRef.current;
+        if (!last || Math.hypot(local.x - last.x, local.y - last.y) >= FREE_STAR_DRAG_SPACING) {
+          lastFreeDragPointRef.current = local;
+          cur.onAddFreeStar(local.x, local.y);
+        }
+        return;
+      }
+
+      if (cur.isComplete) return;
+      setTracePoint(local);
+
+      const nextIdx = traceConnectedRef.current;
+      const target = cur.projectedStars[nextIdx];
+      if (target && Math.hypot(local.x - target.x, local.y - target.y) <= STAR_SNAP_RADIUS) {
+        traceConnectedRef.current = nextIdx + 1;
+        cur.onTapStar(nextIdx);
+      }
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => {
+        measureViewportRect(boardRef.current, (rect) => {
+          if (rect) boardRectRef.current = rect;
+        });
+        return false;
+      },
+      onMoveShouldSetPanResponderCapture: (_, gesture) =>
+        gesture.numberActiveTouches <= 1 &&
+        Math.hypot(gesture.dx, gesture.dy) > DRAG_TRACE_THRESHOLD,
+      onPanResponderGrant: (event, gesture) => {
+        lastFreeDragPointRef.current = null;
+        const local = toLocalPoint(event, gesture);
+        if (local) handleTraceAt(local);
+      },
+      onPanResponderMove: (event, gesture) => {
+        const local = toLocalPoint(event, gesture);
+        if (local) handleTraceAt(local);
+      },
+      onPanResponderRelease: () => {
+        setTracePoint(null);
+        lastFreeDragPointRef.current = null;
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: () => {
+        setTracePoint(null);
+        lastFreeDragPointRef.current = null;
+      },
+    });
+  }, []);
+
+  const anchorStarPoint =
+    mode !== 'free' && connectedCount > 0 && !isComplete
+      ? projectedStars[connectedCount - 1]
+      : null;
 
   // Calm matte sky tokens: every foreground/background pair stays >= WCAG AA across all 4 palettes.
   const skyFill = isDark ? colors.sunken : colors.dusk;
@@ -158,6 +268,9 @@ export const StarDotsBoard: React.FC<StarDotsBoardProps> = ({
 
   return (
     <View
+      ref={boardRef}
+      {...webGameDragSurface}
+      collapsable={false}
       style={[
         styles.container,
         {
@@ -170,6 +283,7 @@ export const StarDotsBoard: React.FC<StarDotsBoardProps> = ({
       ]}
       testID='star-dots-board'
       accessibilityLabel={accessibilityLabel}
+      {...tracePanResponder.panHandlers}
     >
       <View style={StyleSheet.absoluteFillObject} pointerEvents='none' accessible={false}>
         <Svg width={width} height={height} pointerEvents='none' accessible={false}>
@@ -255,6 +369,21 @@ export const StarDotsBoard: React.FC<StarDotsBoardProps> = ({
                   </G>
                 ))}
               </G>
+
+              {/* Live finger-trace thread when dragging between stars */}
+              {anchorStarPoint && tracePoint ? (
+                <Line
+                  x1={anchorStarPoint.x}
+                  y1={anchorStarPoint.y}
+                  x2={tracePoint.x}
+                  y2={tracePoint.y}
+                  stroke={lineColor}
+                  strokeWidth={2.4}
+                  strokeDasharray='6 5'
+                  strokeLinecap='round'
+                  strokeOpacity={0.85}
+                />
+              ) : null}
 
               {/* Star medallions */}
               <G testID='star-dots-stars'>

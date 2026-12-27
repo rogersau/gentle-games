@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: Space.sm,
-    paddingHorizontal: Space.base,
+    paddingHorizontal: Space.sm,
     paddingTop: Space.sm,
     paddingBottom: Space.base,
   },

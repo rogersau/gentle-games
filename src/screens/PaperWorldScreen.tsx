@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import Svg, { Line, Path } from 'react-native-svg';
@@ -12,6 +21,13 @@ import { GamePicture } from '../ui/components/GamePicture';
 import { GameShell } from '../ui/components/GameShell';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { HitTarget, Lip, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
+import {
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  type ViewportPoint,
+  type ViewportRect,
+} from '../utils/dragGeometry';
 import {
   addStickerToScene,
   clearSceneStickers,
@@ -26,6 +42,7 @@ import {
   removeStickerFromScene,
   resizeStickerInScene,
   setSceneBackdrop,
+  STICKER_PIXEL_SIZES,
   toggleFlipStickerInScene,
   type PaperBackdropId,
   type PaperSticker,
@@ -34,12 +51,36 @@ import {
   type PaperWorldScene,
 } from '../utils/paperWorldLogic';
 import { loadPaperWorldScene, savePaperWorldScene } from '../utils/paperWorldPersistence';
+import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import { playFlipSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 
 export const PAPER_WORLD_SAVE_DEBOUNCE_MS = 300;
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+interface TrayDragState {
+  picture: string;
+  stageX: number;
+  stageY: number;
+  overBoard: boolean;
+}
+
+const TRAY_DRAG_UP_THRESHOLD = 8;
+const DROP_SLOP = 16;
+
+const isPointOverRect = (point: ViewportPoint, rect: ViewportRect | null, slop = 0): boolean => {
+  if (!rect) return false;
+  return (
+    point.x >= rect.x - slop &&
+    point.x <= rect.x + rect.width + slop &&
+    point.y >= rect.y - slop &&
+    point.y <= rect.y + rect.height + slop
+  );
+};
+
+const WEB_TRAY_TILE_STYLE: ViewStyle | undefined =
+  Platform.OS === 'web' ? ({ touchAction: 'pan-x', userSelect: 'none' } as ViewStyle) : undefined;
 
 const FlipGlyph: React.FC<{ color: string; size?: number }> = ({ color, size = 18 }) => (
   <Svg width={size} height={size} viewBox='0 0 24 24' aria-hidden accessible={false}>
@@ -79,12 +120,22 @@ export const PaperWorldScreen: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<PaperStickerCategoryId>('animals');
   const [confirmClear, setConfirmClear] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [trayDrag, setTrayDrag] = useState<TrayDragState | null>(null);
 
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
 
   const undoStackRef = useRef(undoStack);
   undoStackRef.current = undoStack;
+
+  const stageBodyViewRef = useRef<View | null>(null);
+  const boardViewRef = useRef<View | null>(null);
+  const stageRectRef = useRef<ViewportRect | null>(null);
+  const boardRectRef = useRef<ViewportRect | null>(null);
+  const pendingTrayPictureRef = useRef<string | null>(null);
+  const activeTrayPictureRef = useRef<string | null>(null);
+  const lastTrayPointRef = useRef<ViewportPoint | null>(null);
+  const suppressTrayPressUntilRef = useRef(0);
 
   const mountedRef = useRef(true);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,11 +148,39 @@ export const PaperWorldScreen: React.FC = () => {
     () =>
       calculateGameBoardSize(viewport, {
         horizontalPadding: Space.md * 2 + Space.base * 2 + 6,
-        verticalReserve: 300,
-        compactMinHeight: 220,
-        maxHeightRatio: 0.48,
+        verticalReserve: 215,
+        compactMinHeight: 270,
+        maxHeightRatio: 0.56,
       }),
     [viewport],
+  );
+
+  const refreshDragRects = useCallback(() => {
+    const webStage = readWebViewportRect(stageBodyViewRef.current);
+    if (webStage) {
+      stageRectRef.current = webStage;
+    } else {
+      measureViewportRect(stageBodyViewRef.current, (rect) => {
+        if (rect) stageRectRef.current = rect;
+      });
+    }
+
+    const webBoard = readWebViewportRect(boardViewRef.current);
+    if (webBoard) {
+      boardRectRef.current = webBoard;
+    } else {
+      measureViewportRect(boardViewRef.current, (rect) => {
+        if (rect) boardRectRef.current = rect;
+      });
+    }
+  }, []);
+
+  const handleRegisterBoardView = useCallback(
+    (view: View | null) => {
+      boardViewRef.current = view;
+      if (view) refreshDragRects();
+    },
+    [refreshDragRects],
   );
 
   const flushPendingSave = useCallback(async () => {
@@ -212,15 +291,130 @@ export const PaperWorldScreen: React.FC = () => {
   }, [flushPendingSave, navigation]);
 
   const handleAddSticker = useCallback(
-    (picture: string) => {
-      const { scene: nextScene, added } = addStickerToScene(sceneRef.current, picture);
+    (picture: string, position?: { x: number; y: number }) => {
+      const { scene: nextScene, added } = addStickerToScene(
+        sceneRef.current,
+        picture,
+        position
+          ? {
+              x: position.x,
+              y: position.y,
+              boardWidth: boardSize.width,
+              boardHeight: boardSize.height,
+            }
+          : undefined,
+      );
       if (!added) return;
       commitScene(nextScene);
       setSelectedStickerId(added.id);
       void playFlipSound(settings);
     },
-    [commitScene, settings],
+    [boardSize.height, boardSize.width, commitScene, settings],
   );
+
+  const updateTrayDrag = useCallback((picture: string, point: ViewportPoint | null) => {
+    if (!point) return;
+    const stageRect = readWebViewportRect(stageBodyViewRef.current) ?? stageRectRef.current;
+    const boardRect = readWebViewportRect(boardViewRef.current) ?? boardRectRef.current;
+    if (stageRect) stageRectRef.current = stageRect;
+    if (boardRect) boardRectRef.current = boardRect;
+    if (!stageRect) return;
+
+    setTrayDrag({
+      picture,
+      stageX: point.x - stageRect.x,
+      stageY: point.y - stageRect.y,
+      overBoard: isPointOverRect(point, boardRect, DROP_SLOP),
+    });
+  }, []);
+
+  const handleTrayDragStart = useCallback(
+    (picture: string, point: ViewportPoint | null) => {
+      refreshDragRects();
+      updateTrayDrag(picture, point);
+    },
+    [refreshDragRects, updateTrayDrag],
+  );
+
+  const handleTrayDragEnd = useCallback(
+    (picture: string, point: ViewportPoint | null) => {
+      setTrayDrag(null);
+      if (!point) return;
+      const boardRect = readWebViewportRect(boardViewRef.current) ?? boardRectRef.current;
+      if (!boardRect || !isPointOverRect(point, boardRect, DROP_SLOP)) return;
+      const nx = (point.x - boardRect.x) / boardRect.width;
+      const ny = (point.y - boardRect.y) / boardRect.height;
+      handleAddSticker(picture, { x: nx, y: ny });
+    },
+    [handleAddSticker],
+  );
+
+  const trayDragHandlersRef = useRef({
+    handleTrayDragStart,
+    updateTrayDrag,
+    handleTrayDragEnd,
+  });
+  trayDragHandlersRef.current = {
+    handleTrayDragStart,
+    updateTrayDrag,
+    handleTrayDragEnd,
+  };
+
+  const [stageTrayPanResponder] = useState(() => {
+    const clearStageDrag = () => {
+      pendingTrayPictureRef.current = null;
+      activeTrayPictureRef.current = null;
+      lastTrayPointRef.current = null;
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => {
+        pendingTrayPictureRef.current = null;
+        return false;
+      },
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_event, gesture) => {
+        if (!pendingTrayPictureRef.current) return false;
+        if (gesture.numberActiveTouches > 1) return false;
+        return (
+          gesture.dy <= -TRAY_DRAG_UP_THRESHOLD &&
+          Math.abs(gesture.dy) >= Math.abs(gesture.dx) * 0.4
+        );
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (event, gesture) => {
+        const picture = pendingTrayPictureRef.current;
+        if (!picture) return;
+        activeTrayPictureRef.current = picture;
+        const point = resolveViewportPoint(event, gesture);
+        if (point) lastTrayPointRef.current = point;
+        trayDragHandlersRef.current.handleTrayDragStart(picture, point);
+      },
+      onPanResponderMove: (event, gesture) => {
+        const picture = activeTrayPictureRef.current;
+        if (!picture) return;
+        const point = resolveViewportPoint(event, gesture);
+        if (point) lastTrayPointRef.current = point;
+        trayDragHandlersRef.current.updateTrayDrag(picture, point ?? lastTrayPointRef.current);
+      },
+      onPanResponderRelease: (event, gesture) => {
+        const picture = activeTrayPictureRef.current;
+        const point = resolveViewportPoint(event, gesture) ?? lastTrayPointRef.current;
+        clearStageDrag();
+        suppressTrayPressUntilRef.current = Date.now() + 400;
+        if (picture) {
+          trayDragHandlersRef.current.handleTrayDragEnd(picture, point);
+        }
+      },
+      onPanResponderTerminate: () => {
+        const picture = activeTrayPictureRef.current;
+        clearStageDrag();
+        if (picture) {
+          trayDragHandlersRef.current.handleTrayDragEnd(picture, null);
+        }
+      },
+    });
+  });
 
   const handleSelectSticker = useCallback(
     (stickerId: string) => {
@@ -358,6 +552,7 @@ export const PaperWorldScreen: React.FC = () => {
   const sceneFull = scene.stickers.length >= MAX_PAPER_STICKERS;
   const selectedItemName = selectedSticker ? getPictureName(selectedSticker.picture) : undefined;
   const sheetStyle = { backgroundColor: colors.surface, borderColor: colors.line };
+  const ghostSize = STICKER_PIXEL_SIZES.medium;
 
   const prompt = sceneFull
     ? t('games.paperWorld.sceneFull')
@@ -380,7 +575,7 @@ export const PaperWorldScreen: React.FC = () => {
         ? t('games.paperWorld.saved')
         : saveStatus === 'error'
           ? t('games.paperWorld.saveError')
-          : ' ';
+          : '';
 
   return (
     <GameShell
@@ -392,7 +587,7 @@ export const PaperWorldScreen: React.FC = () => {
       onMoreClose={() => setConfirmClear(false)}
       stageStyle={styles.stage}
       actions={
-        <View style={styles.row} testID='paper-world-actions'>
+        <>
           <AppButton
             size='sm'
             variant='secondary'
@@ -412,7 +607,7 @@ export const PaperWorldScreen: React.FC = () => {
             onPress={handleUndo}
             testID='paper-world-undo'
           />
-        </View>
+        </>
       }
       more={(close) =>
         confirmClear ? (
@@ -483,35 +678,48 @@ export const PaperWorldScreen: React.FC = () => {
         )
       }
     >
-      <PaperWorldBoard
-        width={boardSize.width}
-        height={boardSize.height}
-        backdrop={scene.backdrop}
-        stickers={scene.stickers}
-        selectedStickerId={selectedStickerId}
-        reducedMotion={reducedMotion}
-        onSelectSticker={handleSelectSticker}
-        onMoveSticker={handleMoveSticker}
-        getStickerAccessibilityLabel={getStickerAccessibilityLabel}
-        stickerHint={t('games.paperWorld.stickerHint')}
-        boardAccessibilityLabel={boardAccessibilityLabel}
-        moveHereAccessibilityLabel={
-          selectedItemName
-            ? t('games.paperWorld.moveHereAccessibility', { item: selectedItemName })
-            : undefined
-        }
-        moveHereHint={t('games.paperWorld.moveHereHint')}
-      />
-
-      <Text
-        style={[TypeStyle.helper, styles.saveStatus, { color: colors.textLight }]}
-        accessibilityLiveRegion='polite'
-        testID='paper-world-save-status'
+      <View
+        ref={stageBodyViewRef}
+        collapsable={false}
+        onLayout={refreshDragRects}
+        style={styles.stageBody}
+        {...stageTrayPanResponder.panHandlers}
       >
-        {statusText}
-      </Text>
+        <PaperWorldBoard
+          width={boardSize.width}
+          height={boardSize.height}
+          backdrop={scene.backdrop}
+          stickers={scene.stickers}
+          selectedStickerId={selectedStickerId}
+          isDropHovered={Boolean(trayDrag?.overBoard)}
+          reducedMotion={reducedMotion}
+          onSelectSticker={handleSelectSticker}
+          onMoveSticker={handleMoveSticker}
+          onRegisterBoardView={handleRegisterBoardView}
+          getStickerAccessibilityLabel={getStickerAccessibilityLabel}
+          stickerHint={t('games.paperWorld.stickerHint')}
+          boardAccessibilityLabel={boardAccessibilityLabel}
+          moveHereAccessibilityLabel={
+            selectedItemName
+              ? t('games.paperWorld.moveHereAccessibility', { item: selectedItemName })
+              : undefined
+          }
+          moveHereHint={t('games.paperWorld.moveHereHint')}
+        />
 
-      <View style={styles.inspectorSlot} testID='paper-world-inspector'>
+        <Text
+          style={[
+            TypeStyle.helper,
+            styles.saveStatus,
+            saveStatus === 'idle' && styles.saveStatusIdle,
+            { color: colors.textLight },
+          ]}
+          accessibilityLiveRegion='polite'
+          testID='paper-world-save-status'
+        >
+          {statusText}
+        </Text>
+
         {selectedSticker ? (
           <View
             style={[styles.inspectorCard, sheetStyle, tonalLip(colors.lip)]}
@@ -519,7 +727,7 @@ export const PaperWorldScreen: React.FC = () => {
           >
             <View style={styles.inspectorHeader}>
               <View style={styles.inspectorIdentity}>
-                <GamePicture name={selectedSticker.picture} size={32} />
+                <GamePicture name={selectedSticker.picture} size={28} />
                 <Text style={[TypeStyle.label, { color: colors.text }]}>{selectedItemName}</Text>
               </View>
               <Pressable
@@ -534,7 +742,7 @@ export const PaperWorldScreen: React.FC = () => {
                   tonalLip(colors.lip, pressed),
                 ]}
               >
-                <ControlIcon name='check' size={18} color={colors.text} />
+                <ControlIcon name='check' size={16} color={colors.text} />
                 <Text style={[TypeStyle.buttonSm, { color: colors.text }]}>
                   {t('games.paperWorld.done')}
                 </Text>
@@ -625,64 +833,131 @@ export const PaperWorldScreen: React.FC = () => {
                   tonalLip(colors.lip, pressed),
                 ]}
               >
-                <ControlIcon name='bin' size={18} color={colors.clayInk} />
+                <ControlIcon name='bin' size={16} color={colors.clayInk} />
                 <Text style={[TypeStyle.buttonSm, { color: colors.clayInk }]}>
                   {t('games.paperWorld.remove')}
                 </Text>
               </Pressable>
             </View>
           </View>
-        ) : (
-          <View style={styles.inspectorHint}>
-            <Text style={[TypeStyle.helper, styles.hintText, { color: colors.textLight }]}>
-              {t('games.paperWorld.tapStickerHint')}
-            </Text>
-          </View>
-        )}
-      </View>
+        ) : null}
 
-      <View style={styles.traySection} testID='paper-world-tray'>
-        <SegmentedControl<PaperStickerCategoryId>
-          value={activeCategory}
-          wrap
-          onValueChange={setActiveCategory}
-          options={PAPER_STICKER_CATEGORIES.map((category) => ({
-            value: category.id,
-            label: t(`games.paperWorld.categories.${category.id}` as TranslationKey),
-            testID: `paper-world-category-${category.id}`,
-          }))}
-        />
+        <View style={styles.traySection} testID='paper-world-tray'>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryScrollContent}
+            accessibilityRole='radiogroup'
+          >
+            {PAPER_STICKER_CATEGORIES.map((category) => {
+              const active = category.id === activeCategory;
+              const label = t(`games.paperWorld.categories.${category.id}` as TranslationKey);
+              return (
+                <Pressable
+                  key={category.id}
+                  onPress={() => setActiveCategory(category.id)}
+                  accessibilityRole='radio'
+                  accessibilityState={{ checked: active }}
+                  accessibilityLabel={label}
+                  testID={`paper-world-category-${category.id}`}
+                  style={({ pressed }) => [
+                    styles.categoryTab,
+                    {
+                      backgroundColor: active ? colors.surface : colors.sunken,
+                      borderColor: active ? colors.line : colors.borderSubtle,
+                      borderBottomColor: active ? colors.lip : colors.borderSubtle,
+                    },
+                    active && tonalLip(colors.lip, pressed),
+                  ]}
+                >
+                  {active ? (
+                    <Text style={[TypeStyle.buttonSm, { color: colors.mossInk }]} aria-hidden>
+                      ✓
+                    </Text>
+                  ) : null}
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      active ? TypeStyle.buttonSm : TypeStyle.helper,
+                      { color: active ? colors.text : colors.textLight },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
-        <View style={styles.stickerGrid} testID='paper-world-tray-grid'>
-          {currentCategory.pictures.map((picture) => {
-            const label = getPictureName(picture);
-            return (
-              <Pressable
-                key={picture}
-                disabled={sceneFull}
-                onPress={() => handleAddSticker(picture)}
-                accessibilityRole='button'
-                accessibilityLabel={t('games.paperWorld.addStickerLabel', { item: label })}
-                accessibilityHint={t('games.paperWorld.addStickerHint')}
-                accessibilityState={{ disabled: sceneFull }}
-                testID={`paper-world-tray-${picture}`}
-                style={({ pressed }) => [
-                  styles.stickerTile,
-                  sheetStyle,
-                  !sceneFull && tonalLip(colors.lip, pressed),
-                  sceneFull && {
-                    backgroundColor: colors.sunken,
-                    borderColor: colors.line,
-                    borderBottomWidth: 1.5,
-                    opacity: 0.6,
-                  },
-                ]}
-              >
-                <GamePicture name={picture} size={40} />
-              </Pressable>
-            );
-          })}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.stickerScrollContent}
+            testID='paper-world-tray-grid'
+          >
+            {currentCategory.pictures.map((picture) => {
+              const label = getPictureName(picture);
+              const isDraggingThis = trayDrag?.picture === picture;
+              return (
+                <Pressable
+                  key={picture}
+                  {...(!sceneFull && webGameDragSurface)}
+                  disabled={sceneFull}
+                  onPressIn={() => {
+                    if (!sceneFull) pendingTrayPictureRef.current = picture;
+                  }}
+                  onPress={() => {
+                    pendingTrayPictureRef.current = null;
+                    if (Date.now() < suppressTrayPressUntilRef.current) return;
+                    handleAddSticker(picture);
+                  }}
+                  accessibilityRole='button'
+                  accessibilityLabel={t('games.paperWorld.addStickerLabel', { item: label })}
+                  accessibilityHint={t('games.paperWorld.addStickerHint')}
+                  accessibilityState={{ disabled: sceneFull }}
+                  testID={`paper-world-tray-${picture}`}
+                  style={({ pressed }) => [
+                    styles.stickerTile,
+                    WEB_TRAY_TILE_STYLE,
+                    sheetStyle,
+                    !sceneFull && tonalLip(colors.lip, pressed),
+                    isDraggingThis && styles.stickerTileDragging,
+                    sceneFull && {
+                      backgroundColor: colors.sunken,
+                      borderColor: colors.line,
+                      borderBottomWidth: 1.5,
+                      opacity: 0.6,
+                    },
+                  ]}
+                >
+                  <View pointerEvents='none'>
+                    <GamePicture name={picture} size={42} />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
+
+        {trayDrag ? (
+          <View
+            pointerEvents='none'
+            accessible={false}
+            testID='paper-world-drag-ghost'
+            style={[
+              styles.dragGhost,
+              {
+                width: ghostSize,
+                height: ghostSize,
+                left: trayDrag.stageX - ghostSize / 2,
+                top: trayDrag.stageY - ghostSize / 2,
+                opacity: reducedMotion ? 1 : 0.94,
+              },
+            ]}
+          >
+            <GamePicture name={trayDrag.picture} size={ghostSize} />
+          </View>
+        ) : null}
       </View>
     </GameShell>
   );
@@ -698,37 +973,34 @@ const styles = StyleSheet.create({
     gap: Space.sm,
     padding: Space.sm,
   },
+  stageBody: {
+    width: '100%',
+    alignItems: 'center',
+    gap: Space.sm,
+    position: 'relative',
+  },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: Space.xs,
   },
   saveStatus: {
-    minHeight: 22,
+    minHeight: 18,
     textAlign: 'center',
   },
-  inspectorSlot: {
-    width: '100%',
-    minHeight: HitTarget.comfortable,
-    justifyContent: 'center',
-  },
-  inspectorHint: {
-    minHeight: HitTarget.comfortable,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: Space.md,
-  },
-  hintText: {
-    textAlign: 'center',
+  saveStatusIdle: {
+    minHeight: 0,
+    height: 0,
+    overflow: 'hidden',
   },
   inspectorCard: {
     width: '100%',
     borderRadius: Radius.card,
     borderWidth: 1.5,
-    padding: Space.md,
-    gap: Space.sm,
+    padding: Space.sm,
+    gap: Space.xs,
   },
   inspectorHeader: {
     flexDirection: 'row',
@@ -749,7 +1021,7 @@ const styles = StyleSheet.create({
     gap: Space.xs,
     minHeight: HitTarget.min,
     minWidth: HitTarget.min,
-    paddingHorizontal: Space.md,
+    paddingHorizontal: Space.sm,
     paddingVertical: Space.xs,
     borderRadius: Radius.full,
     borderWidth: 1.5,
@@ -759,18 +1031,45 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: Space.sm,
   },
-  stickerGrid: {
+  categoryScrollContent: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Space.xs,
+    paddingHorizontal: Space.xs,
+  },
+  categoryTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: Space.xs,
+    minHeight: HitTarget.min,
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.control,
+    borderWidth: 1.5,
+    borderBottomWidth: 2,
+  },
+  stickerScrollContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Space.sm,
+    paddingHorizontal: Space.xs,
+    paddingVertical: Space.xs,
   },
   stickerTile: {
-    width: HitTarget.comfortable,
-    height: HitTarget.comfortable,
+    width: 60,
+    height: 60,
     borderRadius: Radius.control,
     borderWidth: 1.5,
     borderBottomWidth: Lip.width,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickerTileDragging: {
+    opacity: 0.45,
+  },
+  dragGhost: {
+    position: 'absolute',
+    zIndex: 50,
     alignItems: 'center',
     justifyContent: 'center',
   },

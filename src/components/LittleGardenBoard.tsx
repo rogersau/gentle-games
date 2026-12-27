@@ -26,6 +26,7 @@ export interface GardenEffect {
 interface LittleGardenBoardProps {
   pots: readonly GardenPot[];
   selectedPotId: string;
+  hoveredPotId?: string | null;
   visitor: GardenVisitor | null;
   visitorPotId: string | null;
   showVisitor: boolean;
@@ -34,6 +35,7 @@ interface LittleGardenBoardProps {
   livelyMotion: boolean;
   onSelectPot: (potId: string) => void;
   onPressVisitor: () => void;
+  onRegisterPotView?: (potId: string, node: View | null) => void;
   accessibilityLabel: string;
 }
 
@@ -438,21 +440,25 @@ const MattePotSvg: React.FC<{ pot: GardenPot }> = ({ pot }) => {
 const PotSlot: React.FC<{
   pot: GardenPot;
   isSelected: boolean;
+  isHovered: boolean;
   visitor: GardenVisitor | null;
   activeEffect: GardenEffect | null;
   reducedMotion: boolean;
   livelyMotion: boolean;
   onSelect: () => void;
   onPressVisitor: () => void;
+  onRegisterView?: (node: View | null) => void;
 }> = ({
   pot,
   isSelected,
+  isHovered,
   visitor,
   activeEffect,
   reducedMotion,
   livelyMotion,
   onSelect,
   onPressVisitor,
+  onRegisterView,
 }) => {
   const { colors, isDark } = useThemeColors();
   const { t } = useTranslation();
@@ -481,7 +487,7 @@ const PotSlot: React.FC<{
         });
 
   return (
-    <View style={styles.potColumn}>
+    <View style={styles.potColumn} collapsable={false} ref={onRegisterView}>
       {visitor ? (
         <VisitorBadge
           visitor={visitor}
@@ -512,8 +518,8 @@ const PotSlot: React.FC<{
         style={({ pressed }) => [
           styles.potPressable,
           {
-            borderColor: isSelected ? colors.focus : 'transparent',
-            backgroundColor: isSelected ? colors.surface : 'transparent',
+            borderColor: isHovered ? colors.seaInk : isSelected ? colors.focus : 'transparent',
+            backgroundColor: isHovered ? colors.sea : isSelected ? colors.surface : 'transparent',
             opacity: pressed ? 0.92 : 1,
           },
         ]}
@@ -594,6 +600,7 @@ const PotSlot: React.FC<{
 export const LittleGardenBoard: React.FC<LittleGardenBoardProps> = ({
   pots,
   selectedPotId,
+  hoveredPotId = null,
   visitor,
   visitorPotId,
   showVisitor,
@@ -602,6 +609,7 @@ export const LittleGardenBoard: React.FC<LittleGardenBoardProps> = ({
   livelyMotion,
   onSelectPot,
   onPressVisitor,
+  onRegisterPotView,
   accessibilityLabel,
 }) => {
   const { colors, isDark } = useThemeColors();
@@ -663,12 +671,16 @@ export const LittleGardenBoard: React.FC<LittleGardenBoardProps> = ({
             key={pot.id}
             pot={pot}
             isSelected={pot.id === selectedPotId}
+            isHovered={pot.id === hoveredPotId}
             visitor={showVisitor && visitorPotId === pot.id ? visitor : null}
             activeEffect={activeEffect?.potId === pot.id ? activeEffect : null}
             reducedMotion={reducedMotion}
             livelyMotion={livelyMotion}
             onSelect={() => onSelectPot(pot.id)}
             onPressVisitor={onPressVisitor}
+            onRegisterView={
+              onRegisterPotView ? (node) => onRegisterPotView(pot.id, node) : undefined
+            }
           />
         ))}
       </View>
@@ -749,7 +761,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-around',
     paddingHorizontal: Space.sm,
-    paddingTop: Space.xl,
+    paddingTop: Space['2xl'],
     paddingBottom: Space.xs,
     gap: Space.xs,
   },
@@ -792,11 +804,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.xs,
   },
   plantCanopy: {
-    height: 86,
+    height: 98,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    marginBottom: -12,
+    marginBottom: -18,
     position: 'relative',
     zIndex: 2,
   },
@@ -805,10 +817,10 @@ const styles = StyleSheet.create({
     bottom: 2,
   },
   plantPictureWrap: {
-    marginBottom: 4,
+    marginBottom: 0,
   },
   plantPictureBloomed: {
-    marginBottom: 8,
+    marginBottom: 6,
   },
   duskArt: {
     opacity: 0.9,

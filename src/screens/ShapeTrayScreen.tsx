@@ -25,6 +25,13 @@ import { GameCompletion, GameShell } from '../ui/components/GameShell';
 import { calculateGameBoardSize, useMeasuredGameViewport } from '../ui/gameLayout';
 import { HitTarget, Lip, Motion, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
 import { playDominoClack } from '../utils/dominoTrail/sound';
+import {
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  WEB_DRAG_STYLE,
+  type ViewportRect,
+} from '../utils/dragGeometry';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
 import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import {
@@ -65,19 +72,13 @@ import { useTrackedTimeouts } from '../utils/useTrackedTimeouts';
 const MAX_UNDO_STEPS = 20;
 const AUTO_ADVANCE_DELAY_MS = 1800;
 const SNAP_CONFIRM_MS = 950;
-const DRAG_THRESHOLD = 8;
+const DRAG_THRESHOLD = 6;
 const LEVELS: readonly ShapeTrayLevel[] = ['simple', 'storybook'];
 const MODES: readonly ShapeTrayMode[] = ['puzzles', 'freebuild'];
-const webDragStyle: ViewStyle | undefined =
-  Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as ViewStyle) : undefined;
+const webDragStyle: ViewStyle | undefined = WEB_DRAG_STYLE;
 const supportsNativeDriver = Platform.OS !== 'web';
 
-interface BoardWindowRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+type BoardWindowRect = ViewportRect;
 
 interface ShelfPieceButtonProps {
   piece: ShapeTrayPiece;
@@ -110,11 +111,15 @@ const ShelfPieceButton: React.FC<ShelfPieceButtonProps> = ({
 }) => {
   const { colors } = useThemeColors();
   const [position] = useState(() => new Animated.ValueXY());
+  const [isDragging, setIsDragging] = useState(false);
   const draggedRef = useRef(false);
+  const suppressPressUntilRef = useRef(0);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const propsRef = useRef({
     pieceId: piece.id,
     disabled,
     reducedMotion,
+    onPress,
     onDragStart,
     onDragMove,
     onDragDrop,
@@ -124,6 +129,7 @@ const ShelfPieceButton: React.FC<ShelfPieceButtonProps> = ({
     pieceId: piece.id,
     disabled,
     reducedMotion,
+    onPress,
     onDragStart,
     onDragMove,
     onDragDrop,
@@ -132,6 +138,8 @@ const ShelfPieceButton: React.FC<ShelfPieceButtonProps> = ({
 
   const panResponder = useMemo(() => {
     const resetPosition = () => {
+      setIsDragging(false);
+      lastPointRef.current = null;
       if (propsRef.current.reducedMotion) {
         position.setValue({ x: 0, y: 0 });
         return;
@@ -145,61 +153,75 @@ const ShelfPieceButton: React.FC<ShelfPieceButtonProps> = ({
     };
 
     return PanResponder.create({
-      onStartShouldSetPanResponderCapture: (_, gesture) => {
-        if (gesture.numberActiveTouches === 1) draggedRef.current = false;
-        return false;
-      },
-      onMoveShouldSetPanResponder: (_, gesture) =>
-        !propsRef.current.disabled &&
-        gesture.numberActiveTouches === 1 &&
-        (Math.abs(gesture.dx) > DRAG_THRESHOLD || Math.abs(gesture.dy) > DRAG_THRESHOLD),
-      onPanResponderGrant: () => {
-        draggedRef.current = true;
-        position.setValue({ x: 0, y: 0 });
-        propsRef.current.onDragStart(propsRef.current.pieceId);
+      onStartShouldSetPanResponderCapture: (_, gesture) =>
+        !propsRef.current.disabled && gesture.numberActiveTouches <= 1,
+      onStartShouldSetPanResponder: (_, gesture) =>
+        !propsRef.current.disabled && gesture.numberActiveTouches <= 1,
+      onPanResponderGrant: (event, gesture) => {
+        draggedRef.current = false;
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) lastPointRef.current = pt;
       },
       onPanResponderMove: (event, gesture) => {
+        if (!draggedRef.current) {
+          if (Math.hypot(gesture.dx, gesture.dy) <= DRAG_THRESHOLD) return;
+          draggedRef.current = true;
+          setIsDragging(true);
+          propsRef.current.onDragStart(propsRef.current.pieceId);
+        }
         position.setValue({ x: gesture.dx, y: gesture.dy });
-        const { pageX, pageY } = event.nativeEvent;
-        propsRef.current.onDragMove(propsRef.current.pieceId, pageX, pageY);
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) {
+          lastPointRef.current = pt;
+          propsRef.current.onDragMove(propsRef.current.pieceId, pt.x, pt.y);
+        }
       },
-      onPanResponderRelease: (event) => {
-        const { pageX, pageY } = event.nativeEvent;
+      onPanResponderRelease: (event, gesture) => {
+        const wasDragging = draggedRef.current;
+        const pt = resolveViewportPoint(event, gesture) ?? lastPointRef.current;
+        draggedRef.current = false;
+        suppressPressUntilRef.current = Date.now() + 400;
+        if (!wasDragging) {
+          lastPointRef.current = null;
+          if (!propsRef.current.disabled) {
+            propsRef.current.onPress(propsRef.current.pieceId);
+          }
+          return;
+        }
         resetPosition();
-        if (!propsRef.current.disabled) {
-          propsRef.current.onDragDrop(propsRef.current.pieceId, pageX, pageY);
+        if (!propsRef.current.disabled && pt) {
+          propsRef.current.onDragDrop(propsRef.current.pieceId, pt.x, pt.y);
+        } else {
+          propsRef.current.onDragCancel();
         }
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderTerminate: () => {
-        resetPosition();
-        propsRef.current.onDragCancel();
+        const wasDragging = draggedRef.current;
+        draggedRef.current = false;
+        if (wasDragging) {
+          resetPosition();
+          propsRef.current.onDragCancel();
+        } else {
+          lastPointRef.current = null;
+        }
       },
     });
   }, [position]);
 
-  const borderColor = selected ? colors.focus : hinted ? colors.seaInk : colors.line;
-  const lipColor = selected ? colors.focus : hinted ? colors.seaInk : colors.lip;
+  const borderColor = selected || isDragging ? colors.focus : hinted ? colors.seaInk : colors.line;
+  const lipColor = selected || isDragging ? colors.focus : hinted ? colors.seaInk : colors.lip;
 
   return (
     <View
       {...(!disabled && webGameDragSurface)}
       collapsable={false}
-      style={webDragStyle}
+      style={[webDragStyle, isDragging && styles.draggingPieceWrap]}
       {...panResponder.panHandlers}
     >
       <Pressable
-        onPress={(event) => {
-          const nativeEvent = event?.nativeEvent;
-          if (
-            draggedRef.current &&
-            nativeEvent &&
-            'detail' in nativeEvent &&
-            typeof nativeEvent.detail === 'number' &&
-            nativeEvent.detail > 0
-          ) {
-            return;
-          }
+        onPress={() => {
+          if (Date.now() < suppressPressUntilRef.current) return;
           onPress(piece.id);
         }}
         disabled={disabled}
@@ -208,7 +230,7 @@ const ShelfPieceButton: React.FC<ShelfPieceButtonProps> = ({
         accessibilityHint={hint}
         accessibilityState={{ disabled, selected }}
         testID={`shape-tray-piece-${piece.id}`}
-        style={styles.pieceWrap}
+        style={[styles.pieceWrap, webDragStyle]}
       >
         {({ pressed }) => (
           <Animated.View
@@ -300,15 +322,17 @@ export const ShapeTrayScreen: React.FC = () => {
   const isComplete = useMemo(() => isPuzzleComplete(puzzle, placedSlots), [placedSlots, puzzle]);
 
   const traySize = useMemo(() => {
+    const isPortrait = viewport.height > viewport.width;
     const raw = calculateGameBoardSize(viewport, {
-      horizontalPadding: Space.md * 2 + Space.base * 2 + 6,
-      verticalReserve: 268,
-      compactMinHeight: 196,
-      maxHeightRatio: 0.45,
+      horizontalPadding: Space.md * 2 + Space.sm * 2 + 6,
+      verticalReserve: isPortrait ? 250 : 268,
+      compactMinHeight: isPortrait ? 240 : 196,
+      maxHeightRatio: isPortrait ? 0.52 : 0.45,
     });
     const ratio = TRAY_VIEWBOX.width / TRAY_VIEWBOX.height;
     const width = Math.min(raw.width, Math.round(raw.height * ratio));
-    const height = Math.round(width / ratio);
+    const minPortraitHeight = isPortrait ? Math.min(raw.height, Math.round(width * 0.88)) : 0;
+    const height = Math.max(Math.round(width / ratio), minPortraitHeight);
     return { width: Math.max(240, width), height: Math.max(166, height) };
   }, [viewport]);
 
@@ -521,30 +545,32 @@ export const ShapeTrayScreen: React.FC = () => {
   ]);
 
   const measureBoardWindowRect = useCallback(() => {
-    boardRef.current?.measure((_x, _y, width, height, pageX, pageY) => {
-      if (width > 0 && height > 0) {
-        boardWindowRectRef.current = { x: pageX, y: pageY, width, height };
+    measureViewportRect(boardRef.current, (rect) => {
+      if (rect) {
+        boardWindowRectRef.current = rect;
       }
     });
   }, []);
 
   const resolveDroppedSlot = useCallback(
-    (pageX: number, pageY: number, tolerance: number) => {
-      const rect = boardWindowRectRef.current;
+    (clientX: number, clientY: number, tolerance: number) => {
+      const liveWebRect = readWebViewportRect(boardRef.current);
+      const rect = liveWebRect ?? boardWindowRectRef.current;
       if (!rect) return null;
-      const isWebWindow = Platform.OS === 'web' && typeof window !== 'undefined';
-      const x = isWebWindow ? pageX - window.scrollX : pageX;
-      const y = isWebWindow ? pageY - window.scrollY : pageY;
-      const margin = 12;
+      const margin = 16;
       if (
-        x < rect.x - margin ||
-        x > rect.x + rect.width + margin ||
-        y < rect.y - margin ||
-        y > rect.y + rect.height + margin
+        clientX < rect.x - margin ||
+        clientX > rect.x + rect.width + margin ||
+        clientY < rect.y - margin ||
+        clientY > rect.y + rect.height + margin
       ) {
         return null;
       }
-      const trayPt = mapBoardPointToTray({ x: x - rect.x, y: y - rect.y }, rect.width, rect.height);
+      const trayPt = mapBoardPointToTray(
+        { x: clientX - rect.x, y: clientY - rect.y },
+        rect.width,
+        rect.height,
+      );
       return findSlotAtTrayPoint(puzzle, placedSlots, trayPt, tolerance) ?? null;
     },
     [placedSlots, puzzle],
@@ -1138,8 +1164,9 @@ export const ShapeTrayScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   stage: {
-    gap: Space.sm,
+    gap: Space.md,
     padding: Space.sm,
+    paddingVertical: Space.md,
   },
   modeRow: {
     width: '100%',
@@ -1159,7 +1186,11 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     gap: Space.sm,
-    paddingTop: Space.xs,
+    paddingTop: Space.sm,
+    zIndex: 20,
+  },
+  draggingPieceWrap: {
+    zIndex: 40,
   },
   pieceRow: {
     flexDirection: 'row',

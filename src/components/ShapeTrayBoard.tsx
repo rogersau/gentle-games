@@ -126,12 +126,14 @@ const DraggableFreePieceHitbox: React.FC<DraggableFreePieceHitboxProps> = ({
   onDragEnd,
 }) => {
   const draggedRef = useRef(false);
+  const suppressPressUntilRef = useRef(0);
   const startPosRef = useRef({ x: piece.x, y: piece.y });
   const latestPosRef = useRef({ x: piece.x, y: piece.y });
   const propsRef = useRef({
     piece,
     boardWidth,
     boardHeight,
+    onSelect,
     onDragStart,
     onDragMove,
     onDragEnd,
@@ -140,6 +142,7 @@ const DraggableFreePieceHitbox: React.FC<DraggableFreePieceHitboxProps> = ({
     piece,
     boardWidth,
     boardHeight,
+    onSelect,
     onDragStart,
     onDragMove,
     onDragEnd,
@@ -148,22 +151,21 @@ const DraggableFreePieceHitbox: React.FC<DraggableFreePieceHitboxProps> = ({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponderCapture: (_, gesture) => {
-          if (gesture.numberActiveTouches === 1) draggedRef.current = false;
-          return false;
-        },
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          gesture.numberActiveTouches === 1 &&
-          (Math.abs(gesture.dx) > 6 || Math.abs(gesture.dy) > 6),
+        onStartShouldSetPanResponderCapture: (_, gesture) => gesture.numberActiveTouches <= 1,
+        onStartShouldSetPanResponder: (_, gesture) => gesture.numberActiveTouches <= 1,
         onPanResponderGrant: () => {
           const cur = propsRef.current;
-          draggedRef.current = true;
+          draggedRef.current = false;
           startPosRef.current = { x: cur.piece.x, y: cur.piece.y };
           latestPosRef.current = { x: cur.piece.x, y: cur.piece.y };
-          cur.onDragStart(cur.piece.id);
         },
         onPanResponderMove: (_, gesture) => {
           const cur = propsRef.current;
+          if (!draggedRef.current) {
+            if (Math.hypot(gesture.dx, gesture.dy) <= 6) return;
+            draggedRef.current = true;
+            cur.onDragStart(cur.piece.id);
+          }
           const scale = getBoardScale(cur.boardWidth, cur.boardHeight);
           const next = clampFreeBuildPoint({
             x: startPosRef.current.x + gesture.dx / scale,
@@ -174,12 +176,21 @@ const DraggableFreePieceHitbox: React.FC<DraggableFreePieceHitboxProps> = ({
         },
         onPanResponderRelease: () => {
           const cur = propsRef.current;
-          cur.onDragEnd(cur.piece.id, latestPosRef.current.x, latestPosRef.current.y);
+          suppressPressUntilRef.current = Date.now() + 400;
+          if (draggedRef.current) {
+            draggedRef.current = false;
+            cur.onDragEnd(cur.piece.id, latestPosRef.current.x, latestPosRef.current.y);
+          } else {
+            cur.onSelect(cur.piece.id);
+          }
         },
         onPanResponderTerminationRequest: () => false,
         onPanResponderTerminate: () => {
           const cur = propsRef.current;
-          cur.onDragEnd(cur.piece.id, latestPosRef.current.x, latestPosRef.current.y);
+          if (draggedRef.current) {
+            draggedRef.current = false;
+            cur.onDragEnd(cur.piece.id, latestPosRef.current.x, latestPosRef.current.y);
+          }
         },
       }),
     [],
@@ -219,18 +230,9 @@ const DraggableFreePieceHitbox: React.FC<DraggableFreePieceHitboxProps> = ({
       {...panResponder.panHandlers}
     >
       <Pressable
-        style={styles.hitboxPressable}
-        onPress={(event) => {
-          const nativeEvent = event?.nativeEvent;
-          if (
-            draggedRef.current &&
-            nativeEvent &&
-            'detail' in nativeEvent &&
-            typeof nativeEvent.detail === 'number' &&
-            nativeEvent.detail > 0
-          ) {
-            return;
-          }
+        style={[styles.hitboxPressable, webNoTouchAction]}
+        onPress={() => {
+          if (Date.now() < suppressPressUntilRef.current) return;
           onSelect(piece.id);
         }}
         accessibilityRole='button'
@@ -418,6 +420,13 @@ export const ShapeTrayBoard: React.FC<ShapeTrayBoardProps> = ({
   }, [height, recentSnapSlot, width]);
 
   const grainOpacity = isDark ? 0.1 : 0.16;
+  const boardScale = getBoardScale(width, height);
+  const extraY = Math.max(0, (height / boardScale - TRAY_VIEWBOX.height) / 2);
+  const extraX = Math.max(0, (width / boardScale - TRAY_VIEWBOX.width) / 2);
+  const frameX = -extraX;
+  const frameY = -extraY;
+  const frameW = TRAY_VIEWBOX.width + extraX * 2;
+  const frameH = TRAY_VIEWBOX.height + extraY * 2;
 
   return (
     <View
@@ -469,29 +478,23 @@ export const ShapeTrayBoard: React.FC<ShapeTrayBoardProps> = ({
             </Pattern>
           </Defs>
 
-          {/* Outer birch/oat wooden tray frame */}
+          {/* Outer birch/oat wooden tray frame extending cleanly edge-to-edge */}
           <Rect
-            x='0'
-            y='0'
-            width={TRAY_VIEWBOX.width}
-            height={TRAY_VIEWBOX.height}
+            x={frameX}
+            y={frameY}
+            width={frameW}
+            height={frameH}
             fill={colors.clay}
             fillOpacity={isDark ? 0.35 : 0.32}
           />
-          <Rect
-            x='0'
-            y='0'
-            width={TRAY_VIEWBOX.width}
-            height={TRAY_VIEWBOX.height}
-            fill='url(#woodenTrayGrain)'
-          />
+          <Rect x={frameX} y={frameY} width={frameW} height={frameH} fill='url(#woodenTrayGrain)' />
 
-          {/* Inner wooden tray bed */}
+          {/* Inner wooden tray bed with balanced margin on all four sides */}
           <Rect
-            x='10'
-            y='10'
-            width={TRAY_VIEWBOX.width - 20}
-            height={TRAY_VIEWBOX.height - 20}
+            x={frameX + 10}
+            y={frameY + 10}
+            width={Math.max(20, frameW - 20)}
+            height={Math.max(20, frameH - 20)}
             rx='18'
             ry='18'
             fill={colors.surface}
@@ -499,10 +502,10 @@ export const ShapeTrayBoard: React.FC<ShapeTrayBoardProps> = ({
             strokeWidth='2'
           />
           <Rect
-            x='10'
-            y='10'
-            width={TRAY_VIEWBOX.width - 20}
-            height={TRAY_VIEWBOX.height - 20}
+            x={frameX + 10}
+            y={frameY + 10}
+            width={Math.max(20, frameW - 20)}
+            height={Math.max(20, frameH - 20)}
             rx='18'
             ry='18'
             fill='url(#woodenTrayGrain)'

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Image,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -22,7 +23,16 @@ import { ControlIcon } from '../ui/components/ControlIcon';
 import { GamePicture } from '../ui/components/GamePicture';
 import { GameCompletion } from '../ui/components/GameShell';
 import { HitTarget, Motion, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
+import {
+  findRectKeyAtPoint,
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  WEB_DRAG_STYLE,
+  type ViewportRect,
+} from '../utils/dragGeometry';
 import { getGamePresentationPolicy } from '../utils/gamePresentationPolicy';
+import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import {
   createQuietShadowsRound,
   isQuietShadowsMatch,
@@ -40,6 +50,170 @@ const AUTO_ADVANCE_DELAY_MS = 1600;
 const MISMATCH_OPACITY = 0.55;
 const SILHOUETTE_OPACITY = 0.62;
 const SILHOUETTE_EMPHASIS_OPACITY = 0.78;
+const DRAG_THRESHOLD = 6;
+const supportsNativeDriver = Platform.OS !== 'web';
+
+interface DraggableShadowCardProps {
+  itemId: QuietShadowsItemName;
+  disabled: boolean;
+  reducedMotion: boolean;
+  onPress: () => void;
+  onDragStart: (itemId: QuietShadowsItemName) => void;
+  onDragMove: (itemId: QuietShadowsItemName, clientX: number, clientY: number) => void;
+  onDragDrop: (itemId: QuietShadowsItemName, clientX: number, clientY: number) => void;
+  onDragCancel: () => void;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  selected: boolean;
+  testID: string;
+  cardStyle: (pressed: boolean) => Array<unknown>;
+  children: React.ReactNode;
+}
+
+const DraggableShadowCard: React.FC<DraggableShadowCardProps> = ({
+  itemId,
+  disabled,
+  reducedMotion,
+  onPress,
+  onDragStart,
+  onDragMove,
+  onDragDrop,
+  onDragCancel,
+  accessibilityLabel,
+  accessibilityHint,
+  selected,
+  testID,
+  cardStyle,
+  children,
+}) => {
+  const [position] = useState(() => new Animated.ValueXY());
+  const [isDragging, setIsDragging] = useState(false);
+  const draggedRef = useRef(false);
+  const suppressPressUntilRef = useRef(0);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const propsRef = useRef({
+    itemId,
+    disabled,
+    reducedMotion,
+    onPress,
+    onDragStart,
+    onDragMove,
+    onDragDrop,
+    onDragCancel,
+  });
+  propsRef.current = {
+    itemId,
+    disabled,
+    reducedMotion,
+    onPress,
+    onDragStart,
+    onDragMove,
+    onDragDrop,
+    onDragCancel,
+  };
+
+  const panResponder = useMemo(() => {
+    const resetPosition = () => {
+      setIsDragging(false);
+      lastPointRef.current = null;
+      if (propsRef.current.reducedMotion) {
+        position.setValue({ x: 0, y: 0 });
+        return;
+      }
+      Animated.timing(position, {
+        toValue: { x: 0, y: 0 },
+        duration: Math.round(Motion.duration / 2),
+        easing: CALM_EASING,
+        useNativeDriver: supportsNativeDriver,
+      }).start();
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (_, gesture) =>
+        !propsRef.current.disabled && gesture.numberActiveTouches <= 1,
+      onStartShouldSetPanResponder: (_, gesture) =>
+        !propsRef.current.disabled && gesture.numberActiveTouches <= 1,
+      onPanResponderGrant: (event, gesture) => {
+        draggedRef.current = false;
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) lastPointRef.current = pt;
+      },
+      onPanResponderMove: (event, gesture) => {
+        if (!draggedRef.current) {
+          if (Math.hypot(gesture.dx, gesture.dy) <= DRAG_THRESHOLD) return;
+          draggedRef.current = true;
+          setIsDragging(true);
+          propsRef.current.onDragStart(propsRef.current.itemId);
+        }
+        position.setValue({ x: gesture.dx, y: gesture.dy });
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) {
+          lastPointRef.current = pt;
+          propsRef.current.onDragMove(propsRef.current.itemId, pt.x, pt.y);
+        }
+      },
+      onPanResponderRelease: (event, gesture) => {
+        const wasDragging = draggedRef.current;
+        const pt = resolveViewportPoint(event, gesture) ?? lastPointRef.current;
+        draggedRef.current = false;
+        suppressPressUntilRef.current = Date.now() + 400;
+        if (!wasDragging) {
+          lastPointRef.current = null;
+          if (!propsRef.current.disabled) {
+            propsRef.current.onPress();
+          }
+          return;
+        }
+        resetPosition();
+        if (!propsRef.current.disabled && pt) {
+          propsRef.current.onDragDrop(propsRef.current.itemId, pt.x, pt.y);
+        } else {
+          propsRef.current.onDragCancel();
+        }
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: () => {
+        const wasDragging = draggedRef.current;
+        draggedRef.current = false;
+        if (wasDragging) {
+          resetPosition();
+          propsRef.current.onDragCancel();
+        } else {
+          lastPointRef.current = null;
+        }
+      },
+    });
+  }, [position]);
+
+  return (
+    <View
+      {...(!disabled && webGameDragSurface)}
+      collapsable={false}
+      style={[WEB_DRAG_STYLE, isDragging && { zIndex: 40 }]}
+      {...panResponder.panHandlers}
+    >
+      <Animated.View
+        style={{ transform: [{ translateX: position.x }, { translateY: position.y }] }}
+      >
+        <Pressable
+          onPress={() => {
+            if (Date.now() < suppressPressUntilRef.current) return;
+            onPress();
+          }}
+          disabled={disabled}
+          accessibilityRole='button'
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          accessibilityState={{ selected, disabled }}
+          testID={testID}
+          style={({ pressed }) => [WEB_DRAG_STYLE, ...(cardStyle(pressed) as never[])] as never}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
+};
 
 export interface QuietShadowsBoardProps {
   width: number;
@@ -197,8 +371,11 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
   const [selectedShadowId, setSelectedShadowId] = useState<QuietShadowsItemName | null>(null);
   const [dimmedCardId, setDimmedCardId] = useState<QuietShadowsItemName | null>(null);
   const [dimmedShadowId, setDimmedShadowId] = useState<QuietShadowsItemName | null>(null);
+  const [hoveredShadowId, setHoveredShadowId] = useState<QuietShadowsItemName | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [completedShelves, setCompletedShelves] = useState(0);
+  const slotViewRefs = useRef<Partial<Record<QuietShadowsItemName, View | null>>>({});
+  const slotRectsRef = useRef<Partial<Record<QuietShadowsItemName, ViewportRect>>>({});
 
   const matchedSet = useMemo(() => new Set<string>(matchedIds), [matchedIds]);
   const isComplete = useMemo(() => isShelfComplete(round, matchedIds), [matchedIds, round]);
@@ -337,12 +514,78 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
     [clearAllTimeouts, evaluatePair, isComplete, matchedSet, selectedCardId],
   );
 
-  const gap = shelfSize === 4 && width < 360 ? Space.sm : Space.md;
-  const maxSlot = shelfSize === 4 ? 120 : 136;
-  const maxFromWidth = Math.floor((width - gap * (shelfSize - 1)) / shelfSize);
+  const measureShadowSlots = useCallback(() => {
+    const next: Partial<Record<QuietShadowsItemName, ViewportRect>> = {};
+    for (const item of round.shadows) {
+      if (matchedSet.has(item.id)) continue;
+      measureViewportRect(slotViewRefs.current[item.id] ?? null, (rect) => {
+        if (rect) {
+          next[item.id] = rect;
+          slotRectsRef.current = { ...slotRectsRef.current, [item.id]: rect };
+        }
+      });
+    }
+    slotRectsRef.current = next;
+  }, [matchedSet, round.shadows]);
+
+  const resolveHoveredShadow = useCallback(
+    (clientX: number, clientY: number): QuietShadowsItemName | null => {
+      const liveRects: Partial<Record<QuietShadowsItemName, ViewportRect>> = {};
+      for (const item of round.shadows) {
+        if (matchedSet.has(item.id)) continue;
+        const rect =
+          readWebViewportRect(slotViewRefs.current[item.id] ?? null) ??
+          slotRectsRef.current[item.id];
+        if (rect) liveRects[item.id] = rect;
+      }
+      return findRectKeyAtPoint<QuietShadowsItemName>(liveRects, { x: clientX, y: clientY }, 16);
+    },
+    [matchedSet, round.shadows],
+  );
+
+  const handleCardDragStart = useCallback(
+    (cardId: QuietShadowsItemName) => {
+      if (isComplete || matchedSet.has(cardId)) return;
+      clearAllTimeouts();
+      setDimmedCardId(null);
+      setDimmedShadowId(null);
+      setSelectedCardId(cardId);
+      setSelectedShadowId(null);
+      measureShadowSlots();
+    },
+    [clearAllTimeouts, isComplete, matchedSet, measureShadowSlots],
+  );
+
+  const handleCardDragMove = useCallback(
+    (_cardId: QuietShadowsItemName, clientX: number, clientY: number) => {
+      setHoveredShadowId(resolveHoveredShadow(clientX, clientY));
+    },
+    [resolveHoveredShadow],
+  );
+
+  const handleCardDragDrop = useCallback(
+    (cardId: QuietShadowsItemName, clientX: number, clientY: number) => {
+      const targetShadow = resolveHoveredShadow(clientX, clientY);
+      setHoveredShadowId(null);
+      if (targetShadow && !matchedSet.has(targetShadow)) {
+        evaluatePair(targetShadow, cardId, 'card');
+      }
+    },
+    [evaluatePair, matchedSet, resolveHoveredShadow],
+  );
+
+  const handleCardDragCancel = useCallback(() => {
+    setHoveredShadowId(null);
+  }, []);
+
+  const isPortraitTwoByTwo = shelfSize === 4 && width < 440;
+  const colsPerRow = isPortraitTwoByTwo ? 2 : shelfSize;
+  const gap = isPortraitTwoByTwo ? Space.md : shelfSize === 4 && width < 360 ? Space.sm : Space.md;
+  const maxSlot = isPortraitTwoByTwo ? 128 : shelfSize === 4 ? 120 : 136;
+  const maxFromWidth = Math.floor((width - gap * (colsPerRow - 1)) / colsPerRow);
   const maxFromHeight = Math.max(
     HitTarget.comfortable,
-    Math.floor((height - Space.xl * 2 - Space.lg) / 2.2),
+    Math.floor((height - Space.xl * 2 - Space.lg) / (isPortraitTwoByTwo ? 4.3 : 2.3)),
   );
   const slotSize = Math.max(HitTarget.comfortable, Math.min(maxSlot, maxFromWidth, maxFromHeight));
   const imageSize = Math.max(40, Math.floor(slotSize * 0.66));
@@ -418,10 +661,18 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
       {!inShell && <Text style={styles.instruction}>{prompt}</Text>}
 
       {/* Top shelf: recessed shadow slots */}
-      <View style={[styles.row, { gap }]} testID='quiet-shadows-shelf'>
+      <View
+        style={[
+          styles.row,
+          isPortraitTwoByTwo && styles.rowWrap,
+          { gap, maxWidth: colsPerRow * slotSize + gap * (colsPerRow - 1) },
+        ]}
+        testID='quiet-shadows-shelf'
+      >
         {round.shadows.map((item, index) => {
           const isMatched = matchedSet.has(item.id);
           const isSelected = !isMatched && selectedShadowId === item.id;
+          const isHovered = !isMatched && hoveredShadowId === item.id;
           const isTargetHint =
             !isMatched &&
             hintTargetId === item.id &&
@@ -440,66 +691,73 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
               : t('games.quietShadows.shadowSelectHint');
 
           return (
-            <Pressable
+            <View
               key={item.id}
-              onPress={() => handleShadowPress(item.id)}
-              disabled={isMatched || isComplete}
-              accessibilityRole='button'
-              accessibilityLabel={label}
-              accessibilityHint={accessibilityHint}
-              accessibilityState={{ selected: isSelected, disabled: isMatched || isComplete }}
-              testID={`quiet-shadows-slot-${item.id}`}
-              style={({ pressed }) => [
-                styles.shadowSlot,
-                { width: slotSize, height: slotSize },
-                isSelected && styles.shadowSlotSelected,
-                isTargetHint && styles.shadowSlotHinted,
-                isTargetHint && isModelled && styles.shadowSlotModelled,
-                isMatched && styles.shadowSlotMatched,
-                isDimmed && styles.dimmed,
-                pressed && !isMatched && !isComplete && styles.slotPressed,
-              ]}
+              collapsable={false}
+              ref={(node) => {
+                slotViewRefs.current[item.id] = node;
+              }}
             >
-              {isMatched ? (
-                <>
-                  <RevealedPicture
-                    name={item.name}
-                    size={imageSize}
-                    animate={!reducedMotion}
-                    testID={`quiet-shadows-revealed-${item.id}`}
-                  />
-                  <View
-                    style={styles.matchBadge}
-                    aria-hidden
-                    accessibilityElementsHidden
-                    importantForAccessibility='no-hide-descendants'
-                    testID={`quiet-shadows-check-${item.id}`}
-                  >
-                    <ControlIcon name='check' color={mossInk} size={14} strokeWidth={2.5} />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <ShadowSilhouette
-                    name={item.name}
-                    size={imageSize}
-                    tintColor={isTargetHint ? seaInk : outlineColor}
-                    resolvedMode={resolvedMode}
-                    emphasized={isSelected || isTargetHint}
-                    testID={`quiet-shadows-silhouette-${item.id}`}
-                  />
-                  {isTargetHint && isModelled ? (
+              <Pressable
+                onPress={() => handleShadowPress(item.id)}
+                disabled={isMatched || isComplete}
+                accessibilityRole='button'
+                accessibilityLabel={label}
+                accessibilityHint={accessibilityHint}
+                accessibilityState={{ selected: isSelected, disabled: isMatched || isComplete }}
+                testID={`quiet-shadows-slot-${item.id}`}
+                style={({ pressed }) => [
+                  styles.shadowSlot,
+                  { width: slotSize, height: slotSize },
+                  isSelected && styles.shadowSlotSelected,
+                  (isTargetHint || isHovered) && styles.shadowSlotHinted,
+                  (isTargetHint && isModelled) || isHovered ? styles.shadowSlotModelled : null,
+                  isMatched && styles.shadowSlotMatched,
+                  isDimmed && styles.dimmed,
+                  pressed && !isMatched && !isComplete && styles.slotPressed,
+                ]}
+              >
+                {isMatched ? (
+                  <>
+                    <RevealedPicture
+                      name={item.name}
+                      size={imageSize}
+                      animate={!reducedMotion}
+                      testID={`quiet-shadows-revealed-${item.id}`}
+                    />
                     <View
-                      style={styles.cornerCue}
+                      style={styles.matchBadge}
                       aria-hidden
-                      testID={`quiet-shadows-model-cue-${item.id}`}
+                      accessibilityElementsHidden
+                      importantForAccessibility='no-hide-descendants'
+                      testID={`quiet-shadows-check-${item.id}`}
                     >
-                      <ControlIcon name='tap' color={seaInk} size={16} />
+                      <ControlIcon name='check' color={mossInk} size={14} strokeWidth={2.5} />
                     </View>
-                  ) : null}
-                </>
-              )}
-            </Pressable>
+                  </>
+                ) : (
+                  <>
+                    <ShadowSilhouette
+                      name={item.name}
+                      size={imageSize}
+                      tintColor={isTargetHint || isHovered ? seaInk : outlineColor}
+                      resolvedMode={resolvedMode}
+                      emphasized={isSelected || isTargetHint || isHovered}
+                      testID={`quiet-shadows-silhouette-${item.id}`}
+                    />
+                    {isTargetHint && isModelled ? (
+                      <View
+                        style={styles.cornerCue}
+                        aria-hidden
+                        testID={`quiet-shadows-model-cue-${item.id}`}
+                      >
+                        <ControlIcon name='tap' color={seaInk} size={16} />
+                      </View>
+                    ) : null}
+                  </>
+                )}
+              </Pressable>
+            </View>
           );
         })}
       </View>
@@ -512,8 +770,16 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
         importantForAccessibility='no-hide-descendants'
       />
 
-      {/* Bottom tray: raised shuffled picture cards */}
-      <View style={[styles.row, styles.trayRow, { gap }]} testID='quiet-shadows-tray'>
+      {/* Bottom tray: raised shuffled picture cards (tap or drag up onto shadows) */}
+      <View
+        style={[
+          styles.row,
+          styles.trayRow,
+          isPortraitTwoByTwo && styles.rowWrap,
+          { gap, maxWidth: colsPerRow * slotSize + gap * (colsPerRow - 1) },
+        ]}
+        testID='quiet-shadows-tray'
+      >
         {round.cards.map((item) => {
           const isMatched = matchedSet.has(item.id);
           const isSelected = !isMatched && selectedCardId === item.id;
@@ -533,16 +799,21 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
               : t('games.quietShadows.cardSelectHint');
 
           return (
-            <Pressable
+            <DraggableShadowCard
               key={item.id}
-              onPress={() => handleCardPress(item.id)}
+              itemId={item.id}
               disabled={isMatched || isComplete}
-              accessibilityRole='button'
+              reducedMotion={reducedMotion}
+              onPress={() => handleCardPress(item.id)}
+              onDragStart={handleCardDragStart}
+              onDragMove={handleCardDragMove}
+              onDragDrop={handleCardDragDrop}
+              onDragCancel={handleCardDragCancel}
               accessibilityLabel={label}
               accessibilityHint={accessibilityHint}
-              accessibilityState={{ selected: isSelected, disabled: isMatched || isComplete }}
+              selected={isSelected}
               testID={`quiet-shadows-card-${item.id}`}
-              style={({ pressed }) => [
+              cardStyle={(pressed) => [
                 styles.pictureCard,
                 { width: slotSize, height: slotSize },
                 !isMatched && tonalLip(isTargetHint ? seaInk : lipColor, pressed && !isComplete),
@@ -570,7 +841,7 @@ export const QuietShadowsBoard: React.FC<QuietShadowsBoardProps> = ({
                   ) : null}
                 </>
               )}
-            </Pressable>
+            </DraggableShadowCard>
           );
         })}
       </View>
@@ -642,7 +913,12 @@ const createStyles = (colors: ThemeColors, inShell: boolean) => {
 
   return StyleSheet.create({
     container: inShell
-      ? { alignItems: 'center', paddingVertical: Space.xs }
+      ? {
+          alignItems: 'center',
+          justifyContent: 'space-evenly',
+          paddingVertical: Space.xl,
+          minHeight: 400,
+        }
       : {
           alignItems: 'center',
           borderRadius: Radius.well,
@@ -663,8 +939,12 @@ const createStyles = (colors: ThemeColors, inShell: boolean) => {
       alignItems: 'center',
       width: '100%',
     },
+    rowWrap: {
+      flexWrap: 'wrap',
+    },
     trayRow: {
       alignItems: 'flex-start',
+      zIndex: 20,
     },
     // Recessed shadow slots: flat paper inset with dashed outline border (no lip).
     shadowSlot: {
@@ -703,7 +983,7 @@ const createStyles = (colors: ThemeColors, inShell: boolean) => {
       height: 4,
       borderRadius: Radius.full,
       backgroundColor: lip,
-      marginVertical: Space.lg,
+      marginVertical: Space.xl,
     },
     // Raised picture cards: sheet with 2.5px constant border (so selection never jumps) + 3px lip.
     pictureCard: {

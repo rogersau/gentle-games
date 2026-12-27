@@ -174,7 +174,7 @@ const iconSizeMap: Record<ButtonSize, { size: number; strokeWidth: number }> = {
 };
 
 const sizeMap = {
-  sm: { paddingVertical: Space.sm, paddingHorizontal: Space.lg, minHeight: HitTarget.min },
+  sm: { paddingVertical: Space.sm, paddingHorizontal: Space.base, minHeight: HitTarget.min },
   md: { paddingVertical: Space.md, paddingHorizontal: Space.xl, minHeight: HitTarget.button },
   lg: {
     paddingVertical: Space.base,

@@ -241,6 +241,17 @@ export const LittleToBigScreen: React.FC = () => {
     [clearDimTimer, isComplete, round, selectedItemId, tryPlace],
   );
 
+  const handleDropItemOnSlot = useCallback(
+    (itemId: string, slotIndex: number) => {
+      if (isComplete) return;
+      const slot = round.slots[slotIndex];
+      if (!slot || slot.placedItemId !== null) return;
+      const chosenItem = round.items.find((item) => item.id === itemId);
+      tryPlace(itemId, slotIndex, chosenItem ? chosenItem.sizeRank : null);
+    },
+    [isComplete, round.items, round.slots, tryPlace],
+  );
+
   const handleUndo = useCallback(() => {
     if (!canUndo) return;
     clearDimTimer();
@@ -419,6 +430,7 @@ export const LittleToBigScreen: React.FC = () => {
         reducedMotion={reducedMotion}
         onSelectItem={handleSelectItem}
         onSelectSlot={handleSelectSlot}
+        onDropItemOnSlot={handleDropItemOnSlot}
         accessibilityLabel={t('games.littleToBig.boardAccessibility')}
       />
 

@@ -1,19 +1,29 @@
-import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 import type { GuidedRoundState } from '../guided-practice/controller';
 import type { TranslationKey } from '../i18n/types';
 import type { ThemeColors } from '../types';
+import { CALM_EASING } from '../ui/animations';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import { GamePicture } from '../ui/components/GamePicture';
-import { HitTarget, Radius, Space, tonalLip } from '../ui/tokens';
+import { HitTarget, Motion, Radius, Space, tonalLip } from '../ui/tokens';
+import {
+  findRectKeyAtPoint,
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  WEB_DRAG_STYLE,
+  type ViewportRect,
+} from '../utils/dragGeometry';
 import {
   isItemPlaced,
   type LittleToBigHintTarget,
   type LittleToBigRound,
   type LittleToBigThemeId,
 } from '../utils/littleToBigLogic';
+import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import { useThemeColors } from '../utils/theme';
 
 interface LittleToBigBoardProps {
@@ -27,10 +37,166 @@ interface LittleToBigBoardProps {
   reducedMotion: boolean;
   onSelectItem: (itemId: string) => void;
   onSelectSlot: (slotIndex: number) => void;
+  onDropItemOnSlot?: (itemId: string, slotIndex: number) => void;
   accessibilityLabel: string;
 }
 
 const MISMATCH_DIM_OPACITY = 0.55;
+const DRAG_THRESHOLD = 6;
+const supportsNativeDriver = Platform.OS !== 'web';
+
+interface DraggableLineupCardProps {
+  itemId: string;
+  reducedMotion: boolean;
+  onPress: () => void;
+  onDragStart: (itemId: string) => void;
+  onDragMove: (itemId: string, clientX: number, clientY: number) => void;
+  onDragDrop: (itemId: string, clientX: number, clientY: number) => void;
+  onDragCancel: () => void;
+  accessibilityLabel: string;
+  accessibilityHint?: string;
+  selected: boolean;
+  testID: string;
+  cardStyle: (pressed: boolean) => Array<unknown>;
+  children: React.ReactNode;
+}
+
+const DraggableLineupCard: React.FC<DraggableLineupCardProps> = ({
+  itemId,
+  reducedMotion,
+  onPress,
+  onDragStart,
+  onDragMove,
+  onDragDrop,
+  onDragCancel,
+  accessibilityLabel,
+  accessibilityHint,
+  selected,
+  testID,
+  cardStyle,
+  children,
+}) => {
+  const [position] = useState(() => new Animated.ValueXY());
+  const [isDragging, setIsDragging] = useState(false);
+  const draggedRef = useRef(false);
+  const suppressPressUntilRef = useRef(0);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const propsRef = useRef({
+    itemId,
+    reducedMotion,
+    onPress,
+    onDragStart,
+    onDragMove,
+    onDragDrop,
+    onDragCancel,
+  });
+  propsRef.current = {
+    itemId,
+    reducedMotion,
+    onPress,
+    onDragStart,
+    onDragMove,
+    onDragDrop,
+    onDragCancel,
+  };
+
+  const panResponder = useMemo(() => {
+    const resetPosition = () => {
+      setIsDragging(false);
+      lastPointRef.current = null;
+      if (propsRef.current.reducedMotion) {
+        position.setValue({ x: 0, y: 0 });
+        return;
+      }
+      Animated.timing(position, {
+        toValue: { x: 0, y: 0 },
+        duration: Math.round(Motion.duration / 2),
+        easing: CALM_EASING,
+        useNativeDriver: supportsNativeDriver,
+      }).start();
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (_, gesture) => gesture.numberActiveTouches <= 1,
+      onStartShouldSetPanResponder: (_, gesture) => gesture.numberActiveTouches <= 1,
+      onPanResponderGrant: (event, gesture) => {
+        draggedRef.current = false;
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) lastPointRef.current = pt;
+      },
+      onPanResponderMove: (event, gesture) => {
+        if (!draggedRef.current) {
+          if (Math.hypot(gesture.dx, gesture.dy) <= DRAG_THRESHOLD) return;
+          draggedRef.current = true;
+          setIsDragging(true);
+          propsRef.current.onDragStart(propsRef.current.itemId);
+        }
+        position.setValue({ x: gesture.dx, y: gesture.dy });
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) {
+          lastPointRef.current = pt;
+          propsRef.current.onDragMove(propsRef.current.itemId, pt.x, pt.y);
+        }
+      },
+      onPanResponderRelease: (event, gesture) => {
+        const wasDragging = draggedRef.current;
+        const pt = resolveViewportPoint(event, gesture) ?? lastPointRef.current;
+        draggedRef.current = false;
+        suppressPressUntilRef.current = Date.now() + 400;
+        if (!wasDragging) {
+          lastPointRef.current = null;
+          propsRef.current.onPress();
+          return;
+        }
+        resetPosition();
+        if (pt) {
+          propsRef.current.onDragDrop(propsRef.current.itemId, pt.x, pt.y);
+        } else {
+          propsRef.current.onDragCancel();
+        }
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: () => {
+        const wasDragging = draggedRef.current;
+        draggedRef.current = false;
+        if (wasDragging) {
+          resetPosition();
+          propsRef.current.onDragCancel();
+        } else {
+          lastPointRef.current = null;
+        }
+      },
+    });
+  }, [position]);
+
+  return (
+    <View
+      {...webGameDragSurface}
+      collapsable={false}
+      style={[WEB_DRAG_STYLE, isDragging && { zIndex: 40 }]}
+      {...panResponder.panHandlers}
+    >
+      <Animated.View
+        style={{ transform: [{ translateX: position.x }, { translateY: position.y }] }}
+      >
+        <Pressable
+          onPress={() => {
+            if (Date.now() < suppressPressUntilRef.current) return;
+            onPress();
+          }}
+          accessibilityRole='button'
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={accessibilityHint}
+          accessibilityState={{ selected }}
+          testID={testID}
+          style={({ pressed }) => [WEB_DRAG_STYLE, ...(cardStyle(pressed) as never[])] as never}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
+};
 
 const scaledStroke = (base: number, scale: number): number =>
   Math.min(7, Number((base / Math.max(0.35, scale)).toFixed(1)));
@@ -222,11 +388,15 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
   reducedMotion,
   onSelectItem,
   onSelectSlot,
+  onDropItemOnSlot,
   accessibilityLabel,
 }) => {
   const { t } = useTranslation();
   const { colors, isDark } = useThemeColors();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null);
+  const slotViewRefs = useRef<Record<string, View | null>>({});
+  const slotRectsRef = useRef<Record<string, ViewportRect>>({});
 
   const itemNoun = t(`games.littleToBig.themeItems.${round.theme}` as TranslationKey);
 
@@ -236,10 +406,14 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
     const slotGap = count === 5 ? Space.xs + 2 : Space.sm;
     const rawSlotWidth = Math.floor((trayInnerWidth - slotGap * (count - 1)) / count);
     const slotWidth = Math.max(HitTarget.min, Math.min(120, rawSlotWidth));
-    const maxArtSize = Math.max(44, Math.min(84, slotWidth - Space.sm));
-    const slotHeight = Math.max(88, maxArtSize + Space.lg + Space.sm);
-    const cardWidth = Math.max(HitTarget.comfortable, Math.min(116, slotWidth));
-    const cardHeight = Math.max(84, maxArtSize + Space.base + Space.sm);
+    const maxArtSize = Math.max(46, Math.min(86, slotWidth - Space.xs));
+    const slotHeight = Math.max(96, maxArtSize + Space.xl);
+    // Keep draggable bottom cards generous even for 5 pieces on portrait phones (wrap cleanly 3 + 2).
+    const cardWidth =
+      count === 5 && width < 420
+        ? Math.max(76, Math.floor((width - Space.sm * 2) / 3))
+        : Math.max(HitTarget.comfortable + 8, Math.min(116, slotWidth));
+    const cardHeight = Math.max(92, maxArtSize + Space.lg);
 
     return {
       slotGap,
@@ -250,6 +424,68 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
       cardHeight,
     };
   }, [round.itemCount, width]);
+
+  const measureOpenSlots = useCallback(() => {
+    const next: Record<string, ViewportRect> = {};
+    for (const slot of round.slots) {
+      if (slot.placedItemId !== null) continue;
+      const key = String(slot.index);
+      measureViewportRect(slotViewRefs.current[key] ?? null, (rect) => {
+        if (rect) {
+          next[key] = rect;
+          slotRectsRef.current = { ...slotRectsRef.current, [key]: rect };
+        }
+      });
+    }
+    slotRectsRef.current = next;
+  }, [round.slots]);
+
+  const resolveHoveredSlot = useCallback(
+    (clientX: number, clientY: number): number | null => {
+      const liveRects: Record<string, ViewportRect> = {};
+      for (const slot of round.slots) {
+        if (slot.placedItemId !== null) continue;
+        const key = String(slot.index);
+        const rect =
+          readWebViewportRect(slotViewRefs.current[key] ?? null) ?? slotRectsRef.current[key];
+        if (rect) liveRects[key] = rect;
+      }
+      const key = findRectKeyAtPoint<string>(liveRects, { x: clientX, y: clientY }, 18);
+      return key !== null ? Number(key) : null;
+    },
+    [round.slots],
+  );
+
+  const handleCardDragStart = useCallback(() => {
+    measureOpenSlots();
+  }, [measureOpenSlots]);
+
+  const handleCardDragMove = useCallback(
+    (_itemId: string, clientX: number, clientY: number) => {
+      setHoveredSlotIndex(resolveHoveredSlot(clientX, clientY));
+    },
+    [resolveHoveredSlot],
+  );
+
+  const handleCardDragDrop = useCallback(
+    (itemId: string, clientX: number, clientY: number) => {
+      const slotIndex = resolveHoveredSlot(clientX, clientY);
+      setHoveredSlotIndex(null);
+      if (slotIndex !== null) {
+        if (onDropItemOnSlot) {
+          onDropItemOnSlot(itemId, slotIndex);
+        } else {
+          onSelectItem(itemId);
+          onSelectSlot(slotIndex);
+        }
+      }
+    },
+    [onDropItemOnSlot, onSelectItem, onSelectSlot, resolveHoveredSlot],
+  );
+
+  const handleCardDragCancel = useCallback(() => {
+    setHoveredSlotIndex(null);
+  }, []);
 
   const itemById = useMemo(
     () => new Map(round.items.map((item) => [item.id, item])),
@@ -280,6 +516,7 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
             const placedItem = slot.placedItemId ? itemById.get(slot.placedItemId) : undefined;
             const isPlaced = Boolean(placedItem);
             const isSelected = !isPlaced && selectedSlotIndex === slot.index;
+            const isHovered = !isPlaced && hoveredSlotIndex === slot.index;
             const isGuidedSlot =
               !isPlaced && showHintHighlight && guidedTarget?.slotIndex === slot.index;
             const isModelledSlot = isGuidedSlot && isModelled;
@@ -308,65 +545,77 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
                 : t('games.littleToBig.slotSelectHint');
 
             return (
-              <Pressable
+              <View
                 key={slot.index}
-                onPress={() => onSelectSlot(slot.index)}
-                disabled={isPlaced}
-                accessibilityRole='button'
-                accessibilityLabel={slotLabel}
-                accessibilityHint={slotHint}
-                accessibilityState={{ selected: isSelected, disabled: isPlaced }}
-                testID={`little-to-big-slot-${slot.index}`}
-                style={[
-                  styles.slot,
-                  {
-                    width: metrics.slotWidth,
-                    height: metrics.slotHeight,
-                  },
-                  isSelected && styles.slotSelected,
-                  isGuidedSlot && styles.slotHinted,
-                  isModelledSlot && styles.slotModelled,
-                  isPlaced && styles.slotPlaced,
-                ]}
+                collapsable={false}
+                ref={(node) => {
+                  slotViewRefs.current[String(slot.index)] = node;
+                }}
               >
-                {isPlaced ? (
-                  <View
-                    style={styles.cornerBadge}
-                    aria-hidden
-                    testID={`little-to-big-slot-check-${slot.index}`}
-                  >
-                    <ControlIcon name='check' size={15} color={colors.mossInk} strokeWidth={2.5} />
-                  </View>
-                ) : isModelledSlot ? (
-                  <View
-                    style={styles.cornerBadge}
-                    aria-hidden
-                    testID={`little-to-big-slot-cue-${slot.index}`}
-                  >
-                    <ControlIcon name='tap' size={15} color={colors.seaInk} strokeWidth={2} />
-                  </View>
-                ) : null}
+                <Pressable
+                  onPress={() => onSelectSlot(slot.index)}
+                  disabled={isPlaced}
+                  accessibilityRole='button'
+                  accessibilityLabel={slotLabel}
+                  accessibilityHint={slotHint}
+                  accessibilityState={{ selected: isSelected, disabled: isPlaced }}
+                  testID={`little-to-big-slot-${slot.index}`}
+                  style={[
+                    styles.slot,
+                    {
+                      width: metrics.slotWidth,
+                      height: metrics.slotHeight,
+                    },
+                    isSelected && styles.slotSelected,
+                    (isGuidedSlot || isHovered) && styles.slotHinted,
+                    isModelledSlot && styles.slotModelled,
+                    isPlaced && styles.slotPlaced,
+                  ]}
+                >
+                  {isPlaced ? (
+                    <View
+                      style={styles.cornerBadge}
+                      aria-hidden
+                      testID={`little-to-big-slot-check-${slot.index}`}
+                    >
+                      <ControlIcon
+                        name='check'
+                        size={15}
+                        color={colors.mossInk}
+                        strokeWidth={2.5}
+                      />
+                    </View>
+                  ) : isModelledSlot ? (
+                    <View
+                      style={styles.cornerBadge}
+                      aria-hidden
+                      testID={`little-to-big-slot-cue-${slot.index}`}
+                    >
+                      <ControlIcon name='tap' size={15} color={colors.seaInk} strokeWidth={2} />
+                    </View>
+                  ) : null}
 
-                <View style={styles.artBaseline} pointerEvents='none' accessible={false}>
-                  {placedItem ? (
-                    <LittleToBigArt
-                      theme={round.theme}
-                      size={Math.round(metrics.maxArtSize * placedItem.scale)}
-                      scale={placedItem.scale}
-                      colors={colors}
-                      isDark={isDark}
-                    />
-                  ) : (
-                    <RecessedOutline
-                      theme={round.theme}
-                      size={artSize}
-                      scale={slot.expectedScale}
-                      colors={colors}
-                      isDark={isDark}
-                    />
-                  )}
-                </View>
-              </Pressable>
+                  <View style={styles.artBaseline} pointerEvents='none' accessible={false}>
+                    {placedItem ? (
+                      <LittleToBigArt
+                        theme={round.theme}
+                        size={Math.round(metrics.maxArtSize * placedItem.scale)}
+                        scale={placedItem.scale}
+                        colors={colors}
+                        isDark={isDark}
+                      />
+                    ) : (
+                      <RecessedOutline
+                        theme={round.theme}
+                        size={artSize}
+                        scale={slot.expectedScale}
+                        colors={colors}
+                        isDark={isDark}
+                      />
+                    )}
+                  </View>
+                </Pressable>
+              </View>
             );
           })}
         </View>
@@ -470,15 +719,20 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
               : colors.lip;
 
           return (
-            <Pressable
+            <DraggableLineupCard
               key={item.id}
+              itemId={item.id}
+              reducedMotion={reducedMotion}
               onPress={() => onSelectItem(item.id)}
-              accessibilityRole='button'
+              onDragStart={handleCardDragStart}
+              onDragMove={handleCardDragMove}
+              onDragDrop={handleCardDragDrop}
+              onDragCancel={handleCardDragCancel}
               accessibilityLabel={itemLabel}
               accessibilityHint={itemHint}
-              accessibilityState={{ selected: isSelected }}
+              selected={isSelected}
               testID={`little-to-big-item-${item.id}`}
-              style={({ pressed }) => [
+              cardStyle={(pressed) => [
                 styles.itemCard,
                 {
                   width: metrics.cardWidth,
@@ -510,7 +764,7 @@ export const LittleToBigBoard: React.FC<LittleToBigBoardProps> = ({
                   isDark={isDark}
                 />
               </View>
-            </Pressable>
+            </DraggableLineupCard>
           );
         })}
       </View>
@@ -522,7 +776,10 @@ const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     board: {
       alignItems: 'center',
-      gap: Space.base,
+      justifyContent: 'space-evenly',
+      gap: Space['2xl'],
+      paddingVertical: Space.lg,
+      minHeight: 400,
     },
     trayPanel: {
       width: '100%',
@@ -589,6 +846,7 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
       alignItems: 'center',
       gap: Space.sm,
+      zIndex: 20,
     },
     itemCard: {
       borderRadius: Radius.card,

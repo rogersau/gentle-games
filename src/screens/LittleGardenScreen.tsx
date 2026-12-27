@@ -1,16 +1,25 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { LittleGardenBoard, type GardenEffect } from '../components/LittleGardenBoard';
 import { useSettings } from '../context/SettingsContext';
 import type { TranslationKey } from '../i18n/types';
 import { tintInkKey, type ThemeColors } from '../types';
+import { CALM_EASING } from '../ui/animations';
 import { AppButton } from '../ui/components';
 import { ControlIcon } from '../ui/components/ControlIcon';
 import { GamePicture } from '../ui/components/GamePicture';
 import { GameShell } from '../ui/components/GameShell';
-import { HitTarget, Lip, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
+import { HitTarget, Lip, Motion, Radius, Space, TypeStyle, tonalLip } from '../ui/tokens';
+import {
+  findRectKeyAtPoint,
+  measureViewportRect,
+  readWebViewportRect,
+  resolveViewportPoint,
+  WEB_DRAG_STYLE,
+  type ViewportRect,
+} from '../utils/dragGeometry';
 import {
   applyGardenTool,
   createEmptyWindowsill,
@@ -25,11 +34,191 @@ import {
   type LittleGardenState,
   type PotTint,
 } from '../utils/littleGardenLogic';
+import { webGameDragSurface } from '../utils/pwaInteractionGuards';
 import { playCompleteSound, playFlipSound, playMatchSound } from '../utils/sounds';
 import { useReducedMotion, useThemeColors } from '../utils/theme';
 
 const MAX_UNDO_STEPS = 20;
 const EFFECT_DISPLAY_MS = 950;
+const TOOL_DRAG_THRESHOLD = 6;
+const supportsNativeDriver = Platform.OS !== 'web';
+
+interface DraggableGardenToolProps {
+  toolId: GardenTool;
+  picture: 'trowel' | 'watering-can' | 'sun';
+  label: string;
+  hint: string;
+  isSuggested: boolean;
+  accentFill: string;
+  accentInk: string;
+  isDark: boolean;
+  reducedMotion: boolean;
+  onPress: (tool: GardenTool) => void;
+  onDragStart: () => void;
+  onDragMove: (clientX: number, clientY: number) => void;
+  onDragDrop: (tool: GardenTool, clientX: number, clientY: number) => void;
+  onDragCancel: () => void;
+}
+
+const DraggableGardenTool: React.FC<DraggableGardenToolProps> = ({
+  toolId,
+  picture,
+  label,
+  hint,
+  isSuggested,
+  accentFill,
+  accentInk,
+  isDark,
+  reducedMotion,
+  onPress,
+  onDragStart,
+  onDragMove,
+  onDragDrop,
+  onDragCancel,
+}) => {
+  const { colors } = useThemeColors();
+  const [position] = useState(() => new Animated.ValueXY());
+  const [isDragging, setIsDragging] = useState(false);
+  const draggedRef = useRef(false);
+  const suppressPressUntilRef = useRef(0);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const propsRef = useRef({
+    toolId,
+    reducedMotion,
+    onPress,
+    onDragStart,
+    onDragMove,
+    onDragDrop,
+    onDragCancel,
+  });
+  propsRef.current = {
+    toolId,
+    reducedMotion,
+    onPress,
+    onDragStart,
+    onDragMove,
+    onDragDrop,
+    onDragCancel,
+  };
+
+  const panResponder = useMemo(() => {
+    const resetPosition = () => {
+      setIsDragging(false);
+      lastPointRef.current = null;
+      if (propsRef.current.reducedMotion) {
+        position.setValue({ x: 0, y: 0 });
+        return;
+      }
+      Animated.timing(position, {
+        toValue: { x: 0, y: 0 },
+        duration: Math.round(Motion.duration / 2),
+        easing: CALM_EASING,
+        useNativeDriver: supportsNativeDriver,
+      }).start();
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponderCapture: (_, gesture) => gesture.numberActiveTouches <= 1,
+      onStartShouldSetPanResponder: (_, gesture) => gesture.numberActiveTouches <= 1,
+      onPanResponderGrant: (event, gesture) => {
+        draggedRef.current = false;
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) lastPointRef.current = pt;
+      },
+      onPanResponderMove: (event, gesture) => {
+        if (!draggedRef.current) {
+          if (Math.hypot(gesture.dx, gesture.dy) <= TOOL_DRAG_THRESHOLD) return;
+          draggedRef.current = true;
+          setIsDragging(true);
+          propsRef.current.onDragStart();
+        }
+        position.setValue({ x: gesture.dx, y: gesture.dy });
+        const pt = resolveViewportPoint(event, gesture);
+        if (pt) {
+          lastPointRef.current = pt;
+          propsRef.current.onDragMove(pt.x, pt.y);
+        }
+      },
+      onPanResponderRelease: (event, gesture) => {
+        const wasDragging = draggedRef.current;
+        const pt = resolveViewportPoint(event, gesture) ?? lastPointRef.current;
+        draggedRef.current = false;
+        suppressPressUntilRef.current = Date.now() + 400;
+        if (!wasDragging) {
+          lastPointRef.current = null;
+          propsRef.current.onPress(propsRef.current.toolId);
+          return;
+        }
+        resetPosition();
+        if (pt) {
+          propsRef.current.onDragDrop(propsRef.current.toolId, pt.x, pt.y);
+        } else {
+          propsRef.current.onDragCancel();
+        }
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: () => {
+        const wasDragging = draggedRef.current;
+        draggedRef.current = false;
+        if (wasDragging) {
+          resetPosition();
+          propsRef.current.onDragCancel();
+        } else {
+          lastPointRef.current = null;
+        }
+      },
+    });
+  }, [position]);
+
+  return (
+    <View
+      {...webGameDragSurface}
+      collapsable={false}
+      style={[styles.toolWrap, WEB_DRAG_STYLE, isDragging && styles.toolWrapDragging]}
+      {...panResponder.panHandlers}
+    >
+      <Pressable
+        style={WEB_DRAG_STYLE}
+        onPress={() => {
+          if (Date.now() < suppressPressUntilRef.current) return;
+          onPress(toolId);
+        }}
+        accessibilityRole='button'
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        testID={`little-garden-tool-${toolId}`}
+      >
+        {({ pressed }) => (
+          <Animated.View
+            pointerEvents='none'
+            style={[
+              styles.toolChip,
+              {
+                backgroundColor: isSuggested || isDragging ? accentFill : colors.surface,
+                borderColor: isSuggested || isDragging ? accentInk : colors.line,
+              },
+              tonalLip(isSuggested || isDragging ? accentInk : colors.lip, pressed),
+              { transform: [{ translateX: position.x }, { translateY: position.y }] },
+            ]}
+          >
+            <View style={isDark ? styles.duskArt : undefined}>
+              <GamePicture name={picture} size={24} />
+            </View>
+            <Text
+              numberOfLines={1}
+              style={[
+                TypeStyle.buttonSm,
+                { color: isSuggested || isDragging ? accentInk : colors.text },
+              ]}
+            >
+              {label}
+            </Text>
+          </Animated.View>
+        )}
+      </Pressable>
+    </View>
+  );
+};
 
 const TOOLS: ReadonlyArray<{
   readonly id: GardenTool;
@@ -62,9 +251,12 @@ export const LittleGardenScreen: React.FC = () => {
   const [showVisitor, setShowVisitor] = useState(true);
   const [activeEffect, setActiveEffect] = useState<GardenEffect | null>(null);
   const [promptOverride, setPromptOverride] = useState<string | null>(null);
+  const [hoveredPotId, setHoveredPotId] = useState<string | null>(null);
 
   const gardenRef = useRef(garden);
   gardenRef.current = garden;
+  const potViewRefs = useRef<Record<string, View | null>>({});
+  const potRectsRef = useRef<Record<string, ViewportRect>>({});
   const effectNonceRef = useRef(0);
   const effectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -109,10 +301,36 @@ export const LittleGardenScreen: React.FC = () => {
     [settings],
   );
 
-  const handleToolPress = useCallback(
-    (tool: GardenTool) => {
-      const cur = gardenRef.current;
-      const result = applyGardenTool(cur, tool);
+  const handleRegisterPotView = useCallback((potId: string, node: View | null) => {
+    potViewRefs.current[potId] = node;
+  }, []);
+
+  const measurePotRects = useCallback(() => {
+    const next: Record<string, ViewportRect> = {};
+    for (const pot of gardenRef.current.pots) {
+      measureViewportRect(potViewRefs.current[pot.id] ?? null, (rect) => {
+        if (rect) {
+          next[pot.id] = rect;
+          potRectsRef.current = { ...potRectsRef.current, [pot.id]: rect };
+        }
+      });
+    }
+    potRectsRef.current = next;
+  }, []);
+
+  const resolveHoveredPot = useCallback((clientX: number, clientY: number): string | null => {
+    const liveRects: Record<string, ViewportRect> = {};
+    for (const pot of gardenRef.current.pots) {
+      const rect =
+        readWebViewportRect(potViewRefs.current[pot.id] ?? null) ?? potRectsRef.current[pot.id];
+      if (rect) liveRects[pot.id] = rect;
+    }
+    return findRectKeyAtPoint<string>(liveRects, { x: clientX, y: clientY }, 18);
+  }, []);
+
+  const applyToolToState = useCallback(
+    (baseState: LittleGardenState, tool: GardenTool) => {
+      const result = applyGardenTool(baseState, tool);
       const targetPot = getSelectedPot(result.state);
       const potNumber = targetPot.index + 1;
       const varietyName = t(`games.littleGarden.varieties.${targetPot.variety}` as TranslationKey);
@@ -161,6 +379,39 @@ export const LittleGardenScreen: React.FC = () => {
     },
     [commitGarden, settings, showCareEffect, t],
   );
+
+  const handleToolPress = useCallback(
+    (tool: GardenTool) => {
+      applyToolToState(gardenRef.current, tool);
+    },
+    [applyToolToState],
+  );
+
+  const handleToolDragStart = useCallback(() => {
+    measurePotRects();
+  }, [measurePotRects]);
+
+  const handleToolDragMove = useCallback(
+    (clientX: number, clientY: number) => {
+      setHoveredPotId(resolveHoveredPot(clientX, clientY));
+    },
+    [resolveHoveredPot],
+  );
+
+  const handleToolDragDrop = useCallback(
+    (tool: GardenTool, clientX: number, clientY: number) => {
+      const targetPotId = resolveHoveredPot(clientX, clientY);
+      setHoveredPotId(null);
+      if (!targetPotId) return;
+      const nextWithPot = selectPot(gardenRef.current, targetPotId);
+      applyToolToState(nextWithPot, tool);
+    },
+    [applyToolToState, resolveHoveredPot],
+  );
+
+  const handleToolDragCancel = useCallback(() => {
+    setHoveredPotId(null);
+  }, []);
 
   const handleSelectPotTint = useCallback(
     (tint: PotTint) => {
@@ -243,7 +494,7 @@ export const LittleGardenScreen: React.FC = () => {
       onHome={() => navigation.goBack()}
       stageStyle={styles.stage}
       actions={
-        <View style={styles.row} testID='little-garden-actions'>
+        <>
           <AppButton
             size='sm'
             variant='ghost'
@@ -258,12 +509,12 @@ export const LittleGardenScreen: React.FC = () => {
             size='sm'
             variant='secondary'
             icon='repeat'
-            label={t('games.littleGarden.newWindowsill')}
+            label={t('games.littleGarden.newPots')}
             accessibilityHint={t('games.littleGarden.newWindowsillHint')}
             onPress={handleNewWindowsill}
             testID='little-garden-new'
           />
-        </View>
+        </>
       }
       more={(close) => (
         <>
@@ -313,6 +564,7 @@ export const LittleGardenScreen: React.FC = () => {
       <LittleGardenBoard
         pots={garden.pots}
         selectedPotId={garden.selectedPotId}
+        hoveredPotId={hoveredPotId}
         visitor={garden.visitor}
         visitorPotId={garden.visitorPotId}
         showVisitor={showVisitor}
@@ -321,10 +573,11 @@ export const LittleGardenScreen: React.FC = () => {
         livelyMotion={livelyMotion}
         onSelectPot={handleSelectPot}
         onPressVisitor={handlePressVisitor}
+        onRegisterPotView={handleRegisterPotView}
         accessibilityLabel={t('games.littleGarden.boardAccessibility')}
       />
 
-      {/* Chunky child-paced potting tools (>= 56px targets) */}
+      {/* Chunky child-paced potting tools (tap OR drag straight onto any pot) */}
       <View
         style={styles.toolsRow}
         accessibilityLabel={t('games.littleGarden.toolsLabel')}
@@ -334,29 +587,23 @@ export const LittleGardenScreen: React.FC = () => {
           const isSuggested = recommendedTool === tool.id;
           const accent = resolveToolAccent(tool.accent, colors);
           return (
-            <Pressable
+            <DraggableGardenTool
               key={tool.id}
-              onPress={() => handleToolPress(tool.id)}
-              accessibilityRole='button'
-              accessibilityLabel={t(`games.littleGarden.tools.${tool.id}` as TranslationKey)}
-              accessibilityHint={t(`games.littleGarden.toolHints.${tool.id}` as TranslationKey)}
-              testID={`little-garden-tool-${tool.id}`}
-              style={({ pressed }) => [
-                styles.toolChip,
-                {
-                  backgroundColor: isSuggested ? accent.fill : colors.surface,
-                  borderColor: isSuggested ? accent.ink : colors.line,
-                },
-                tonalLip(isSuggested ? accent.ink : colors.lip, pressed),
-              ]}
-            >
-              <View style={isDark ? styles.duskArt : undefined}>
-                <GamePicture name={tool.picture} size={28} />
-              </View>
-              <Text style={[TypeStyle.button, { color: isSuggested ? accent.ink : colors.text }]}>
-                {t(`games.littleGarden.tools.${tool.id}` as TranslationKey)}
-              </Text>
-            </Pressable>
+              toolId={tool.id}
+              picture={tool.picture}
+              label={t(`games.littleGarden.tools.${tool.id}` as TranslationKey)}
+              hint={t(`games.littleGarden.toolHints.${tool.id}` as TranslationKey)}
+              isSuggested={isSuggested}
+              accentFill={accent.fill}
+              accentInk={accent.ink}
+              isDark={isDark}
+              reducedMotion={reducedMotion}
+              onPress={handleToolPress}
+              onDragStart={handleToolDragStart}
+              onDragMove={handleToolDragMove}
+              onDragDrop={handleToolDragDrop}
+              onDragCancel={handleToolDragCancel}
+            />
           );
         })}
       </View>
@@ -414,27 +661,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.sm,
     paddingVertical: Space.md,
   },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Space.sm,
-  },
   toolsRow: {
     width: '100%',
     maxWidth: 580,
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: Space.sm,
+    gap: Space.xs,
+    zIndex: 20,
+  },
+  toolWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  toolWrapDragging: {
+    zIndex: 40,
   },
   toolChip: {
-    flexGrow: 1,
-    minWidth: 104,
+    width: '100%',
     minHeight: HitTarget.comfortable,
-    paddingHorizontal: Space.base,
+    paddingHorizontal: Space.sm,
     paddingVertical: Space.sm,
     borderRadius: Radius.full,
     borderWidth: 1.5,
@@ -442,7 +689,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Space.sm,
+    gap: Space.xs,
   },
   duskArt: {
     opacity: 0.9,
